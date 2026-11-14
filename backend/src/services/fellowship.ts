@@ -324,7 +324,7 @@ async function listRepositoryContributors(): Promise<GitHubContributor[]> {
     cacheSet(cacheKey, results, 5 * 60 * 1000);
     return results;
   } catch (error) {
-    console.warn(`[HackRadar Fellowship] Unable to load repository contributors: ${(error as Error).message}`);
+    console.warn(JSON.stringify({ event: 'fellowship_contributor_fetch_failed' }));
     cacheSet(cacheKey, [], 60 * 1000);
     return [];
   }
@@ -347,7 +347,7 @@ async function loadGithubUser(login: string): Promise<GitHubUser | null> {
     cacheSet(cacheKey, user, 60 * 60 * 1000);
     return user;
   } catch (error) {
-    console.warn(`[HackRadar Fellowship] Unable to load GitHub user ${normalized}: ${(error as Error).message}`);
+    console.warn(JSON.stringify({ event: 'fellowship_profile_fetch_failed' }));
     cacheSet(cacheKey, null, 10 * 60 * 1000);
     return null;
   }

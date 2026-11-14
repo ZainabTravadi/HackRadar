@@ -52,7 +52,7 @@ export const Navbar = () => {
             </span>
             <span className="flex flex-col leading-tight">
               <span className="text-base tracking-tight">HackRadar</span>
-              <span className="text-[11px] font-medium uppercase tracking-[0.24em] text-muted-foreground">Open-source discovery</span>
+              <span className="text-[11px] font-medium uppercase tracking-[0.24em] text-muted-foreground">Hackathon discovery</span>
             </span>
           </Link>
 

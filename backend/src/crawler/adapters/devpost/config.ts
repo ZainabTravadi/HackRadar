@@ -9,7 +9,7 @@ export const devpostConfig = {
   retryAfterMs: 1500,
   timeoutMs: 25_000,
   enableProxy: false,
-  userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+  userAgent: 'HackRadarBot/1.0 (+https://hackradar-nine.vercel.app/about)',
   headers: { Accept: 'application/json,text/plain,*/*' },
   maxPages: 3,
   detailPageLimit: 25,

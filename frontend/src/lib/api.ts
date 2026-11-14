@@ -1,8 +1,13 @@
 const DEFAULT_LOCAL_API_BASE = 'http://localhost:3001';
+const API_TIMEOUT_MS = 15_000;
+
+export function getConfiguredApiBaseUrl(): string | undefined {
+  const configured = import.meta.env.VITE_API_BASE_URL as string | undefined;
+  return configured?.trim().replace(/\/$/, '') || undefined;
+}
 
 export function getApiBaseUrl(): string {
-  const configured = import.meta.env.VITE_API_BASE_URL as string | undefined;
-  const trimmed = configured?.trim().replace(/\/$/, '');
+  const trimmed = getConfiguredApiBaseUrl();
 
   if (trimmed) {
     return trimmed;
@@ -44,7 +49,25 @@ async function readErrorMessage(response: Response): Promise<string | null> {
 }
 
 export async function apiFetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(buildApiUrl(path), init);
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeout = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, API_TIMEOUT_MS);
+  const abortFromCaller = () => controller.abort(init?.signal?.reason);
+  init?.signal?.addEventListener('abort', abortFromCaller, { once: true });
+
+  let response: Response;
+  try {
+    response = await fetch(buildApiUrl(path), { ...init, signal: controller.signal });
+  } catch (error) {
+    if (timedOut) throw new Error('The request timed out. Please try again.');
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
+    init?.signal?.removeEventListener('abort', abortFromCaller);
+  }
 
   if (!response.ok) {
     const errorMessage = await readErrorMessage(response);

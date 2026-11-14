@@ -1,4 +1,5 @@
 import { Layout } from "@/components/Layout";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, CheckCircle2, CircleDot, Compass, Sparkles } from "lucide-react";
 
@@ -72,9 +73,9 @@ export default function Roadmap() {
 
                   <div className="mt-5 flex items-center justify-between text-xs text-muted-foreground">
                     <span>Priority lane {index + 1}</span>
-                    <button className="font-medium text-primary hover:underline" onClick={() => alert(`Want to contribute to: ${bucket.key}`)}>
-                      Discuss
-                    </button>
+                    <Link className="font-medium text-primary hover:underline" to="/join" aria-label={`Apply to contribute to the ${bucket.key} roadmap lane`}>
+                      Contribute
+                    </Link>
                   </div>
                 </div>
               ))}

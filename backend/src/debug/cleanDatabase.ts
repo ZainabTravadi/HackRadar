@@ -121,19 +121,19 @@ function hasBlockedExtension(url: string): boolean {
 function isNavigationPage(title: string, url: string): boolean {
   const normalizedTitle = title.toLowerCase();
   const normalizedUrl = url.toLowerCase();
-  
-  if (NAVIGATION_PAGE_PATTERNS.some(pattern => 
+
+  if (NAVIGATION_PAGE_PATTERNS.some(pattern =>
     normalizedTitle.includes(pattern) || normalizedUrl.includes(pattern)
   )) {
     return true;
   }
-  
-  if (NAVIGATION_URL_PATTERNS.some(pattern => 
+
+  if (NAVIGATION_URL_PATTERNS.some(pattern =>
     normalizedTitle.includes(pattern.replace(/[$\/]/g, '')) || normalizedUrl.includes(pattern)
   )) {
     return true;
   }
-  
+
   return false;
 }
 
@@ -168,7 +168,7 @@ function hasMalformedDates(row: any): boolean {
 
 async function cleanupDatabase(): Promise<void> {
   console.info('\n[Cleanup] Starting database cleanup...');
-  
+
   const totalBefore = await db.execute(sql`SELECT COUNT(*) AS count FROM hackathons;`);
   console.info(`[Cleanup] Total records before cleanup: ${totalBefore.rows[0]?.count ?? 0}`);
 
@@ -178,7 +178,7 @@ async function cleanupDatabase(): Promise<void> {
   console.info('[Cleanup] Removing records with blocked titles...');
   for (const term of BLOCKED_TITLE_TERMS) {
     const result = await db.execute(sql`
-      DELETE FROM hackathons 
+      DELETE FROM hackathons
       WHERE LOWER(title) = ${term} OR LOWER(title) LIKE ${'%' + term + '%'}
     `);
     deletedCount += result.rowCount ?? 0;
@@ -187,7 +187,7 @@ async function cleanupDatabase(): Promise<void> {
   // 2. Delete records with placeholder titles
   console.info('[Cleanup] Removing records with placeholder titles...');
   const placeholderResult = await db.execute(sql`
-    DELETE FROM hackathons 
+    DELETE FROM hackathons
     WHERE LOWER(title) IN ('hackathon', 'event', 'challenge', 'hackathons', 'events', 'challenges',
       'hackathon event', 'new event', 'learn more', 'view details', 'read more',
       'see details', 'click here', 'more info', 'details', 'event details',
@@ -199,7 +199,7 @@ async function cleanupDatabase(): Promise<void> {
   console.info('[Cleanup] Removing records with blocked URL paths...');
   for (const path of BLOCKED_URL_PATHS) {
     const result = await db.execute(sql`
-      DELETE FROM hackathons 
+      DELETE FROM hackathons
       WHERE LOWER(source_url) LIKE ${'%' + path + '%'}
     `);
     deletedCount += result.rowCount ?? 0;
@@ -209,7 +209,7 @@ async function cleanupDatabase(): Promise<void> {
   console.info('[Cleanup] Removing records with blocked file extensions...');
   for (const ext of BLOCKED_EXTENSIONS) {
     const result = await db.execute(sql`
-      DELETE FROM hackathons 
+      DELETE FROM hackathons
       WHERE LOWER(source_url) LIKE ${'%' + ext + '%'}
     `);
     deletedCount += result.rowCount ?? 0;
@@ -219,8 +219,8 @@ async function cleanupDatabase(): Promise<void> {
   console.info('[Cleanup] Removing navigation/category pages...');
   for (const pattern of NAVIGATION_PAGE_PATTERNS) {
     const result = await db.execute(sql`
-      DELETE FROM hackathons 
-      WHERE LOWER(title) LIKE ${'%' + pattern + '%'} 
+      DELETE FROM hackathons
+      WHERE LOWER(title) LIKE ${'%' + pattern + '%'}
          OR LOWER(source_url) LIKE ${'%' + pattern + '%'}
     `);
     deletedCount += result.rowCount ?? 0;
@@ -231,8 +231,8 @@ async function cleanupDatabase(): Promise<void> {
   for (const pattern of NAVIGATION_URL_PATTERNS) {
     const cleanPattern = pattern.replace(/[$\/]/g, '');
     const result = await db.execute(sql`
-      DELETE FROM hackathons 
-      WHERE LOWER(title) LIKE ${'%' + cleanPattern + '%'} 
+      DELETE FROM hackathons
+      WHERE LOWER(title) LIKE ${'%' + cleanPattern + '%'}
          OR LOWER(source_url) LIKE ${'%' + pattern + '%'}
     `);
     deletedCount += result.rowCount ?? 0;
@@ -241,14 +241,14 @@ async function cleanupDatabase(): Promise<void> {
   // 7. Delete social media URLs
   console.info('[Cleanup] Removing social media URLs...');
   const socialResult = await db.execute(sql`
-    DELETE FROM hackathons 
-    WHERE source_url LIKE '%facebook.com%' 
-       OR source_url LIKE '%instagram.com%' 
-       OR source_url LIKE '%twitter.com%' 
-       OR source_url LIKE '%tiktok.com%' 
-       OR source_url LIKE '%linkedin.com%' 
+    DELETE FROM hackathons
+    WHERE source_url LIKE '%facebook.com%'
+       OR source_url LIKE '%instagram.com%'
+       OR source_url LIKE '%twitter.com%'
+       OR source_url LIKE '%tiktok.com%'
+       OR source_url LIKE '%linkedin.com%'
        OR source_url LIKE '%youtube.com%'
-       OR source_url LIKE '%discord.com%' 
+       OR source_url LIKE '%discord.com%'
        OR source_url LIKE '%discord.gg%'
        OR source_url LIKE '%slack.com%'
   `);
@@ -257,11 +257,11 @@ async function cleanupDatabase(): Promise<void> {
   // 8. Delete asset URLs
   console.info('[Cleanup] Removing asset URLs...');
   const assetResult = await db.execute(sql`
-    DELETE FROM hackathons 
-    WHERE source_url LIKE '%/assets/%' 
-       OR source_url LIKE '%/static/%' 
-       OR source_url LIKE '%/images/%' 
-       OR source_url LIKE '%/img/%' 
+    DELETE FROM hackathons
+    WHERE source_url LIKE '%/assets/%'
+       OR source_url LIKE '%/static/%'
+       OR source_url LIKE '%/images/%'
+       OR source_url LIKE '%/img/%'
        OR source_url LIKE '%/media/%'
        OR source_url LIKE '%/cdn-cgi/%'
        OR source_url LIKE '%/_next/%'
@@ -272,7 +272,7 @@ async function cleanupDatabase(): Promise<void> {
   // 9. Delete records with malformed URLs
   console.info('[Cleanup] Removing records with malformed URLs...');
   const malformedUrlResult = await db.execute(sql`
-    DELETE FROM hackathons 
+    DELETE FROM hackathons
     WHERE source_url NOT LIKE 'http://%' AND source_url NOT LIKE 'https://%'
   `);
   deletedCount += malformedUrlResult.rowCount ?? 0;
@@ -280,7 +280,7 @@ async function cleanupDatabase(): Promise<void> {
   // 10. Delete records with malformed dates
   console.info('[Cleanup] Removing records with malformed dates...');
   const badDateResult = await db.execute(sql`
-    DELETE FROM hackathons 
+    DELETE FROM hackathons
     WHERE (registration_deadline IS NOT NULL AND (EXTRACT(YEAR FROM registration_deadline) < 2020 OR EXTRACT(YEAR FROM registration_deadline) > 2035))
        OR (submission_deadline IS NOT NULL AND (EXTRACT(YEAR FROM submission_deadline) < 2020 OR EXTRACT(YEAR FROM submission_deadline) > 2035))
        OR (start_date IS NOT NULL AND (EXTRACT(YEAR FROM start_date) < 2020 OR EXTRACT(YEAR FROM start_date) > 2035))
@@ -291,7 +291,7 @@ async function cleanupDatabase(): Promise<void> {
   // 11. Delete records with empty or very short titles
   console.info('[Cleanup] Removing records with empty/short titles...');
   const shortTitleResult = await db.execute(sql`
-    DELETE FROM hackathons 
+    DELETE FROM hackathons
     WHERE title IS NULL OR title = '' OR LENGTH(TRIM(title)) < 5
   `);
   deletedCount += shortTitleResult.rowCount ?? 0;
@@ -299,7 +299,7 @@ async function cleanupDatabase(): Promise<void> {
   // 12. Delete records missing source_id
   console.info('[Cleanup] Removing records missing source_id...');
   const missingSourceIdResult = await db.execute(sql`
-    DELETE FROM hackathons 
+    DELETE FROM hackathons
     WHERE source_id IS NULL OR source_id = ''
   `);
   deletedCount += missingSourceIdResult.rowCount ?? 0;

@@ -23,9 +23,9 @@ const sections = [
     desc: "Adapters collect public listings, normalize them into a shared shape, and publish them through a consistent UI and API.",
   },
   {
-    title: "Why open source",
+    title: "Public project",
     icon: BookOpen,
-    desc: "The project stays transparent, remixable, and easier to improve because contributors can inspect, test, and refine the workflow.",
+    desc: "The project shares its plans and contribution workflow publicly, making it easier for people to inspect progress and suggest improvements.",
   },
   {
     title: "Who can contribute",
@@ -79,7 +79,7 @@ export default function About() {
               </div>
 
               <div className="glass-surface rounded-[2rem] p-6 md:p-8">
-                <h2 className="font-display text-2xl font-bold tracking-tight">Open source, but still structured</h2>
+                <h2 className="font-display text-2xl font-bold tracking-tight">A project with clear contribution paths</h2>
                 <p className="mt-4 text-sm leading-7 text-muted-foreground">
                   HackRadar is designed so contributors can focus on one layer at a time. That makes the project easier to maintain without flattening it into a boring dashboard.
                 </p>

@@ -1,7 +1,7 @@
 import { Layout } from "@/components/Layout";
 import { Badge } from "@/components/ui/badge";
 import SectionHeader from '@/components/ui/SectionHeader';
-import { getApiBaseUrl } from "@/lib/api";
+import { getConfiguredApiBaseUrl } from "@/lib/api";
 
 const endpoints = [
   {
@@ -53,7 +53,7 @@ const Api = () => (
         </p>
         <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 font-mono text-sm shadow-card">
           <span className="text-muted-foreground">Base URL</span>
-          <span className="font-medium text-foreground">{getApiBaseUrl()}</span>
+          <span className="font-medium text-foreground">{getConfiguredApiBaseUrl() || "Not configured for this build"}</span>
         </div>
       </div>
     </section>
@@ -78,9 +78,9 @@ const Api = () => (
         ))}
 
         <div className="rounded-2xl border border-dashed border-border p-8 text-center">
-          <h3 className="text-lg font-semibold">Need higher rate limits?</h3>
+          <h3 className="text-lg font-semibold">API questions or feedback?</h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            Email <a className="text-primary underline" href="mailto:api@hackradar.dev">api@hackradar.dev</a>
+            Open an issue in the <a className="text-primary underline" href="https://github.com/ZainabTravadi/HackRadar/issues" target="_blank" rel="noreferrer">HackRadar repository</a> for API questions or bug reports.
           </p>
         </div>
       </div>

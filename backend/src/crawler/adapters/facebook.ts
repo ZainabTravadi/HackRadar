@@ -16,7 +16,7 @@ export class FacebookAdapter extends BaseAdapter {
       retryAfterMs: 1500,
       timeoutMs: 20_000,
       enableProxy: false,
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      userAgent: 'HackRadarBot/1.0 (+https://hackradar-nine.vercel.app/about)',
       headers: { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
       maxPages: 3,
       detailPageLimit: 25,

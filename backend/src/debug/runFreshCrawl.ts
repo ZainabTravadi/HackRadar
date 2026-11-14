@@ -9,7 +9,7 @@ import { sql } from 'drizzle-orm';
 
 async function runFreshCrawl(): Promise<void> {
   console.info('[FreshCrawl] Starting fresh production crawl...');
-  
+
   // Step 1: Clean database
   console.info('\n[FreshCrawl] Step 1: Cleaning database...');
   await db.delete(hackathons);
@@ -33,7 +33,7 @@ async function runFreshCrawl(): Promise<void> {
   // Step 3: Run full crawl cycle
   console.info('\n[FreshCrawl] Step 3: Running full crawl cycle...');
   const results = await productionScheduler.runFullCycle();
-  
+
   // Step 4: Print results
   console.info('\n[FreshCrawl] Crawl Results:');
   for (const result of results) {
@@ -54,11 +54,11 @@ async function runFreshCrawl(): Promise<void> {
   console.info('\n[FreshCrawl] Step 4: Verifying data quality...');
   const totalCount = await db.execute(sql`SELECT COUNT(*) as count FROM hackathons;`);
   console.info(`\n[FreshCrawl] Total hackathons in database: ${totalCount.rows[0]?.count ?? 0}`);
-  
+
   const sourceDist = await db.execute(sql`
-    SELECT source, COUNT(*) as count 
-    FROM hackathons 
-    GROUP BY source 
+    SELECT source, COUNT(*) as count
+    FROM hackathons
+    GROUP BY source
     ORDER BY count DESC
   `);
   console.info('\n[FreshCrawl] Source distribution:');
@@ -66,7 +66,7 @@ async function runFreshCrawl(): Promise<void> {
 
   // Step 6: Quick quality check
   const quickCheck = await db.execute(sql`
-    SELECT 
+    SELECT
       COUNT(*) as total,
       SUM(CASE WHEN title ILIKE '%login%' OR title ILIKE '%signup%' OR title ILIKE '%pricing%' OR title ILIKE '%help%' THEN 1 ELSE 0 END) as suspicious_titles,
       SUM(CASE WHEN source_url ILIKE '%.svg%' OR source_url ILIKE '%.png%' OR source_url ILIKE '%.css%' OR source_url ILIKE '%.js%' THEN 1 ELSE 0 END) as asset_urls,

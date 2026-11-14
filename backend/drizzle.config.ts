@@ -10,8 +10,8 @@ if (!databaseUrl) {
 
 export default defineConfig({
   schema: './src/db/schema.ts',
-  // migrations are stored in backend/db/migrations
-  out: './db/migrations',
+  // Runtime migrations and journal live with the schema under src/db.
+  out: './src/db/migrations',
   dialect: 'postgresql',
   dbCredentials: {
     url: databaseUrl,

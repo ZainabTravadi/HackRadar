@@ -150,7 +150,7 @@ export abstract class BaseAdapter implements SourceAdapter {
       } catch (error: unknown) {
         failed += 1;
         parserErrors += 1;
-        console.error(`[${this.name}] listing fetch failed for ${url}: ${this.formatError(error)}`);
+        console.error(JSON.stringify({ event: 'crawler_listing_fetch_failed', source: this.id }));
       }
 
       await this.delay(this.config.delayMs);
@@ -308,7 +308,7 @@ export abstract class BaseAdapter implements SourceAdapter {
       } catch (error: unknown) {
         failed += 1;
         parserErrors += 1;
-        console.error(`[${this.name}] listing fetch failed for ${url}: ${this.formatError(error)}`);
+        console.error(JSON.stringify({ event: 'crawler_listing_fetch_failed', source: this.id }));
       }
 
       await this.delay(this.config.delayMs);
@@ -362,9 +362,9 @@ export abstract class BaseAdapter implements SourceAdapter {
     let requests = 0;
     let pages = 0;
     let itemsFound = 0;
-    let newItems = 0;
-    let updatedItems = 0;
-    let duplicates = 0;
+    const newItems = 0;
+    const updatedItems = 0;
+    const duplicates = 0;
     let failed = 0;
     let totalResponseTime = 0;
 
@@ -380,7 +380,7 @@ export abstract class BaseAdapter implements SourceAdapter {
         this.parsedItems.push(...parsed);
       } catch (error: unknown) {
         failed += 1;
-        console.error(`[${this.name}] detail fetch failed for ${url}: ${this.formatError(error)}`);
+        console.error(JSON.stringify({ event: 'crawler_detail_fetch_failed', source: this.id }));
       }
 
       await this.delay(this.config.delayMs);
@@ -465,19 +465,19 @@ export abstract class BaseAdapter implements SourceAdapter {
     // Classify the page first - only parse EVENT pages
     if (snapshot.rawHtml) {
       const classification = classifyPage(snapshot.rawHtml, snapshot.url);
-      
+
       this.qualityMetrics.pagesFetched += 1;
-      this.qualityMetrics.pageClassifications[classification.classification] = 
+      this.qualityMetrics.pageClassifications[classification.classification] =
         (this.qualityMetrics.pageClassifications[classification.classification] || 0) + 1;
-      
+
       // Track page classification metrics
       if (!isEventPage(classification)) {
-        console.info(`[${this.name}] Page classified as ${classification.classification} (confidence: ${classification.confidence}), skipping parse: ${snapshot.url}`);
+        console.info(JSON.stringify({ event: 'crawler_page_classified', source: this.id, classification: classification.classification, skipped: true }));
         this.categorizePageClassification(classification.classification);
         return [];
       }
-      
-      console.info(`[${this.name}] Page classified as EVENT (confidence: ${classification.confidence}), proceeding with parse: ${snapshot.url}`);
+
+      console.info(JSON.stringify({ event: 'crawler_page_classified', source: this.id, classification: 'EVENT', skipped: false }));
     }
 
     if (snapshot.rawJson) {

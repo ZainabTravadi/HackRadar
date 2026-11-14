@@ -1,10 +1,12 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   index,
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   real,
   text,
   timestamp,
@@ -205,7 +207,7 @@ export const sourceIntervals = pgTable('source_intervals', {
   source: sourceEnum('source').notNull().unique(),
   intervalMinutes: integer('interval_minutes').notNull(),
   classification: sourceClassificationEnum('classification').notNull(),
-  enabled: boolean('enabled').notNull().default(true),
+  enabled: boolean('enabled').notNull().default(false),
   maxConcurrency: integer('max_concurrency').notNull().default(1),
   requestTimeoutMs: integer('request_timeout_ms').notNull().default(30000),
   retryMaxAttempts: integer('retry_max_attempts').notNull().default(3),
@@ -286,7 +288,7 @@ export type ScrapeLog = typeof scrapeLogs.$inferSelect;
 // Initiative applications table (Phase 3)
 export const initiativeApplications = pgTable('initiative_applications', {
   id: uuid('id').defaultRandom().primaryKey(),
-  name: text('name').notNull(),
+  name: text('name'),
   email: text('email').notNull(),
   githubUsername: text('github_username'),
   linkedinUrl: text('linkedin_url'),
@@ -297,15 +299,33 @@ export const initiativeApplications = pgTable('initiative_applications', {
   availability: text('availability'),
   contributionTypes: text('contribution_types').array().notNull().default(sql`'{}'::text[]`),
   motivation: text('motivation'),
+  privacyConsentAt: timestamp('privacy_consent_at', { withTimezone: true }),
+  privacyPolicyVersion: text('privacy_policy_version'),
   status: text('status').notNull().default('pending'),
+  initiativeId: uuid('initiative_id').notNull().references(() => initiatives.id, { onDelete: 'restrict' }),
+  retentionHold: boolean('retention_hold').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   createdAtIdx: index('initiative_applications_created_at_idx').on(t.createdAt),
+  initiativeIdx: index('initiative_applications_initiative_idx').on(t.initiativeId),
 }));
 
 export type InitiativeApplication = typeof initiativeApplications.$inferSelect;
 export type NewInitiativeApplication = typeof initiativeApplications.$inferInsert;
+
+// A verified maintainer conclusion is the only clock source for application expiry.
+export const initiatives = pgTable('initiatives', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  slug: text('slug').notNull().unique(),
+  status: text('status').notNull().default('active'),
+  concludedAt: timestamp('concluded_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  statusCheck: check('initiatives_status_check', sql`${t.status} IN ('active', 'concluded')`),
+  conclusionCheck: check('initiatives_conclusion_check', sql`(${t.status} = 'concluded' AND ${t.concludedAt} IS NOT NULL) OR (${t.status} = 'active' AND ${t.concludedAt} IS NULL)`),
+}));
 
 // Fellowship contribution ledger used for public leaderboard aggregation.
 export const fellowshipContributions = pgTable('fellowship_contributions', {
@@ -333,3 +353,29 @@ export const fellowshipContributions = pgTable('fellowship_contributions', {
 
 export type FellowshipContribution = typeof fellowshipContributions.$inferSelect;
 export type NewFellowshipContribution = typeof fellowshipContributions.$inferInsert;
+
+// Fixed-window counters shared by all Heroku dynos. IPs are stored as keyed hashes.
+export const apiRateLimits = pgTable('api_rate_limits', {
+  ipHash: text('ip_hash').notNull(),
+  windowStart: timestamp('window_start', { withTimezone: true }).notNull(),
+  requestCount: integer('request_count').notNull().default(0),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.ipHash, table.windowStart] }),
+  windowStartIdx: index('api_rate_limits_window_start_idx').on(table.windowStart),
+}));
+
+export const crawlJobRuns = pgTable('crawl_job_runs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  status: text('status').notNull().default('running'),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  durationMs: integer('duration_ms'),
+  totalSources: integer('total_sources').notNull().default(0),
+  succeededSources: integer('succeeded_sources').notNull().default(0),
+  failedSources: integer('failed_sources').notNull().default(0),
+  skippedSources: integer('skipped_sources').notNull().default(0),
+  errorMessage: text('error_message'),
+}, (table) => ({
+  startedAtIdx: index('crawl_job_runs_started_at_idx').on(table.startedAt),
+  statusIdx: index('crawl_job_runs_status_idx').on(table.status),
+}));

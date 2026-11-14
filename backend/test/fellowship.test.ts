@@ -33,6 +33,10 @@ function makeApplication(overrides: Partial<InitiativeApplication> = {}): Initia
     status: 'pending',
     createdAt: new Date('2026-08-01T00:00:00.000Z'),
     updatedAt: new Date('2026-08-01T00:00:00.000Z'),
+    privacyConsentAt: null,
+    privacyPolicyVersion: null,
+    initiativeId: 'b2b2cc87-4f8f-4f31-aea1-f944e05d8f03',
+    retentionHold: false,
     ...overrides,
   };
 }

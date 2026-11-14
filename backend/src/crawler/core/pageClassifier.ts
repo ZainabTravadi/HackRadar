@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 
-export type PageClassification = 
+export type PageClassification =
   | 'EVENT'
   | 'CATEGORY'
   | 'NAVIGATION'
@@ -438,13 +438,13 @@ function scoreClassification($: cheerio.CheerioAPI, url: string, title: string):
 export function classifyPage(html: string, url: string): ClassificationResult {
   const $ = cheerio.load(html);
   const pageTitle = $('title').first().text() || $('h1').first().text() || '';
-  
+
   const scores = scoreClassification($, url, pageTitle);
-  
+
   // Find highest scoring classification
   let bestClassification: PageClassification = 'UNKNOWN';
   let bestScore = 0;
-  
+
   for (const [classification, score] of Object.entries(scores)) {
     if (score > bestScore) {
       bestScore = score;
@@ -476,7 +476,7 @@ export function classifyPage(html: string, url: string): ClassificationResult {
     const lowerUrl = url.toLowerCase();
     const lowerTitle = pageTitle.toLowerCase();
     const bodyText = $('body').text().toLowerCase().slice(0, 5000);
-    
+
     for (const pattern of patterns.url) {
       if (pattern.test(lowerUrl)) reasons.push(`URL matches ${pattern.source}`);
     }

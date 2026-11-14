@@ -16,7 +16,7 @@ export const Footer = () => {
                 <span className="text-lg tracking-tight">HackRadar</span>
               </Link>
               <p className="mt-4 max-w-md text-sm leading-6 text-muted-foreground">
-                HackRadar is an open-source discovery engine for hackathons and technical opportunities, built in public with the community.
+                HackRadar is a public directory for discovering hackathons and technical opportunities, developed with community contributions.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <a
@@ -49,6 +49,9 @@ export const Footer = () => {
               © {new Date().getFullYear()} HackRadar. Built in the open.
             </p>
             <div className="flex flex-wrap gap-x-4 gap-y-2">
+              <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
+              <Link to="/terms" className="hover:text-foreground">Terms</Link>
+              <Link to="/faq" className="hover:text-foreground">FAQ</Link>
               <a href="https://github.com/ZainabTravadi/HackRadar/blob/main/CONTRIBUTING.md" target="_blank" rel="noreferrer" className="hover:text-foreground">
                 Contributing
               </a>

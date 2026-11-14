@@ -72,7 +72,7 @@ export class Deduplicator {
       // Remove fragment
       parsed.hash = '';
       // Normalize hostname (remove www)
-      let hostname = parsed.hostname.replace(/^www\./, '').toLowerCase();
+      const hostname = parsed.hostname.replace(/^www\./, '').toLowerCase();
       // Normalize path (remove trailing slash unless it's the root)
       let pathname = parsed.pathname.toLowerCase();
       if (pathname.length > 1 && pathname.endsWith('/')) {

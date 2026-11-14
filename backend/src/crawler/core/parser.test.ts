@@ -72,6 +72,7 @@ test('normalizer cleans noisy titles and formats participant counts into descrip
   assert.match(normalized.description ?? '', /496 participants/i);
   assert.match(normalized.description ?? '', /Online|Hybrid|In-person/i);
   assert.equal(normalized.prizeDescription, null);
+  assert.equal(normalized.rawData, null);
 });
 
 test('validator rejects placeholder titles and incomplete records', () => {

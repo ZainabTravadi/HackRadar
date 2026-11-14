@@ -50,7 +50,7 @@ export class Scheduler {
       const insertedLog = await db.insert(scrapeLogs).values({ source: adapter.id as never }).returning({ id: scrapeLogs.id });
       scrapeLogId = insertedLog[0]?.id;
     } catch (error: unknown) {
-      console.warn(`[${(adapter as any).name ?? adapter.id}] failed to write scrape log: ${error instanceof Error ? error.message : String(error)}; continuing without log id.`);
+      console.warn(JSON.stringify({ event: 'crawler_scrape_log_write_failed', source: adapter.id }));
       scrapeLogId = undefined;
     }
 
@@ -82,7 +82,7 @@ export class Scheduler {
               })
               .where(eq(scrapeLogs.id, scrapeLogId));
           } catch (error: unknown) {
-            console.warn(`[${(adapter as any).name ?? adapter.id}] failed to update scrape log: ${error instanceof Error ? error.message : String(error)}`);
+            console.warn(JSON.stringify({ event: 'crawler_scrape_log_update_failed', source: adapter.id }));
           }
         }
 
@@ -114,7 +114,7 @@ export class Scheduler {
             })
             .where(eq(scrapeLogs.id, scrapeLogId));
         } catch (error: unknown) {
-          console.warn(`[${(adapter as any).name ?? adapter.id}] failed to update scrape log: ${error instanceof Error ? error.message : String(error)}`);
+          console.warn(JSON.stringify({ event: 'crawler_scrape_log_update_failed', source: adapter.id }));
         }
       }
 
@@ -122,7 +122,7 @@ export class Scheduler {
 
       return listings;
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = 'crawler_source_failed';
       if (scrapeLogId) {
         try {
           await db
@@ -130,10 +130,10 @@ export class Scheduler {
             .set({ completedAt: new Date(), success: false, errorMessage: message })
             .where(eq(scrapeLogs.id, scrapeLogId));
         } catch (err: unknown) {
-          console.warn(`[${(adapter as any).name ?? adapter.id}] failed to update scrape log on error: ${err instanceof Error ? err.message : String(err)}`);
+          console.warn(JSON.stringify({ event: 'crawler_scrape_log_update_failed', source: adapter.id }));
         }
       }
-      console.error(`[${adapter.name}] failed: ${message}`);
+      console.error(JSON.stringify({ event: 'crawler_source_failed', source: adapter.id }));
       return {
         source: adapter.id,
         pages: 0,

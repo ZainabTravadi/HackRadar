@@ -501,7 +501,9 @@ export function normalize(raw: RawHackathon): NewHackathon {
     isDuplicate: false,
     scrapedAt: new Date(),
     updatedAt: new Date(),
-    rawData: JSON.stringify(raw.rawData),
+    // Source payloads are used above for in-memory parsing/quality checks only.
+    // Avoid retaining copied HTML/JSON or source response bodies in listings.
+    rawData: null,
     countryCode: null,
     eligibility: 'unknown',
     status,

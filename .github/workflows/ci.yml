@@ -30,8 +30,17 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+
       - name: Test PR label workflow security boundary
         run: node ../scripts/pr-label-workflow.test.mjs
+
+      - name: Test contributor automation
+        run: node ../scripts/hackradar-contributor-automation.test.mjs
+
+      - name: Test PR label API diagnostics
+        run: node ../scripts/pr-labels-api.test.mjs
 
       - name: Lint
         run: npm run lint
@@ -68,8 +77,17 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+
       - name: Unit tests
         run: npm run test:unit
 
+      - name: Lint
+        run: npm run lint
+
       - name: Build
         run: npm run build
+
+      - name: Production startup smoke check
+        run: node scripts/health-smoke.mjs

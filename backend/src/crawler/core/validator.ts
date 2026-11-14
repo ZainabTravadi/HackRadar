@@ -13,7 +13,7 @@ export interface EvidenceScore {
 
 /**
  * Global Validator - Checks only generic event properties
- * 
+ *
  * Adapter-specific canonical URL validation should happen in individual adapters.
  * This validator ensures generic data quality without being overly restrictive.
  */

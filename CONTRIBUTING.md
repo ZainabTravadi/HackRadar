@@ -10,6 +10,14 @@ HackRadar discovers public hackathon listings, normalizes them, deduplicates the
 
 Anyone can contribute if they follow the project rules, respect the Code of Conduct, and avoid sharing secrets or private data.
 
+### MIT license and contribution rights
+
+MIT is HackRadar's standard license for eligible original project code. The scope and exclusions are described in the root [`LICENSE`](./LICENSE) and [README](./README.md). Existing third-party contributions without an evidenced MIT grant are excluded unless their authors separately grant permission. This notice does not change historical rights retroactively.
+
+By submitting a pull request, you confirm that you have the right to submit your contribution, identify any third-party material and its license, and grant the HackRadar project a non-exclusive, worldwide, perpetual, irrevocable, royalty-free license to reproduce, modify, prepare derivative works of, publicly display, distribute, and sublicense your original contribution under the MIT License. You retain copyright. This grant applies only to your contribution and does not license third-party material, user data, listings, or assets that you do not own or have permission to license.
+
+Before review, check the licensing confirmation in the pull request template. The confirmation applies prospectively to the contribution submitted with that pull request. If you cannot make it, discuss the contribution with maintainers before submitting.
+
 ### HackRadar Contribution Rule
 
 ⭐ Before contributing, please star the HackRadar repository.

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { URL } from 'node:url';
 
 import {
@@ -11,7 +12,8 @@ import {
   parsePositiveBoundedNumber,
 } from './utils/crawlerQueryParams';
 
-import { db } from './db';
+import { db, getPool } from './db';
+import { consumePublicRateLimit, getClientIp, getRateLimitWindowSeconds } from './middleware/publicRateLimit';
 import { hackathons, type Hackathon as DbHackathon } from './db/schema';
 import { distributedLockService } from './crawler/core/distributedLock';
 import { sourceIntervalService } from './crawler/core/sourceIntervals';
@@ -20,6 +22,9 @@ import { crawlerMetrics, cacheRefreshStatus } from './db/schema';
 import { computeHackathonStatus, resolveHackathonDeadline } from './pipeline/status';
 import { eq, desc, count, sql } from 'drizzle-orm';
 import { InitiativeSubmissionError, submitInitiativeApplication } from './services/initiativeApplications';
+import { completeCrawlJobRun, startCrawlJobRun } from './services/crawlJobRuns';
+import { isMaintainerBearer } from './utils/maintainerAuth';
+import { logPrivacySafeFailure } from './utils/safeLog';
 import {
   getFellowshipContributor,
   getFellowshipLeaderboard,
@@ -50,7 +55,12 @@ type ApiHackathon = {
 const PORT = Number(process.env.PORT || 3001);
 const HOST = '0.0.0.0';
 const FRONTEND_URL = process.env.FRONTEND_URL?.trim().replace(/\/$/, '');
+const FRONTEND_ORIGINS = new Set([
+  FRONTEND_URL,
+  ...(process.env.FRONTEND_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim().replace(/\/$/, '')),
+].filter((value): value is string => Boolean(value)));
 const INTERNAL_SECRET = process.env.HACKRADAR_INTERNAL_SECRET || process.env.INTERNAL_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-secret-change-in-production');
+const MAINTAINER_SECRET = process.env.HACKRADAR_MAINTAINER_SECRET || '';
 
 function toApiHackathon(row: DbHackathon): ApiHackathon {
   const updatedAt = row.updatedAt ?? row.scrapedAt ?? new Date();
@@ -114,7 +124,7 @@ function isAllowedOrigin(origin: string): boolean {
     return false;
   }
 
-  if (FRONTEND_URL && origin === FRONTEND_URL) {
+  if (FRONTEND_ORIGINS.has(origin)) {
     return true;
   }
 
@@ -138,6 +148,9 @@ function sendJson(res: ServerResponse, statusCode: number, body: unknown, origin
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     ...getCorsHeaders(origin),
   });
   if (statusCode === 204) {
@@ -152,12 +165,14 @@ function parseBody(req: IncomingMessage, maxBytes = 32 * 1024): Promise<unknown>
   return new Promise((resolve, reject) => {
     let body = '';
     let bytesRead = 0;
+    let tooLarge = false;
 
     req.on('data', (chunk) => {
+      if (tooLarge) return;
       bytesRead += Buffer.byteLength(chunk);
       if (bytesRead > maxBytes) {
+        tooLarge = true;
         reject(new Error('Request body too large'));
-        req.destroy();
         return;
       }
 
@@ -165,6 +180,7 @@ function parseBody(req: IncomingMessage, maxBytes = 32 * 1024): Promise<unknown>
     });
 
     req.on('end', () => {
+      if (tooLarge) return;
       try {
         resolve(body ? JSON.parse(body) : {});
       } catch {
@@ -173,20 +189,6 @@ function parseBody(req: IncomingMessage, maxBytes = 32 * 1024): Promise<unknown>
     });
     req.on('error', reject);
   });
-}
-
-function getRequestIp(req: IncomingMessage): string {
-  const forwardedFor = req.headers['x-forwarded-for'];
-
-  if (typeof forwardedFor === 'string' && forwardedFor.trim()) {
-    return forwardedFor.split(',')[0].trim();
-  }
-
-  if (Array.isArray(forwardedFor) && forwardedFor.length > 0) {
-    return forwardedFor[0].split(',')[0].trim();
-  }
-
-  return req.socket.remoteAddress || 'unknown';
 }
 
 async function getHackathons(): Promise<DbHackathon[]> {
@@ -264,9 +266,13 @@ function checkInternalAuth(req: IncomingMessage): boolean {
   return auth === `Bearer ${INTERNAL_SECRET}` || auth === INTERNAL_SECRET;
 }
 
+function checkMaintainerAuth(req: IncomingMessage): boolean {
+  return isMaintainerBearer(req.headers.authorization, MAINTAINER_SECRET, INTERNAL_SECRET);
+}
+
 const server = createServer((req, res) => {
   void handleRequest(req, res).catch((error: unknown) => {
-    console.error('[Request] Unhandled request error:', error);
+    logPrivacySafeFailure('request_handler_failed');
     if (res.headersSent) {
       res.destroy(error instanceof Error ? error : undefined);
       return;
@@ -295,7 +301,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       sendJson(res, 401, { error: 'Unauthorized' }, origin);
       return;
     }
+    const jobId = randomUUID();
     try {
+      await startCrawlJobRun(jobId);
       const productionScheduler = await getProductionScheduler();
       const results = await productionScheduler.runFullCycle();
       const summary = {
@@ -305,9 +313,19 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         totalSources: results.length,
         timestamp: new Date().toISOString(),
       };
-      sendJson(res, 200, { success: true, summary, results }, origin);
+      const succeeded = summary.failed === 0 && summary.skipped === 0;
+      const status = summary.failed > 0 ? 'failed' : summary.skipped > 0 ? 'skipped' : 'succeeded';
+      await completeCrawlJobRun(jobId, status, {
+        total: summary.totalSources,
+        succeeded: summary.success,
+        failed: summary.failed,
+        skipped: summary.skipped,
+      }, summary.failed > 0 ? `${summary.failed} source or scheduler failures.` : undefined);
+      console.info(JSON.stringify({ event: 'crawl_job_completed', jobId, ...summary }));
+      sendJson(res, succeeded ? 200 : 500, { success: succeeded, summary, results }, origin);
     } catch (error) {
-      console.error('[Internal Crawl] Error:', error);
+      await completeCrawlJobRun(jobId, 'failed', { total: 0, succeeded: 0, failed: 1, skipped: 0 }, 'Crawl job failed.').catch(() => undefined);
+      console.error(JSON.stringify({ event: 'crawl_job_failed', jobId, message: 'unexpected crawl job error' }));
       sendJson(res, 500, { success: false, error: 'Internal crawl failed.' }, origin);
     }
     return;
@@ -341,9 +359,48 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
+  if (url.pathname === '/internal/initiatives/community-contributors/conclude' && req.method === 'POST') {
+    if (!checkMaintainerAuth(req)) { sendJson(res, 401, { error: 'Unauthorized' }, origin); return; }
+    const result = await getPool().query(
+      `UPDATE initiatives SET status = 'concluded', concluded_at = now(), updated_at = now()
+       WHERE slug = 'community-contributors' AND status = 'active' AND concluded_at IS NULL
+       RETURNING id`,
+    );
+    if (result.rowCount !== 1) { sendJson(res, 409, { error: 'Initiative missing or already concluded.' }, origin); return; }
+    console.info(JSON.stringify({ event: 'initiative_concluded', initiative: 'community-contributors' }));
+    sendJson(res, 200, { concluded: true }, origin);
+    return;
+  }
+
   if (url.pathname === '/health' && req.method === 'GET') {
     sendJson(res, 200, { status: 'healthy', timestamp: new Date().toISOString(), uptime: process.uptime() }, origin);
     return;
+  }
+
+  if (url.pathname === '/health/ready' && req.method === 'GET') {
+    try {
+      await getPool().query('SELECT 1');
+      sendJson(res, 200, { status: 'ready', database: 'connected', timestamp: new Date().toISOString() }, origin);
+    } catch {
+      sendJson(res, 503, { status: 'not_ready', database: 'unavailable' }, origin);
+    }
+    return;
+  }
+
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/crawler/')) {
+    const rateLimit = await consumePublicRateLimit(getClientIp(req));
+    const headers = {
+      'RateLimit-Limit': String(rateLimit.limit),
+      'RateLimit-Remaining': String(rateLimit.remaining),
+      'RateLimit-Reset': String(rateLimit.resetAt),
+      'RateLimit-Policy': `${rateLimit.limit};w=${Math.ceil(getRateLimitWindowSeconds())}`,
+      ...(rateLimit.limited ? { 'Retry-After': String(rateLimit.retryAfterSeconds) } : {}),
+    };
+    for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+    if (rateLimit.limited) {
+      sendJson(res, 429, { error: 'Too many requests. Please retry after the rate limit window resets.' }, origin);
+      return;
+    }
   }
 
   if (url.pathname === '/crawler/status' && req.method === 'GET') {
@@ -411,6 +468,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   if (
     req.method !== 'GET' &&
     !(url.pathname === '/api/initiative/applications' && req.method === 'POST') &&
+    !(url.pathname === '/internal/initiatives/community-contributors/conclude' && req.method === 'POST') &&
     !(url.pathname === '/internal/fellowship/contributions' && req.method === 'POST')
   ) {
     sendJson(res, 405, { error: 'Method not allowed' }, origin);
@@ -472,7 +530,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         sendJson(res, 413, { success: false, error: error.message }, origin);
         return;
       }
-      console.error('[Fellowship] Contribution record failed:', error);
+      console.error(JSON.stringify({ event: 'fellowship_contribution_record_failed' }));
       sendJson(res, 500, { success: false, error: 'Unable to record contribution.' }, origin);
       return;
     }
@@ -521,7 +579,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   if (url.pathname === '/api/initiative/applications' && req.method === 'POST') {
     try {
       const body = await parseBody(req);
-      const result = await submitInitiativeApplication(body, getRequestIp(req));
+      const result = await submitInitiativeApplication(body, getClientIp(req));
       sendJson(res, 201, {
         success: true,
         applicationId: result.application.id,
@@ -531,6 +589,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       return;
     } catch (err) {
       if (err instanceof InitiativeSubmissionError) {
+        if (err.retryAfterSeconds) res.setHeader('Retry-After', String(err.retryAfterSeconds));
         sendJson(res, err.statusCode, { success: false, error: err.message }, origin);
         return;
       }
@@ -545,7 +604,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         return;
       }
 
-      console.error('[Initiative] Unexpected submission error:', err);
+      logPrivacySafeFailure('initiative_submission_failed');
       sendJson(res, 500, { success: false, error: 'Your application could not be saved. Please try again.' }, origin);
       return;
     }

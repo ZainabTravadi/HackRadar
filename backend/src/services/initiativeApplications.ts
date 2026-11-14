@@ -1,15 +1,21 @@
 import { db } from '../db';
 import { initiativeApplications, type InitiativeApplication, type NewInitiativeApplication } from '../db/schema';
-import { checkAndRecordSubmission, validateApplicationPayload } from '../validators/initiative';
+import { validateApplicationPayload } from '../validators/initiative';
+import { consumePublicRateLimit, getInitiativeRateLimitConfig } from '../middleware/publicRateLimit';
 import { sendSmtpMail } from './smtp';
+import { logPrivacySafeFailure } from '../utils/safeLog';
+
+export const CONTRIBUTOR_INITIATIVE_ID = 'b2b2cc87-4f8f-4f31-aea1-f944e05d8f03';
 
 export class InitiativeSubmissionError extends Error {
   statusCode: number;
+  retryAfterSeconds?: number;
 
-  constructor(message: string, statusCode = 400) {
+  constructor(message: string, statusCode = 400, retryAfterSeconds?: number) {
     super(message);
     this.name = 'InitiativeSubmissionError';
     this.statusCode = statusCode;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -38,18 +44,15 @@ function formatList(values: string[] | null | undefined): string {
 
 export function buildInitiativeApplicationEmail(application: InitiativeApplication): { subject: string; text: string } {
   const submittedAt = application.createdAt ?? new Date();
-  const subject = `New HackRadar initiative application from ${application.name}`;
+  const subject = 'New HackRadar initiative application';
   const text = [
     'A new HackRadar initiative application was submitted.',
     '',
     `Application ID: ${application.id}`,
     `Submitted at: ${submittedAt.toISOString()}`,
     '',
-    `Name: ${application.name}`,
     `Email: ${application.email}`,
     `GitHub username: ${formatField(application.githubUsername)}`,
-    `LinkedIn URL: ${formatField(application.linkedinUrl)}`,
-    `Website URL: ${formatField(application.websiteUrl)}`,
     `Contribution areas: ${formatList(application.contributionAreas)}`,
     `Interests: ${formatList(application.interests)}`,
     `Experience level: ${formatField(application.experienceLevel)}`,
@@ -67,17 +70,20 @@ export function buildInitiativeApplicationEmail(application: InitiativeApplicati
 
 function buildApplicationInsertValues(clean: ReturnType<typeof validateApplicationPayload>): NewInitiativeApplication {
   return {
-    name: clean.name,
+    name: null,
     email: clean.email,
+    initiativeId: CONTRIBUTOR_INITIATIVE_ID,
     githubUsername: clean.githubUsername ?? null,
-    linkedinUrl: clean.linkedinUrl ?? null,
-    websiteUrl: clean.websiteUrl ?? null,
+    linkedinUrl: null,
+    websiteUrl: null,
     interests: clean.interests,
     contributionAreas: clean.contributionAreas,
     experienceLevel: clean.experienceLevel ?? null,
     availability: clean.availability ?? null,
     contributionTypes: clean.contributionTypes,
     motivation: clean.motivation ?? null,
+    privacyConsentAt: new Date(),
+    privacyPolicyVersion: '2026-11-14',
     status: 'pending',
   };
 }
@@ -87,10 +93,12 @@ async function submitWithDeps(
   ip: string,
   deps: InitiativeSubmissionDeps,
 ): Promise<InitiativeSubmissionResult> {
-  try {
-    checkAndRecordSubmission(ip);
-  } catch {
-    throw new InitiativeSubmissionError('Too many requests', 429);
+  const rateLimit = await consumePublicRateLimit(ip, Date.now(), {
+    bucket: 'initiative-applications',
+    config: getInitiativeRateLimitConfig(),
+  });
+  if (rateLimit.limited) {
+    throw new InitiativeSubmissionError('Too many requests', 429, rateLimit.retryAfterSeconds);
   }
 
   let clean;
@@ -108,7 +116,7 @@ async function submitWithDeps(
     await deps.sendNotification(application);
     emailSent = true;
   } catch (error) {
-    console.error('[Initiative] Notification email failed:', error);
+    logPrivacySafeFailure('initiative_notification_failed');
   }
 
   return { application, emailSent };

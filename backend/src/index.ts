@@ -20,8 +20,8 @@ async function main(): Promise<void> {
     await updateStatuses();
     await validateData();
     console.info('Crawler run complete.');
-  } catch (error: unknown) {
-    console.error('[Bootstrap] Non-fatal startup task failed:', error);
+  } catch {
+    console.error(JSON.stringify({ event: 'backend_startup_task_failed' }));
   }
 }
 

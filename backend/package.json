@@ -3,13 +3,23 @@
   "version": "1.0.0",
   "private": true,
   "description": "Production-ready Node.js and TypeScript backend for HackRadar.",
+  "engines": {
+    "node": ">=22 <23"
+  },
   "main": "dist/server.js",
   "scripts": {
     "dev": "ts-node src/index.ts",
     "build": "tsc -p tsconfig.json",
+    "lint": "eslint src test",
+    "heroku-postbuild": "npm run build",
     "start": "node dist/server.js",
+    "smoke:production": "node scripts/health-smoke.mjs",
+    "db:migrate": "drizzle-kit migrate",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
+    "crawl:once": "node dist/ops/crawlOnce.js",
+    "retention:once": "node dist/ops/retentionOnce.js",
+    "test:integration": "node scripts/integration-smoke.mjs",
     "test:full": "ts-node src/debug/fullTest.ts",
     "test:playwright": "ts-node src/debug/testPlaywright.ts",
     "test:intercept": "ts-node src/debug/testDevpostIntercept.ts",
@@ -19,17 +29,21 @@
     "axios": "^1.8.4",
     "cheerio": "^1.0.0",
     "dotenv": "^16.4.7",
-    "drizzle-orm": "^0.39.3",
+    "drizzle-orm": "^0.45.4",
     "pg": "^8.13.3",
     "playwright": "^1.59.1",
     "uuid": "^14.0.1"
   },
   "devDependencies": {
+    "@eslint/js": "^9.32.0",
     "@types/node": "^22.13.5",
     "@types/pg": "^8.11.10",
     "@types/uuid": "^10.0.0",
-    "drizzle-kit": "^0.30.4",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^9.32.0",
+    "globals": "^15.15.0",
     "ts-node": "^10.9.2",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.72.2"
   }
 }

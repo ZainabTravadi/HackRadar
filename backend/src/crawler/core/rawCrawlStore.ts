@@ -29,6 +29,6 @@ export async function storeRawCrawl(record: RawCrawlRecord): Promise<void> {
 
   await db.execute(sql`
     INSERT INTO raw_crawls (source, url, html, json, headers, status_code, response_time_ms, timestamp)
-    VALUES (${record.source}, ${record.url}, ${record.html ?? null}, ${record.json ?? null}, ${JSON.stringify(record.headers ?? {})}, ${record.statusCode ?? null}, ${record.responseTimeMs ?? null}, ${record.timestamp ?? new Date().toISOString()})
+    VALUES (${record.source}, ${record.url}, NULL, NULL, '{}'::jsonb, ${record.statusCode ?? null}, ${record.responseTimeMs ?? null}, ${record.timestamp ?? new Date().toISOString()})
   `);
 }

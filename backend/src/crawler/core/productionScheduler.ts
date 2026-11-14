@@ -38,11 +38,11 @@ export class ProductionScheduler {
 
   async runFullCycle(): Promise<ProductionCrawlResult[]> {
     const lockResult = await distributedLockService.acquire('scheduler_run', 'scheduler', this.lockTtlMs);
-    
+
     if (!lockResult.acquired) {
-      console.info(`[Scheduler] Lock not acquired: ${lockResult.error}`);
-      return [{ 
-        source: 'scheduler', 
+      console.info(JSON.stringify({ event: 'crawl_scheduler_lock_not_acquired' }));
+      return [{
+        source: 'scheduler',
         crawlType: 'primary',
         startedAt: new Date(),
         itemsFound: 0, itemsNew: 0, itemsUpdated: 0, duplicates: 0, rejected: 0,
@@ -53,6 +53,14 @@ export class ProductionScheduler {
     }
 
     console.info('[Scheduler] Lock acquired, starting production crawl cycle');
+    const heartbeatInterval = Math.max(1_000, Math.min(Math.floor(this.lockTtlMs / 3), 60_000));
+    const lockHeartbeat = setInterval(() => {
+      void distributedLockService.extend('scheduler_run', 'scheduler', this.lockTtlMs).then((extended) => {
+        if (!extended) {
+          console.error(JSON.stringify({ event: 'crawl_lock_renewal_failed' }));
+        }
+      });
+    }, heartbeatInterval);
     const results: ProductionCrawlResult[] = [];
 
     try {
@@ -60,7 +68,7 @@ export class ProductionScheduler {
 
       const dueSources = await sourceIntervalService.getEnabledConfigs();
       const sourceConfigs = new Map(dueSources.map(s => [s.source, s]));
-      
+
       const discoverySources = dueSources.filter(s => s.classification === 'DISCOVERY' && this.enableDiscovery);
       const primarySources = dueSources.filter(s => s.classification === 'PRIMARY');
       const aggregatorSources = dueSources.filter(s => s.classification === 'AGGREGATOR');
@@ -73,7 +81,7 @@ export class ProductionScheduler {
           const result = await this.runSource(source.source, 'discovery');
           results.push(result);
           if (!result.success) {
-            console.error(`[Scheduler] Discovery source ${source.source} failed: ${result.errorMessage}`);
+            console.error(JSON.stringify({ event: 'crawl_discovery_source_failed', source: source.source }));
           }
         }
       }
@@ -84,7 +92,7 @@ export class ProductionScheduler {
           const result = await this.runSource(source.source, 'primary');
           results.push(result);
           if (!result.success) {
-            console.error(`[Scheduler] Primary source ${source.source} failed: ${result.errorMessage}`);
+            console.error(JSON.stringify({ event: 'crawl_primary_source_failed', source: source.source }));
           }
         }
       }
@@ -95,7 +103,7 @@ export class ProductionScheduler {
           const result = await this.runSource(source.source, 'primary');
           results.push(result);
           if (!result.success) {
-            console.error(`[Scheduler] Aggregator source ${source.source} failed: ${result.errorMessage}`);
+            console.error(JSON.stringify({ event: 'crawl_aggregator_source_failed', source: source.source }));
           }
         }
       }
@@ -116,17 +124,18 @@ export class ProductionScheduler {
       await this.emitMetrics(results);
 
     } catch (error) {
-      console.error('[Scheduler] Fatal error during crawl cycle:', error);
+      console.error(JSON.stringify({ event: 'crawl_scheduler_cycle_failed' }));
       results.push({
         source: 'scheduler',
         crawlType: 'primary',
         startedAt: new Date(),
         itemsFound: 0, itemsNew: 0, itemsUpdated: 0, duplicates: 0, rejected: 0,
         validationFailures: 0, retryCount: 0, failureCount: 1, success: false,
-        errorMessage: error instanceof Error ? error.message : String(error),
+        errorMessage: 'crawl_scheduler_cycle_failed',
         skipped: false, requests: 0
       });
     } finally {
+      clearInterval(lockHeartbeat);
       await distributedLockService.release('scheduler_run', 'scheduler');
       console.info('[Scheduler] Lock released, cycle complete');
     }
@@ -203,7 +212,7 @@ export class ProductionScheduler {
         };
       } catch (error) {
         lastError = error instanceof Error ? error.message : String(error);
-        console.error(`[Scheduler] Source ${source} attempt ${attempt + 1} failed: ${lastError}`);
+        console.error(JSON.stringify({ event: 'crawl_source_attempt_failed', source, attempt: attempt + 1 }));
       }
     }
 
@@ -280,7 +289,7 @@ export class ProductionScheduler {
 
       const { db } = await import('../../db');
       const { hackathons } = await import('../../db/schema');
-      
+
       for (const item of normalized) {
         await db.insert(hackathons).values(item).onConflictDoNothing();
       }
@@ -296,7 +305,7 @@ export class ProductionScheduler {
 
     const { db } = await import('../../db');
     const { hackathons } = await import('../../db/schema');
-    
+
     for (const item of normalized) {
       await db.insert(hackathons).values(item).onConflictDoNothing();
     }
@@ -308,14 +317,14 @@ export class ProductionScheduler {
     const results: ProductionCrawlResult[] = [];
     const { crawlState } = await import('../../db/schema');
     const states = await db.select().from(crawlState);
-    
+
     for (const state of states) {
       if (state.consecutiveFailures > 0) continue;
       if (state.lastSuccessfulCrawlAt) {
         const hoursSinceSuccess = (Date.now() - new Date(state.lastSuccessfulCrawlAt).getTime()) / (1000 * 60 * 60);
         if (hoursSinceSuccess < 1) continue;
       }
-      
+
       const config = await sourceIntervalService.getConfig(state.source);
       if (!config || config.classification === 'DISCOVERY') continue;
 
@@ -327,7 +336,7 @@ export class ProductionScheduler {
 
   private async refreshCache(): Promise<void> {
     const cacheTypes = ['statistics', 'homepage_counters', 'search_cache', 'aggregated_filters'];
-    
+
     for (const cacheType of cacheTypes) {
       const start = Date.now();
       try {
@@ -398,8 +407,8 @@ export class ProductionScheduler {
     }
   }
 
-  private async recordMetrics(metric: Omit<ProductionCrawlResult, 'source' | 'crawlType' | 'startedAt' | 'completedAt' | 'durationMs'> & { 
-    source: string; crawlType: string; startedAt: Date; completedAt: Date; durationMs: number; skipped: boolean; skipReason?: string 
+  private async recordMetrics(metric: Omit<ProductionCrawlResult, 'source' | 'crawlType' | 'startedAt' | 'completedAt' | 'durationMs'> & {
+    source: string; crawlType: string; startedAt: Date; completedAt: Date; durationMs: number; skipped: boolean; skipReason?: string
   }): Promise<void> {
     await db.insert(crawlerMetrics).values({
       source: metric.source as any,
@@ -428,7 +437,7 @@ export class ProductionScheduler {
     const queueStats = await crawlQueueService.getQueueStats();
     const lockStatus = await distributedLockService.isLocked('scheduler_run', 'scheduler');
     const metrics = await db.select().from(crawlerMetrics).orderBy(desc(crawlerMetrics.startedAt)).limit(100);
-    
+
     const sourceHealth = new Map<string, { healthy: number; degraded: number; unhealthy: number; lastCrawl: Date | null }>();
     for (const m of metrics) {
       if (!sourceHealth.has(m.source)) {

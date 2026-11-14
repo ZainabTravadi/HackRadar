@@ -22,7 +22,7 @@
 | [Hackathons](./frontend/src/pages/Hackathons.tsx) | [Join](./frontend/src/pages/Join.tsx) | [Contributors](./frontend/src/pages/Contributors.tsx) |
 | [Leaderboard](./frontend/src/pages/Leaderboard.tsx) | [Docs](./frontend/src/pages/Docs.tsx) | [Roadmap](./frontend/src/pages/Roadmap.tsx) |
 
-_No official logo asset is committed in this repository yet, so the README uses the HackRadar wordmark for now._
+The repository includes the HackRadar detective brand asset in `assets/`.
 
 ## 🔷 What is HackRadar?
 
@@ -37,7 +37,7 @@ HackRadar is the discovery layer that brings those public hackathon listings int
 - See deadlines, eligibility, themes, prizes, and participation modes
 - Preserve original source attribution
 - Reduce the time spent searching across multiple platforms
-- Keep the project open-source and community-driven
+- Keep project development public and community-driven
 
 ## 🔹 How It Works
 
@@ -68,7 +68,7 @@ The public website is the product surface. The crawler and backend keep the data
 | Source attribution | Always link back to the original event page |
 | Multi-platform aggregation | Combine listings from many public sources |
 | Deadline and status information | Surface closing dates and live event status |
-| Open-source contribution | Invite the community to improve the project |
+| Community contribution | Invite contributors to improve the project |
 | HackRadar Fellowship | Track official contributors who join the program |
 | Fellowship leaderboard | Show public recognition for merged Fellowship work |
 | Contributor directory | Highlight the wider HackRadar contributor community |
@@ -96,9 +96,9 @@ Points are based on contribution difficulty, not raw lines of code:
 
 Public Fellowship views only expose safe public fields such as GitHub username, avatar, points, merged PR counts, contribution areas, and rank. Private application fields like email, motivation, availability, and LinkedIn links are not exposed publicly.
 
-## 🔷 Open Source
+## Community Contributions
 
-HackRadar is built in the open, and contributions are welcome from both technical and non-technical contributors.
+HackRadar publishes its project plans and contribution workflow publicly. Contributions are welcome from both technical and non-technical contributors. See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 Common contribution lanes include:
 
@@ -151,55 +151,48 @@ README.md
 
 ## 💙 Getting Started
 
-### Frontend
+See [Monorepo and local setup](#monorepo-and-local-setup) for install, environment, and development commands for both apps.
 
-```bash
-cd frontend
-npm ci
-npm run dev
-```
+## Monorepo and local setup
 
-If you need the frontend to point at a non-default backend, set `VITE_API_BASE_URL`. When it is not set, the app uses `http://localhost:3001` during development.
-
-### Backend
+The repository keeps two independently installable applications: `frontend/` (React, TypeScript, Vite) and `backend/` (Node.js, TypeScript, PostgreSQL/Drizzle). Install dependencies inside each package; there are no root application dependencies.
 
 ```bash
 cd backend
 npm ci
+cp .env.example .env # set DATABASE_URL for API data routes
+npm run dev
+
+# In a second terminal
+cd frontend
+npm ci
+cp .env.example .env # see frontend/README.md for local values
 npm run dev
 ```
 
-The backend requires PostgreSQL and these environment variables for production use:
+Frontend runs on Vite's configured port 8080; API runs on port 3001 locally. Set the backend `FRONTEND_URL=http://localhost:8080`. Set `VITE_API_BASE_URL=http://localhost:3001` in the frontend when needed. Never commit `.env` files.
 
-- `DATABASE_URL`
-- `SMTP_HOST`
-- `SMTP_PORT`
-- `SMTP_USER`
-- `SMTP_PASS`
-- `RECEIVE_EMAIL`
+### Quality checks
 
-Optional backend settings include `SMTP_FROM`, `SMTP_SECURE`, `SMTP_REQUIRE_TLS`, `SMTP_TIMEOUT_MS`, `API_PORT`, `GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_REPOSITORY`, `FRONTEND_URL`, `HACKRADAR_INTERNAL_SECRET`, `RUN_STARTUP_TASKS`, `LOCAL_SCHEDULER`, `ENABLE_DISCOVERY`, `ENABLE_INCREMENTAL`, `LOCK_TTL_MS`, and `MAX_CONCURRENT_SOURCES`.
+```bash
+cd backend && npm ci && npm run test:unit && npm run build
+cd ../frontend && npm ci && npm run lint && npx tsc --noEmit && npm test && npm run build
+```
 
-## Deployment Readiness
+### Deployment
 
-HackRadar stays a monorepo, but it is now ready to be copied into two separate deployment repositories later:
+The frontend deploys from Vercel Root Directory `frontend`. The backend is nested, so deploy the `backend/` subtree to Heroku (or configure an equivalent subdirectory build pipeline); Heroku does not automatically select the subdirectory. Follow [deployment instructions](./docs/DEPLOYMENT.md) for environment variables, domains, and Search Console steps. Deployment, domain verification, and indexing are not asserted by repository configuration.
 
-- `backend/` for Heroku.
-- `frontend/` for Vercel.
+### Documentation
 
-The current repository remains the source of truth for CI, contributor automation, Fellowship workflows, and shared documentation.
+- [Architecture](./docs/ARCHITECTURE.md), [API](./docs/API.md), [Deployment](./docs/DEPLOYMENT.md), [Production readiness](./docs/PRODUCTION-READINESS.md), [Security](./docs/SECURITY.md)
+- [Contribution recovery audit](./docs/CONTRIBUTION-AUDIT.md)
+- [Product Hunt launch kit](./docs/product-hunt/LAUNCH.md)
+- Package guides: [backend](./backend/README.md) and [frontend](./frontend/README.md)
 
-### Production relationship
+### Screenshots and demo
 
-- The frontend reads its API origin from `VITE_API_BASE_URL`.
-- The backend allows browser requests from `FRONTEND_URL`.
-- The backend exposes `GET /health` for readiness checks.
-- The backend `npm start` command launches the web server only; crawler bootstrap tasks stay opt-in.
-
-### Manual deployment notes
-
-- Heroku does not need a Procfile for this repo unless you prefer one.
-- Vercel uses the included `frontend/vercel.json` rewrite so deep links work on refresh.
+The [Product Hunt launch kit](./docs/product-hunt/LAUNCH.md) contains the screenshot capture checklist and a 45–60 second demo storyboard. Capture production screenshots after the domain, live backend data, and final UI have been manually verified.
 
 ## 🔷 Contributing
 
@@ -249,4 +242,6 @@ See the full page here: [Roadmap](./frontend/src/pages/Roadmap.tsx)
 
 ## 🔷 License
 
-This repository does not currently include a LICENSE file. Licensing is pending maintainer decision.
+MIT is HackRadar's standard license for eligible original project code. See [`LICENSE`](./LICENSE) for its scope and the historical contribution exceptions. New contributions are covered by MIT when submitted with the confirmation in [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+
+The MIT license does not apply to third-party hackathon listings or descriptions, crawled data, external images or logos, user submissions, or other content/assets HackRadar does not own or have permission to license. Those remain subject to their respective rights and terms. Dependencies and bundled assets may have separate licenses; consult their notices and source terms before reuse.

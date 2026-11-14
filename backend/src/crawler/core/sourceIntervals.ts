@@ -2,8 +2,8 @@ import { db } from '../../db';
 import { sourceIntervals } from '../../db/schema';
 import { eq } from 'drizzle-orm';
 
-export type SourceKey = 
-  | 'devpost' | 'mlh' | 'devfolio' | 'unstop' | 'dorahacks' | 'taikai' 
+export type SourceKey =
+  | 'devpost' | 'mlh' | 'devfolio' | 'unstop' | 'dorahacks' | 'taikai'
   | 'hackerearth' | 'hack2skill' | 'reskilll' | 'ethglobal' | 'lablab' | 'angelhack'
   | 'hackclub' | 'university' | 'eventbrite' | 'luma' | 'meetup' | 'github'
   | 'reddit' | 'discord' | 'telegram' | 'linkedin' | 'twitter' | 'facebook' | 'google' | 'manual';
@@ -20,33 +20,50 @@ export interface SourceIntervalConfig {
   healthThresholdFailures: number;
 }
 
+export function isSourceHardDisabled(source: string, disabled = process.env.CRAWLER_DISABLED_SOURCES ?? ''): boolean {
+  return new Set(disabled.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)).has(source.toLowerCase());
+}
+
+export function isSourceApproved(source: string, approved = process.env.CRAWLER_APPROVED_SOURCES ?? ''): boolean {
+  return new Set(approved.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)).has(source.toLowerCase());
+}
+
+export function isSourceEnabled(
+  source: string,
+  databaseEnabled: boolean,
+  disabled = process.env.CRAWLER_DISABLED_SOURCES ?? '',
+  approved = process.env.CRAWLER_APPROVED_SOURCES ?? '',
+): boolean {
+  return databaseEnabled && isSourceApproved(source, approved) && !isSourceHardDisabled(source, disabled);
+}
+
 export const DEFAULT_SOURCE_INTERVALS: Record<SourceKey, Omit<SourceIntervalConfig, 'source'>> = {
-  devpost: { intervalMinutes: 5, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  mlh: { intervalMinutes: 10, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  devfolio: { intervalMinutes: 10, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  unstop: { intervalMinutes: 10, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  dorahacks: { intervalMinutes: 10, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  taikai: { intervalMinutes: 10, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  hackerearth: { intervalMinutes: 10, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  hack2skill: { intervalMinutes: 10, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  reskilll: { intervalMinutes: 10, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  ethglobal: { intervalMinutes: 15, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  lablab: { intervalMinutes: 10, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  angelhack: { intervalMinutes: 15, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  hackclub: { intervalMinutes: 30, classification: 'AGGREGATOR', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  university: { intervalMinutes: 60, classification: 'AGGREGATOR', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  eventbrite: { intervalMinutes: 30, classification: 'AGGREGATOR', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  meetup: { intervalMinutes: 30, classification: 'AGGREGATOR', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  luma: { intervalMinutes: 30, classification: 'AGGREGATOR', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  github: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  reddit: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  discord: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  telegram: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  linkedin: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  twitter: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  facebook: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  google: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
-  manual: { intervalMinutes: 60, classification: 'PRIMARY', enabled: true, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  devpost: { intervalMinutes: 5, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  mlh: { intervalMinutes: 10, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  devfolio: { intervalMinutes: 10, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  unstop: { intervalMinutes: 10, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  dorahacks: { intervalMinutes: 10, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  taikai: { intervalMinutes: 10, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  hackerearth: { intervalMinutes: 10, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  hack2skill: { intervalMinutes: 10, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  reskilll: { intervalMinutes: 10, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  ethglobal: { intervalMinutes: 15, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  lablab: { intervalMinutes: 10, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  angelhack: { intervalMinutes: 15, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  hackclub: { intervalMinutes: 30, classification: 'AGGREGATOR', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  university: { intervalMinutes: 60, classification: 'AGGREGATOR', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  eventbrite: { intervalMinutes: 30, classification: 'AGGREGATOR', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  meetup: { intervalMinutes: 30, classification: 'AGGREGATOR', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  luma: { intervalMinutes: 30, classification: 'AGGREGATOR', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  github: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  reddit: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  discord: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  telegram: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  linkedin: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  twitter: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  facebook: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  google: { intervalMinutes: 60, classification: 'DISCOVERY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
+  manual: { intervalMinutes: 60, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
 };
 
 export class SourceIntervalService {
@@ -72,7 +89,7 @@ export class SourceIntervalService {
       source: row.source,
       intervalMinutes: row.intervalMinutes,
       classification: row.classification,
-      enabled: row.enabled,
+      enabled: isSourceEnabled(row.source, row.enabled),
       maxConcurrency: row.maxConcurrency,
       requestTimeoutMs: row.requestTimeoutMs,
       retryMaxAttempts: row.retryMaxAttempts,
@@ -87,7 +104,7 @@ export class SourceIntervalService {
       source: row.source,
       intervalMinutes: row.intervalMinutes,
       classification: row.classification,
-      enabled: row.enabled,
+      enabled: isSourceEnabled(row.source, row.enabled),
       maxConcurrency: row.maxConcurrency,
       requestTimeoutMs: row.requestTimeoutMs,
       retryMaxAttempts: row.retryMaxAttempts,
@@ -98,11 +115,11 @@ export class SourceIntervalService {
 
   async getEnabledConfigs(): Promise<SourceIntervalConfig[]> {
     const results = await db.select().from(sourceIntervals).where(eq(sourceIntervals.enabled, true));
-    return results.map(row => ({
+    return results.filter(row => isSourceEnabled(row.source, row.enabled)).map(row => ({
       source: row.source,
       intervalMinutes: row.intervalMinutes,
       classification: row.classification,
-      enabled: row.enabled,
+      enabled: isSourceEnabled(row.source, row.enabled),
       maxConcurrency: row.maxConcurrency,
       requestTimeoutMs: row.requestTimeoutMs,
       retryMaxAttempts: row.retryMaxAttempts,

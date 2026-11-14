@@ -1,5 +1,5 @@
 import type { ComponentType, SVGProps } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Calendar, Check, Clock3, Copy, ExternalLink, MapPin, MessageSquareWarning, Radar, Users } from "lucide-react";
 
@@ -9,11 +9,49 @@ import { Badge } from "@/components/ui/badge";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { HackathonImage } from "@/components/HackathonImage";
 import { formatDate, getDeadlineInfo, getStatus, useHackathon } from "@/data/hackathons";
+import { SITE_URL } from "@/lib/site";
 
 const HackathonDetail = () => {
   const { slug } = useParams();
   const { data: h, isLoading, error } = useHackathon(slug);
   const [copyState, setCopyState] = useState<"idle" | "success" | "error">("idle");
+
+  useEffect(() => {
+    const upsert = (attribute: "name" | "property", key: string, content: string) => {
+      let meta = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`);
+      if (!meta) {
+        meta = document.createElement("meta");
+        meta.setAttribute(attribute, key);
+        document.head.append(meta);
+      }
+      meta.content = content;
+    };
+    const canonical = h && slug ? `${SITE_URL}/h/${encodeURIComponent(h.slug)}` : `${SITE_URL}/h/${encodeURIComponent(slug || "")}`;
+    if (isLoading || !h || error) {
+      document.title = "Hackathon not found | HackRadar";
+      upsert("name", "robots", "noindex,follow");
+      upsert("name", "description", "This event listing is not available. Browse current HackRadar listings instead.");
+      return;
+    }
+
+    const title = `${h.title} | HackRadar`;
+    const description = `${h.title} is a public ${h.platform} hackathon listing. Check the organizer’s original page for current dates and eligibility.`;
+    document.title = title;
+    upsert("name", "robots", "index,follow");
+    upsert("name", "description", description);
+    upsert("property", "og:title", title);
+    upsert("property", "og:description", description);
+    upsert("property", "og:url", canonical);
+    upsert("name", "twitter:title", title);
+    upsert("name", "twitter:description", description);
+    let canonicalLink = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement("link");
+      canonicalLink.rel = "canonical";
+      document.head.append(canonicalLink);
+    }
+    canonicalLink.href = canonical;
+  }, [error, h, isLoading, slug]);
 
   const handleCopyLink = async () => {
     if (!navigator.clipboard?.writeText) {

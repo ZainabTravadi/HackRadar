@@ -29,13 +29,16 @@ The crawler bootstrap in `src/index.ts` is intentionally disabled by default in 
 
 ## Health check
 
-- `GET /health`
+- `GET /health` — process liveness.
+- `GET /health/ready` — PostgreSQL readiness.
 
 ## Environment
 
 Required for production database access:
 
 - `DATABASE_URL`
+
+Use a TLS-enabled database in production. `DATABASE_SSL` defaults to enabled for non-local database URLs and defaults to disabled for localhost; set it to `false` only for a trusted local database.
 
 Required for initiative submission mail:
 
@@ -60,38 +63,30 @@ Required for Fellowship and GitHub-backed contributor data when those features a
 Required for cross-origin browser access from the frontend:
 
 - `FRONTEND_URL`
+- `FRONTEND_ALLOWED_ORIGINS` (optional comma-separated exact origins, for example approved Vercel preview origins)
 
 Required for internal crawler and Fellowship automation:
 
 - `HACKRADAR_INTERNAL_SECRET`
 
+The public API limiter uses PostgreSQL migration `0003_api_rate_limits.sql` and is configured with `PUBLIC_RATE_LIMIT_MAX` (default 120) and `PUBLIC_RATE_LIMIT_WINDOW_MS` (default 60000). Contributor submissions use an additional shared bucket with `INITIATIVE_RATE_LIMIT_MAX` (default 5) and `INITIATIVE_RATE_LIMIT_WINDOW_MS` (default 3600000). Use `RATE_LIMIT_HASH_SECRET` only if `HACKRADAR_INTERNAL_SECRET` is not set; production internal endpoints still require the latter. Migration `0005_persist_privacy_consent.sql` adds audit fields for accepted contributor applications.
+
 Optional runtime controls:
 
-- `API_PORT` for local development only
+- `PORT` for the HTTP listener (Heroku supplies this in production)
 - `RUN_STARTUP_TASKS`
 - `LOCAL_SCHEDULER`
 - `ENABLE_DISCOVERY`
 - `ENABLE_INCREMENTAL`
 - `LOCK_TTL_MS`
 - `MAX_CONCURRENT_SOURCES`
+- `CRAWL_JOB_TIMEOUT_MS`
+- `CHROME_BIN` (optional; Heroku Chrome for Testing exposes `chrome` on `PATH`)
 
 ## Heroku notes
 
-- Use the GitHub-connected Heroku Dashboard deployment flow.
-- Set the build command to `npm run build`.
-- Set the start command to `npm start`.
-- No Procfile is required unless you prefer one for your own workflow.
-- Add the required environment variables in the Heroku config vars UI.
-
-## Copy into a future `HackRadar-Backend` repo
-
-- `backend/src/`
-- `backend/db/`
-- `backend/scripts/`
-- `backend/test/`
-- `backend/package.json`
-- `backend/package-lock.json`
-- `backend/tsconfig.json`
-- `backend/drizzle.config.ts`
-- `backend/README.md`
-- `backend/.env.example`
+- Deploy `backend/` as the app root (for a monorepo checkout, see [`docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md)).
+- Heroku's Node.js buildpack runs the package build and the included `Procfile` starts `npm start`.
+- Set the environment variables in Heroku Config Vars; the app needs `DATABASE_URL` and `FRONTEND_URL` at minimum.
+- Configure Heroku Scheduler to run `npm run crawl:once` as a one-off dyno; do not run the recurring crawl from an in-process interval or an HTTP cron call.
+- Apply reviewed migrations manually; see [`docs/PRODUCTION-READINESS.md`](../docs/PRODUCTION-READINESS.md).

@@ -73,12 +73,12 @@ const Index = () => {
 
           <h1 className="font-display text-balance text-5xl font-bold tracking-tight md:text-6xl lg:text-7xl">
             <span className="text-primary">Hackathon radar</span>{" "}
-            <span className="text-foreground">for the open-source internet</span>
+            <span className="text-foreground">across the public web</span>
             <span className="text-primary">.</span>
           </h1>
 
               <p className="mt-5 max-w-2xl text-pretty text-lg leading-8 text-muted-foreground md:text-xl">
-                HackRadar is an open-source, community-driven discovery engine that collects and normalizes hackathon listings so builders can spot the right opportunities faster.
+                HackRadar brings public hackathon listings together and normalizes key details so builders can spot the right opportunities faster.
               </p>
 
               <div className="mt-8 space-y-4">
@@ -103,7 +103,7 @@ const Index = () => {
               <div className="mt-8 grid gap-3 sm:grid-cols-3">
                 <StatPill icon={Radar} label="Sources" value={platformList.length > 0 ? `${platformList.length}+` : "Live"} />
                 <StatPill icon={Clock3} label="Next closes" value={nextDeadlineLabel} />
-                <StatPill icon={Globe2} label="Discovery mode" value="Open source" />
+                <StatPill icon={Globe2} label="Discovery mode" value="Public listings" />
               </div>
             </div>
 

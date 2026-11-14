@@ -1,0 +1,22 @@
+# HackRadar
+
+> HackRadar is a public directory for discovering hackathons and technical opportunities. It combines public listings from multiple platforms in one searchable interface, with filters for deadline, platform, location, status, and theme.
+
+The organizer’s original event page is the source of truth for current dates, eligibility, and requirements. Listing coverage and freshness can vary.
+
+## Public pages
+
+- [Discover hackathons](https://hackradar-nine.vercel.app/hackathons): Search and filter listings.
+- [Hackathons in AI](https://hackradar-nine.vercel.app/hackathons/ai)
+- [Web3 hackathons](https://hackradar-nine.vercel.app/hackathons/web3)
+- [Online hackathons](https://hackradar-nine.vercel.app/hackathons/online)
+- [Hackathons in India](https://hackradar-nine.vercel.app/hackathons/india)
+- [Closing soon](https://hackradar-nine.vercel.app/hackathons/closing-soon)
+- [FAQ](https://hackradar-nine.vercel.app/faq)
+- [How listings are collected](https://hackradar-nine.vercel.app/transparency)
+- [About HackRadar](https://hackradar-nine.vercel.app/about)
+- [API documentation](https://hackradar-nine.vercel.app/api)
+- [Privacy Policy](https://hackradar-nine.vercel.app/privacy)
+- [Terms of Service](https://hackradar-nine.vercel.app/terms)
+
+HackRadar does not claim affiliation with event organizers or listing platforms. Do not infer endorsements, event guarantees, or live availability from a directory entry.

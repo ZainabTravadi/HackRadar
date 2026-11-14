@@ -1,25 +1,30 @@
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import Index from "./pages/Index.tsx";
-import Hackathons from "./pages/Hackathons.tsx";
-import HackathonDetail from "./pages/HackathonDetail.tsx";
-import SeoHackathons from "./pages/SeoHackathons.tsx";
-import Submit from "./pages/Submit.tsx";
-import Api from "./pages/Api.tsx";
-import Transparency from "./pages/Transparency.tsx";
-import Roadmap from "./pages/Roadmap.tsx";
-import Docs from "./pages/Docs.tsx";
-import Governance from "./pages/Governance.tsx";
-import Impact from "./pages/Impact.tsx";
-import NotFound from "./pages/NotFound.tsx";
-import About from "./pages/About.tsx";
-import Organizers from "./pages/Organizers.tsx";
-import Join from "./pages/Join.tsx";
-import Contributors from "./pages/Contributors.tsx";
-import Leaderboard from "./pages/Leaderboard.tsx";
+const Index = lazy(() => import("./pages/Index.tsx"));
+const Hackathons = lazy(() => import("./pages/Hackathons.tsx"));
+const HackathonDetail = lazy(() => import("./pages/HackathonDetail.tsx"));
+const SeoHackathons = lazy(() => import("./pages/SeoHackathons.tsx"));
+const Submit = lazy(() => import("./pages/Submit.tsx"));
+const Api = lazy(() => import("./pages/Api.tsx"));
+const Transparency = lazy(() => import("./pages/Transparency.tsx"));
+const Roadmap = lazy(() => import("./pages/Roadmap.tsx"));
+const Docs = lazy(() => import("./pages/Docs.tsx"));
+const Governance = lazy(() => import("./pages/Governance.tsx"));
+const Impact = lazy(() => import("./pages/Impact.tsx"));
+const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+const About = lazy(() => import("./pages/About.tsx"));
+const Organizers = lazy(() => import("./pages/Organizers.tsx"));
+const Join = lazy(() => import("./pages/Join.tsx"));
+const Contributors = lazy(() => import("./pages/Contributors.tsx"));
+const Leaderboard = lazy(() => import("./pages/Leaderboard.tsx"));
+const Privacy = lazy(() => import("./pages/Privacy.tsx"));
+const Terms = lazy(() => import("./pages/Terms.tsx"));
+const Faq = lazy(() => import("./pages/Faq.tsx"));
+import RouteMetadata from "./components/RouteMetadata.tsx";
 
 const queryClient = new QueryClient();
 
@@ -28,8 +33,10 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      <BrowserRouter>
-        <Routes>
+      <>
+        <RouteMetadata />
+        <Suspense fallback={<div className="container py-16 text-center text-muted-foreground" role="status">Loading page…</div>}>
+          <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/hackathons" element={<Hackathons />} />
           <Route path="/hackathons/:filter" element={<SeoHackathons />} />
@@ -46,9 +53,13 @@ const App = () => (
           <Route path="/organizers" element={<Organizers />} />
           <Route path="/submit" element={<Submit />} />
           <Route path="/api" element={<Api />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="/faq" element={<Faq />} />
           <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
+          </Routes>
+        </Suspense>
+      </>
     </TooltipProvider>
   </QueryClientProvider>
 );

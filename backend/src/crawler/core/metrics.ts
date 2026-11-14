@@ -23,21 +23,21 @@ export interface DetailedQualityMetrics {
   durationMs: number;
   requests: number;
   averageResponseTimeMs: number;
-  
+
   // Page fetching
   pagesFetched: number;
-  
+
   // Page classifications
   pageClassifications: Record<string, number>;
-  
+
   // Link discovery
   linksDiscovered: number;
   candidateEvents: number;
-  
+
   // Acceptance
   acceptedEvents: number;
   acceptanceRate: number;
-  
+
   // Rejections (by category)
   rejectedNavigationLinks: number;
   rejectedAssets: number;
@@ -48,14 +48,14 @@ export interface DetailedQualityMetrics {
   rejectedBlockedTitles: number;
   rejectedBlockedUrls: number;
   rejectedBlockedExtensions: number;
-  
+
   // Validation failures
   validationFailures: number;
-  
+
   // Errors
   parserErrors: number;
   failures: number;
-  
+
   // Discovery metrics (for discovery sources)
   discoveryUrlsFound?: number;
   discoveryCanonicalUrls?: number;
@@ -96,11 +96,11 @@ export async function recordDetailedMetrics(metrics: DetailedQualityMetrics): Pr
 
 export async function getQualityReport(source?: string, hours = 24): Promise<DetailedQualityMetrics[]> {
   const since = new Date(Date.now() - hours * 60 * 60 * 1000);
-  const whereClause = source 
+  const whereClause = source
     ? eq(crawlerMetrics.source, source as any)
     : gte(crawlerMetrics.startedAt, since);
   const results = await db.select().from(crawlerMetrics).where(whereClause).orderBy(desc(crawlerMetrics.startedAt)).limit(100);
-  
+
   return results.map(r => ({
     source: r.source,
     crawlType: r.crawlType as any,

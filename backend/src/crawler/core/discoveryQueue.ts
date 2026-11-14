@@ -143,71 +143,71 @@ function classifyCanonicalUrl(url: string): { canonicalUrl: string; ownerAdapter
     const host = parsed.hostname.toLowerCase();
     const path = parsed.pathname.toLowerCase();
 
-    if (host.includes('devpost.com')) {
+    if (matchesDomain(host, 'devpost.com')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'devpost' };
     }
 
-    if (host.includes('mlh.io')) {
+    if (matchesDomain(host, 'mlh.io')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'mlh' };
     }
 
-    if (host.includes('devfolio.co')) {
+    if (matchesDomain(host, 'devfolio.co')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'devfolio' };
     }
 
-    if (host.includes('unstop.com')) {
+    if (matchesDomain(host, 'unstop.com')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'unstop' };
     }
 
-    if (host.includes('dorahacks.io')) {
+    if (matchesDomain(host, 'dorahacks.io')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'dorahacks' };
     }
 
-    if (host.includes('taikai.network')) {
+    if (matchesDomain(host, 'taikai.network')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'taikai' };
     }
 
-    if (host.includes('hackerearth.com')) {
+    if (matchesDomain(host, 'hackerearth.com')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'hackerearth' };
     }
 
-    if (host.includes('hack2skill.com')) {
+    if (matchesDomain(host, 'hack2skill.com')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'hack2skill' };
     }
 
-    if (host.includes('reskilll.com')) {
+    if (matchesDomain(host, 'reskilll.com')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'reskilll' };
     }
 
-    if (host.includes('ethglobal.com')) {
+    if (matchesDomain(host, 'ethglobal.com')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'ethglobal' };
     }
 
-    if (host.includes('lablab.ai')) {
+    if (matchesDomain(host, 'lablab.ai')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'lablab' };
     }
 
-    if (host.includes('angelhack.com')) {
+    if (matchesDomain(host, 'angelhack.com')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'angelhack' };
     }
 
-    if (host.includes('eventbrite.com')) {
+    if (matchesDomain(host, 'eventbrite.com')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'eventbrite' };
     }
 
-    if (host.includes('meetup.com')) {
+    if (matchesDomain(host, 'meetup.com')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'meetup' };
     }
 
-    if (host.includes('lu.ma')) {
+    if (matchesDomain(host, 'lu.ma')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'luma' };
     }
 
-    if (host.includes('hackclub.com') || host.includes('hackathons.hackclub.com')) {
+    if (matchesDomain(host, 'hackclub.com')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'hackclub' };
     }
 
-    if (host.includes('hackathon.cornell.edu') || path.includes('hackathon')) {
+    if (matchesDomain(host, 'hackathon.cornell.edu')) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'university' };
     }
 
@@ -215,4 +215,8 @@ function classifyCanonicalUrl(url: string): { canonicalUrl: string; ownerAdapter
   } catch {
     return null;
   }
+}
+
+function matchesDomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
 }

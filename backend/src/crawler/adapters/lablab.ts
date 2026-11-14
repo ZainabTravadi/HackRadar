@@ -18,7 +18,7 @@ export class LablabAdapter extends BaseAdapter {
       retryAfterMs: 1500,
       timeoutMs: 20_000,
       enableProxy: false,
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      userAgent: 'HackRadarBot/1.0 (+https://hackradar-nine.vercel.app/about)',
       headers: { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
       maxPages: 3,
       detailPageLimit: 25,
@@ -80,13 +80,20 @@ export class LablabAdapter extends BaseAdapter {
       let browser = null;
       try {
         const startedAt = Date.now();
-        browser = await chromium.launch({ headless: true });
+        browser = await chromium.launch({
+          headless: true,
+          executablePath: process.env.CHROME_BIN || (process.env.NODE_ENV === 'production' ? 'chrome' : undefined),
+          args: ['--no-sandbox', '--disable-dev-shm-usage'],
+          timeout: this.config.timeoutMs,
+        });
         const context = await browser.newContext({
           userAgent: this.config.userAgent,
         });
         const page = await context.newPage();
+        page.setDefaultTimeout(this.config.timeoutMs);
+        page.setDefaultNavigationTimeout(this.config.timeoutMs);
 
-        await page.goto('https://lablab.ai/ai-hackathons', { waitUntil: 'networkidle', timeout: this.config.timeoutMs });
+        await page.goto('https://lablab.ai/ai-hackathons', { waitUntil: 'domcontentloaded', timeout: this.config.timeoutMs });
         const rawHtml = await page.content();
 
         return {
@@ -105,7 +112,9 @@ export class LablabAdapter extends BaseAdapter {
         }
       } finally {
         if (browser) {
-          await browser.close();
+          await browser.close().catch(() => {
+            console.warn(JSON.stringify({ event: 'crawler_browser_close_failed', source: this.id }));
+          });
         }
       }
     }

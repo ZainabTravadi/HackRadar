@@ -20,7 +20,7 @@ export interface QueueJob {
 export class CrawlQueueService {
   async enqueueDiscoveryJobs(jobs: Array<{ source: string; discoveredUrl: string; canonicalUrl: string; ownerAdapter: string }>): Promise<number> {
     if (jobs.length === 0) return 0;
-    
+
     let enqueued = 0;
     for (const job of jobs) {
       const result = await db.insert(discoveryQueue).values({
@@ -30,7 +30,7 @@ export class CrawlQueueService {
         ownerAdapter: job.ownerAdapter,
         status: 'queued',
       }).onConflictDoNothing().returning({ id: discoveryQueue.id });
-      
+
       if (result.length > 0) enqueued++;
     }
     return enqueued;
@@ -71,7 +71,7 @@ export class CrawlQueueService {
       scheduledAt: new Date(),
       maxAttempts: 3,
     }).returning({ id: crawlQueue.id });
-    
+
     return result[0]?.id || '';
   }
 

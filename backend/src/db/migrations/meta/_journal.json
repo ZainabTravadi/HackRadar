@@ -13,7 +13,56 @@
       "idx": 1,
       "version": "7",
       "when": 1783869860064,
+      "tag": "0001_create_initiative_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1783869860065,
       "tag": "0002_fellowship_contributions",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794676300000,
+      "tag": "0003_api_rate_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794676764737,
+      "tag": "0004_crawl_job_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794679032628,
+      "tag": "0005_persist_privacy_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794685934311,
+      "tag": "0006_retention_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1794685934312,
+      "tag": "0007_retention_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794687212612,
+      "tag": "0008_crawler_safe_defaults",
       "breakpoints": true
     }
   ]

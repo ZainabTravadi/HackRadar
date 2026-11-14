@@ -44,6 +44,9 @@ Include these for relevant frontend or UI changes.
 
 ## Checklist
 
+- [ ] I confirm that I have the right to submit this contribution and agree that my contribution may be distributed as part of HackRadar under the MIT License.
+- [ ] I identified any third-party material in this contribution and its applicable license, or confirmed there is none.
+
 - [ ] I have read CONTRIBUTING.md
 - [ ] I linked the relevant issue
 - [ ] I tested my changes

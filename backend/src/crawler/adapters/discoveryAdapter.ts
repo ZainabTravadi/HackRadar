@@ -87,7 +87,7 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
           this.discoveryMetrics = await collectDiscoveryMetrics(response.rawHtml, response.url, this.id);
         }
       } catch (error: unknown) {
-        console.error(`[${this.name}] discovery fetch failed for ${url}: ${this.formatError(error)}`);
+        console.error(JSON.stringify({ event: 'crawler_discovery_fetch_failed', source: this.id }));
       }
 
       await this.delay(this.config.delayMs);

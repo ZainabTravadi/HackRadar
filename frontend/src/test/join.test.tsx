@@ -11,7 +11,6 @@ function renderJoin() {
 }
 
 function fillBasics() {
-  fireEvent.change(screen.getByLabelText(/Name \*/i), { target: { value: 'Test User' } });
   fireEvent.change(screen.getByLabelText(/Email \*/i), { target: { value: 'test@example.com' } });
 }
 
@@ -22,11 +21,13 @@ async function goToStepFour() {
   fireEvent.click(engineering);
   fireEvent.click(screen.getByRole('button', { name: /next/i }));
   fireEvent.click(screen.getByRole('button', { name: /next/i }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /Privacy Policy/i }));
 }
 
 describe('Join page', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   test('role selection toggles and requires at least one area', async () => {
@@ -58,6 +59,18 @@ describe('Join page', () => {
     expect(screen.getAllByRole('button', { name: /submit/i })).toHaveLength(1);
   });
 
+  test('discloses that contributor applications are private and sent to project storage and mail', async () => {
+    renderJoin();
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    await screen.findByRole('button', { name: /engineering/i });
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+
+    expect(screen.getByText(/This application is private and is not displayed publicly/i)).toBeInTheDocument();
+    expect(screen.getByText(/If you are under 18, consider talking with a parent or trusted adult/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+  });
+
   test('shows client validation for missing fields after reaching the final step', async () => {
     renderJoin();
     // Advance to the final step without filling in the required details.
@@ -65,9 +78,10 @@ describe('Join page', () => {
     await screen.findByRole('button', { name: /engineering/i });
     fireEvent.click(screen.getByRole('button', { name: /next/i }));
     fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Privacy Policy/i }));
     fireEvent.click(screen.getByRole('button', { name: /submit/i }));
 
-    await waitFor(() => expect(screen.getByText(/Provide a name and a valid email/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Provide a valid email/)).toBeInTheDocument());
   });
 
   test('blocks submission without a selected contribution area', async () => {
@@ -77,6 +91,7 @@ describe('Join page', () => {
     await screen.findByRole('button', { name: /engineering/i });
     fireEvent.click(screen.getByRole('button', { name: /next/i }));
     fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Privacy Policy/i }));
     fireEvent.click(screen.getByRole('button', { name: /submit/i }));
 
     await waitFor(() => expect(screen.getByText(/Select at least one contribution area/)).toBeInTheDocument());
@@ -86,7 +101,7 @@ describe('Join page', () => {
     const fetchMock = vi.fn(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve({ success: true }) } as unknown as Response),
     );
-    global.fetch = fetchMock as unknown as typeof fetch;
+    vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch);
 
     renderJoin();
     await goToStepFour();
@@ -95,25 +110,28 @@ describe('Join page', () => {
     await waitFor(() => expect(screen.getByText(/You are on the radar/i)).toBeInTheDocument());
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(String(url)).toContain('/api/initiative/applications');
     const payload = JSON.parse(String(init.body));
     expect(payload).toMatchObject({
-      name: 'Test User',
       email: 'test@example.com',
       contributionAreas: ['engineering'],
+      privacyAcknowledged: true,
     });
+    expect(payload).not.toHaveProperty('name');
+    expect(payload).not.toHaveProperty('linkedinUrl');
+    expect(payload).not.toHaveProperty('websiteUrl');
     expect(payload).not.toHaveProperty('contributionTypes');
   });
 
   test('shows loading feedback while the submission is in flight', async () => {
     let resolveFetch: (value: Response) => void = () => {};
-    global.fetch = vi.fn(
+    vi.stubGlobal('fetch', vi.fn(
       () =>
         new Promise<Response>((resolve) => {
           resolveFetch = resolve;
         }),
-    ) as unknown as typeof fetch;
+    ) as unknown as typeof fetch);
 
     renderJoin();
     await goToStepFour();
@@ -133,7 +151,7 @@ describe('Join page', () => {
           resolveFetch = resolve;
         }),
     );
-    global.fetch = fetchMock as unknown as typeof fetch;
+    vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch);
 
     renderJoin();
     await goToStepFour();
@@ -149,9 +167,9 @@ describe('Join page', () => {
   });
 
   test('surfaces a submission error', async () => {
-    global.fetch = vi.fn(() =>
+    vi.stubGlobal('fetch', vi.fn(() =>
       Promise.reject(new Error('Request failed with status 500')),
-    ) as unknown as typeof fetch;
+    ) as unknown as typeof fetch);
 
     renderJoin();
     await goToStepFour();

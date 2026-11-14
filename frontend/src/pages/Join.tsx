@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
+import { Link } from "react-router-dom";
 import { ArrowRight, BadgeCheck, BrainCircuit, CheckCircle2, Code2, MessageSquareMore, Rocket, Sparkles, Users2, Wrench } from "lucide-react";
 
 import { Layout } from "@/components/Layout";
@@ -31,7 +32,7 @@ const EXPERIENCE = ["Beginner", "Intermediate", "Advanced", "Professional"];
 const AVAILABILITY = ["1-3 hours/week", "3-5 hours/week", "5-10 hours/week", "10+ hours/week", "Flexible / varies"];
 
 const STEPS = [
-  { title: "Who are you?", desc: "Tell us how to reach you and what name to use.", icon: Users2 },
+  { title: "How can we reply?", desc: "Provide an email address for this application.", icon: Users2 },
   { title: "What do you want to build?", desc: "Pick the areas where you want to contribute.", icon: Wrench },
   { title: "How do you want to contribute?", desc: "Share your experience and availability.", icon: BrainCircuit },
   { title: "Let's build together.", desc: "Tell us what you'd like to work on.", icon: Rocket },
@@ -62,8 +63,8 @@ const CONTRIBUTION_AREAS_FEATURES = [
 
 const CONTRIBUTION_STEPS = [
   {
-    title: "Tell us who you are",
-    desc: "Share the basics so we can keep the process personal and follow up when needed.",
+    title: "Share a reply address",
+    desc: "Provide an email so the team can follow up when needed.",
   },
   {
     title: "Choose your contribution lane",
@@ -77,23 +78,20 @@ const CONTRIBUTION_STEPS = [
 
 export default function Join() {
   const formRef = useRef<HTMLDivElement | null>(null);
-  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const submittingRef = useRef(false);
   const [step, setStep] = useState(1);
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [github, setGithub] = useState("");
-  const [linkedin, setLinkedin] = useState("");
-  const [website, setWebsite] = useState("");
   const [areas, setAreas] = useState<string[]>([]);
   const [experience, setExperience] = useState("");
   const [availability, setAvailability] = useState("");
   const [motivation, setMotivation] = useState("");
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
 
   const selectedAreaCount = areas.length;
-  const filledBasics = name.trim().length > 0 && /\S+@\S+\.\S+/.test(email);
+  const filledBasics = /\S+@\S+\.\S+/.test(email);
 
   function toggleArea(area: string) {
     setAreas((previous) => (previous.includes(area) ? previous.filter((value) => value !== area) : [...previous, area]));
@@ -112,18 +110,15 @@ export default function Join() {
   function focusForm() {
     setStep(1);
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    window.setTimeout(() => {
-      nameInputRef.current?.focus();
-    }, 250);
   }
 
   async function submit() {
     if (submittingRef.current) return;
     setError(null);
 
-    if (!name.trim() || !/\S+@\S+\.\S+/.test(email)) {
+    if (!/\S+@\S+\.\S+/.test(email)) {
       setStatus("error");
-      setError("Provide a name and a valid email.");
+      setError("Provide a valid email.");
       setStep(1);
       return;
     }
@@ -135,6 +130,13 @@ export default function Join() {
       return;
     }
 
+    if (!privacyAcknowledged) {
+      setStatus("error");
+      setError("Review and acknowledge the privacy notice before submitting.");
+      setStep(4);
+      return;
+    }
+
     submittingRef.current = true;
     setStatus("submitting");
 
@@ -142,15 +144,13 @@ export default function Join() {
       await apiFetchJson<{ success: boolean; applicationId: string }>("/api/initiative/applications", {
         method: "POST",
         body: JSON.stringify({
-          name,
           email,
           githubUsername: github,
-          linkedinUrl: linkedin,
-          websiteUrl: website,
           contributionAreas: areas,
           experienceLevel: experience,
           availability,
           motivation,
+          privacyAcknowledged,
         }),
       });
 
@@ -215,7 +215,7 @@ export default function Join() {
             <SectionHeader
               eyebrow="Contribute to HackRadar"
               title="A contribution path for builders, designers, and community helpers."
-              subtitle="HackRadar is an open-source discovery platform. If you want to improve the crawler, refine the interface, write docs, or help the community grow, there is a clear place for you here."
+              subtitle="HackRadar is a community-developed discovery platform. If you want to improve the crawler, refine the interface, write docs, or help the community grow, there is a clear place for you here."
               center={false}
             />
 
@@ -229,7 +229,7 @@ export default function Join() {
                     </div>
                     <h2 className="mt-4 font-display text-3xl font-bold tracking-tight md:text-4xl">Want to build with us?</h2>
                     <p className="mt-4 max-w-2xl text-pretty text-base leading-7 text-muted-foreground md:text-lg">
-                      HackRadar needs people who care about reliable data, clear interfaces, and a welcoming open-source workflow. Pick a lane, tell us a bit about yourself, and we’ll help you get started.
+                      HackRadar needs people who care about reliable data, clear interfaces, and a welcoming contribution workflow. Pick a lane and tell us what you would like to improve.
                     </p>
                   </div>
 
@@ -352,7 +352,7 @@ export default function Join() {
                     <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">{STEPS[step - 1].title}</h2>
                   </div>
                   <div className="rounded-full border border-border/70 bg-card/90 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
-                    Open source onboarding
+                    Contributor onboarding
                   </div>
                 </div>
 
@@ -364,24 +364,14 @@ export default function Join() {
 
                 <div className="mt-6 space-y-6">
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <Field label="Name *" htmlFor="join-name">
-                      <Input
-                        id="join-name"
-                        ref={nameInputRef}
-                        aria-label="Name *"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        className="h-12 rounded-2xl border-border/70 bg-background/80"
-                      />
-                    </Field>
                     <Field label="Email *" htmlFor="join-email">
-                      <Input id="join-email" aria-label="Email *" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 rounded-2xl border-border/70 bg-background/80" />
+                      <Input id="join-email" name="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 rounded-2xl border-border/70 bg-background/80" />
                     </Field>
                   </div>
 
                   {step === 1 && (
                     <div key="step-1" className="animate-fade-in-up space-y-4 motion-reduce:animate-none">
-                      <p className="text-sm leading-7 text-muted-foreground">Step 1 sets the basics so we can contact you and keep the rest of the journey personal.</p>
+                      <p className="text-sm leading-7 text-muted-foreground">Your email lets us reply about this application. No name or age is needed.</p>
                       <div className="flex justify-end">
                         <Button className="rounded-full bg-primary-gradient px-6" onClick={() => setStep(2)}>
                           Next
@@ -465,14 +455,7 @@ export default function Join() {
                           <Input id="join-github" value={github} onChange={(e) => setGithub(e.target.value)} className="h-12 rounded-2xl border-border/70 bg-background/80" />
                         </Field>
 
-                        <Field label="LinkedIn" htmlFor="join-linkedin">
-                          <Input id="join-linkedin" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} className="h-12 rounded-2xl border-border/70 bg-background/80" />
-                        </Field>
                       </div>
-
-                      <Field label="Website" htmlFor="join-website">
-                        <Input id="join-website" value={website} onChange={(e) => setWebsite(e.target.value)} className="h-12 rounded-2xl border-border/70 bg-background/80" />
-                      </Field>
 
                       <Field label="What would you like to build or help improve?" htmlFor="join-motivation">
                         <Textarea
@@ -484,11 +467,23 @@ export default function Join() {
                         />
                       </Field>
 
+                      <label htmlFor="join-privacy-ack" className="flex items-start gap-3 text-sm leading-6 text-muted-foreground">
+                        <input
+                          id="join-privacy-ack"
+                          type="checkbox"
+                          required
+                          checked={privacyAcknowledged}
+                          onChange={(event) => setPrivacyAcknowledged(event.target.checked)}
+                          className="mt-1 h-4 w-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        />
+                        <span>This application is private and is not displayed publicly. The fields you provide are stored in the project database. When email is configured, a notification containing these fields is sent to the operator's configured mailbox so the application can be reviewed and answered; delivery may fail. Read the <Link to="/privacy" className="underline underline-offset-2 hover:text-foreground">Privacy Policy</Link> before submitting. You can use HackRadar without applying. Do not include your age, school details, another person's information, or sensitive personal information. If you are under 18, consider talking with a parent or trusted adult before sharing contact information; this suggestion does not replace any legally required consent or verification.</span>
+                      </label>
+
                       <div className="flex items-center justify-between">
                         <Button variant="outline" className="rounded-full" onClick={() => setStep(3)}>
                           Back
                         </Button>
-                        <Button className="rounded-full bg-primary-gradient px-6" onClick={() => void submit()} disabled={status === "submitting"}>
+                        <Button className="rounded-full bg-primary-gradient px-6" onClick={() => void submit()} disabled={status === "submitting" || !privacyAcknowledged}>
                           {status === "submitting" ? "Submitting..." : "Submit"}
                         </Button>
                       </div>

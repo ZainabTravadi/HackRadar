@@ -24,6 +24,8 @@ export class Fetcher {
       url: options.url,
       headers: options.headers,
       timeout: options.timeoutMs ?? 15_000,
+      maxContentLength: 10 * 1024 * 1024,
+      maxBodyLength: 1024 * 1024,
       validateStatus: () => true,
     };
 
