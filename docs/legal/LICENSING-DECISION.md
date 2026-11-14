@@ -1,3 +1,5 @@
+> **Review status:** Founder-managed working document; not professionally reviewed. It is not legal advice, legal approval, or a compliance guarantee.
+
 # Licensing decision
 
 **Decision (2026-11-15):** Add MIT as HackRadar's standard license for eligible original code, with explicit scope exceptions. The founder directed MIT as the project standard. The root `LICENSE`, README, CONTRIBUTING and PR template state the scope. Git authorship alone is not an ownership opinion, and this does not grant blanket rights over all historical files.
@@ -15,6 +17,6 @@ MIT applies to founder-authorized original code and future original contribution
 1. Founder confirms authority for founder-authored code and the copyright notice, and confirms no employer/university/third-party claim.
 2. Obtain explicit written MIT permission from the two historical non-founder contributors for the identified original code/test changes; inspect external PR records before finalizing the inventory. Preserve permission records and attribution.
 3. Audit asset provenance, bundled fonts/images/icons, dependencies, generated/copied code and crawler data; preserve required notices and update exclusions.
-4. Counsel reviews the contribution grant and the contribution-scoped carveout, especially mixed files and historical documentation.
+4. Founder documents the contribution grant and contribution-scoped carveout, especially mixed files and historical documentation; unresolved ownership remains excluded from MIT claims.
 
 Root MIT LICENSE was added with scope exceptions. No history was rewritten, no contributor was contacted, and no attribution was removed.

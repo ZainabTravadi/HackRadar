@@ -6,8 +6,8 @@ This report records repository and local build evidence. It does not certify liv
 
 | # | Area | Status | Existing state / evidence | Remaining work |
 | --- | --- | --- | --- | --- |
-| 1 | Privacy page | FIXED | Public `/privacy` route, page, footer link, and implementation-based draft exist. | Replace monitored-contact placeholder; confirm providers and retention; obtain qualified legal review before publication. |
-| 2 | Terms | FIXED | Public `/terms` route, page, footer link, and legal-review notice exist. | Confirm operator/jurisdiction/contact and have counsel review. |
+| 1 | Privacy page | FIXED | Public `/privacy` route, page, footer link, and implementation-based draft exist. | Replace monitored-contact placeholder; confirm providers and retention; obtain founder-managed review against current official sources before publication. |
+| 2 | Terms | FIXED | Public `/terms` route, page, footer link, and founder-review notice exist. | Confirm operator/jurisdiction/contact and have founder-managed review. |
 | 3 | Frontend secrets | PASS (source review) | No private credential or sensitive `VITE_` value found in the inspected frontend source/config. Browser API base and canonical URL are public configuration by design. | Verify Vercel variables and repository history/account settings before release; keep tokens server-side. |
 | 4 | HTTPS | NEEDS MANUAL CONFIGURATION | Canonicals and production resource URLs use HTTPS; Vercel config adds HSTS. Prior audit observed HTTP redirect to HTTPS. | Recheck redirects, mixed content, API origin, and platform headers on the deployed release. |
 | 5 | Cookie consent | NOT APPLICABLE (current code) | Analytics inventory finds no active optional analytics or advertising tracker; no banner is needed for current inspected behavior. | Reassess before enabling any optional tracker or adding a consent-dependent SDK. |
@@ -44,4 +44,4 @@ This report records repository and local build evidence. It does not certify liv
 
 ## Remaining launch blockers
 
-Publish real privacy/legal contact details, approve a retention schedule, and complete qualified legal review. After an authorized deployment, recheck sitemap/robots responses, route metadata, 404 status, social image, HTTPS, API connectivity, mobile/accessibility behavior, and Lighthouse results. Then verify the property and submit the sitemap in the search consoles. No deployment or external account changes were made.
+Publish real privacy/legal contact details, approve a retention schedule, and complete founder-managed review against current official sources. After an authorized deployment, recheck sitemap/robots responses, route metadata, 404 status, social image, HTTPS, API connectivity, mobile/accessibility behavior, and Lighthouse results. Then verify the property and submit the sitemap in the search consoles. No deployment or external account changes were made.

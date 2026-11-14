@@ -1,3 +1,5 @@
+> **Review status:** Founder-managed working document; not professionally reviewed. It is not legal advice, legal approval, or a compliance guarantee.
+
 # Privacy request and complaint procedure (internal draft)
 
 ## Intake channel
@@ -17,7 +19,7 @@ Requests may ask for access or a manual export, correction, deletion, withdrawal
 
 ## Response target and escalation
 
-The founder's internal goal is to acknowledge promptly and aim to finish within 30 days. That target is not a legal deadline and does not replace any shorter or different mandatory period. The operator should escalate a complaint, suspected breach, child-data concern, legal threat, or disputed rights claim to qualified Indian counsel. Confirm the applicable statutory contact identity, grievance role, and response timelines before publication and operation.
+The founder's internal goal is to acknowledge promptly and aim to finish within 30 days. That target is not a legal deadline and does not replace any shorter or different mandatory period. The operator should pause or restrict affected processing when prudent, preserve a minimal record, and document a source-based assessment of a complaint, suspected breach, child-data concern, legal threat, or disputed rights claim. Confirm the applicable statutory contact identity, grievance role, and response timelines before publication and operation; seek qualified help if it later becomes available, but do not imply it has occurred.
 
 ## Current limits
 

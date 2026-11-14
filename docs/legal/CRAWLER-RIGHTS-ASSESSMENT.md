@@ -1,3 +1,5 @@
+> **Review status:** Founder-managed working document; not professionally reviewed. It is not legal advice, legal approval, or a compliance guarantee.
+
 # Crawler rights assessment
 
 **Review date:** 2026-11-15. Code and selected source-published legal materials only; this is not a legal opinion, and no production schedule/source state was inspected.
@@ -23,13 +25,13 @@ The linked source register lists each code adapter/default, official host, colle
 3. Source-level code/schema defaults are now disabled, and runtime also requires explicit `CRAWLER_APPROVED_SOURCES` membership; an empty allowlist blocks all sources even if an existing DB row says enabled. The hard denylist remains an additional stop. Production environment values and persisted rows remain unverified and unchanged.
 4. Parse only needed factual fields, short summaries, dates and canonical source links. Do not persist source-page HTML/JSON/headers going forward. Do not fetch or copy logos/images unless permission supports it; currently public listings can render remote `image_url` values.
 5. Implement per-source request rate limits, conditional requests where allowed, robots policy as one input (not a legal permission), transparent error logs and an administrative disable procedure.
-6. Keep crawler sources disabled in production until a source owner or counsel documents approved access and display terms. No production source was disabled or activated during this sprint.
+6. Keep crawler sources disabled until a source owner provides permission or the founder documents a source-specific basis for access and display; no source is enabled by this documentation change. No production source was disabled or activated during this sprint.
 
 ## Source-specific review still required
 
 For each AMBER/RED source, review terms version/date and how they are incorporated, official API agreement and requested permission, robots directives for the exact endpoints, copyrighted text amount, database/contract rights, marks/images, attribution, rate limits, retention/deletion requirements, and any personal data in posts/profile fields. For each RED source, specifically obtain an approved API/product permission or written authorization; otherwise retain inactive at next authorized configuration change. A takedown workflow must stop future fetches, review cached rows and backups, and document deletion/attribution response.
 
-## Counsel questions
+## Founder-managed legal questions
 
 1. Under Indian copyright/contract/database protection principles and each source's governing terms, may HackRadar make these requests and publicly display factual event metadata, short summaries, source titles/marks, image URLs, and descriptions?
 2. Does Devpost's explicit automated-access prohibition require immediate pause/disable at the next authorized production operation, and is any API or written permission available?

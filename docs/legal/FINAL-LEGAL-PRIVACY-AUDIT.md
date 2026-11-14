@@ -1,3 +1,5 @@
+> **Review status:** Founder-managed working document; not professionally reviewed. It is not legal advice, legal approval, or a compliance guarantee.
+
 # HackRadar final legal, privacy, and data governance audit
 
 **Repository review date:** 2026-11-15
@@ -7,9 +9,9 @@
 
 HackRadar has no user accounts, marketing list, analytics SDK, mounted tracking cookie, or stored contact/feedback form. Its main personal-data path is a private contributor application at `/join`, stored in PostgreSQL and copied in a notification email to the configured mailbox if SMTP is configured. New applications request email, optional GitHub username, contribution selections and free text; they do not ask name, age/DOB, school, LinkedIn or personal website. A linked Fellowship ledger exposes GitHub usernames and contribution attribution publicly. The backend stores keyed HMAC IP hashes for shared rate limiting. Google Fonts has been removed in favor of system fonts. Hosting, mail, database, backup and crawler providers can process technical/request data; their actual settings remain unverified.
 
-The repository now has a conclusion-date schema and maintainer-controlled conclusion operation, plus a bounded retention command that remains DRY RUN unless the deletion, integration-test and legal-approval flags and `--apply` are all present. No disposable PostgreSQL integration test or counsel approval is evidenced, and the migrations/scheduler are not active. Source interval defaults are disabled and runtime requires an explicit source allowlist; no source is cleared for use. Provider settings remain unverified.
+The repository now has a conclusion-date schema and maintainer-controlled conclusion operation, plus a bounded retention command that remains DRY RUN unless the deletion, integration-test and founder-review-decision flags and `--apply` are all present. No disposable PostgreSQL integration test or founder approval after documented review is evidenced, and the migrations/scheduler are not active. Source interval defaults are disabled and runtime requires an explicit source allowlist; no source is cleared for use. Provider settings remain unverified.
 
-The founder's 90-day application, 30-day technical-log and 90-day backup targets remain targets, not verified provider configuration or active deletion policy. Counsel must decide legal scope before activation. As of 15 November 2026 the one-year phase including DPDP Act section 6(9) and section 27(1)(d) has commenced; most substantive duties, including section 9, and Rules 3, 5–16 are scheduled for 13 May 2027. Rule 6's one-year retention language has a specified security-purpose scope; it is not a universal period for all data.
+The founder's 90-day application, 30-day technical-log and 90-day backup targets remain targets, not verified provider configuration or active deletion policy. The founder should document the applicable-law assessment and any unresolved uncertainty before considering activation. As of 15 November 2026 the one-year phase including DPDP Act section 6(9) and section 27(1)(d) has commenced; most substantive duties, including section 9, and Rules 3, 5–16 are scheduled for 13 May 2027. Rule 6's one-year retention language has a specified security-purpose scope; it is not a universal period for all data.
 
 ## 2. Repository and architecture inspected
 
@@ -37,7 +39,7 @@ No third-party monitoring/error-reporting SDK, CAPTCHA, payment provider, or mar
 
 Adapter and metadata code covers Devpost, MLH, Devfolio, Unstop, DoraHacks, TAIKAI, HackerEarth, Hack2Skill, Reskilll, lablab.ai, ETHGlobal, AngelHack, Hack Club, university pages, Eventbrite, Meetup, Luma, GitHub, Reddit, Discord, Telegram, LinkedIn, X/Twitter, Facebook, and Google Events. No source is GREEN. All source defaults are now disabled; runtime requires an explicit allowlist and denylist remains authoritative. Production source rows/environment are unknown.
 
-No source-specific terms, robots/API restrictions, copyright or actual enabled `source_intervals` state was confirmed. Listing rows can contain descriptions, remote image URLs, source URLs and factual metadata. New raw crawl writes omit response bodies/headers; existing raw/listing rows remain. Potentially uncertain sources are disabled by local code default pending review; production configuration was not changed. See [`CRAWLER-SOURCE-REGISTER.md`](./CRAWLER-SOURCE-REGISTER.md).
+No source-specific terms, robots/API restrictions, copyright or actual enabled `source_intervals` state was confirmed. Listing rows can contain descriptions, remote image URLs, source URLs and factual metadata. New raw crawl writes omit response bodies/headers; existing raw/listing rows remain. Potentially uncertain sources are disabled by local code default pending documented founder review; production configuration was not changed. See [`CRAWLER-SOURCE-REGISTER.md`](./CRAWLER-SOURCE-REGISTER.md).
 
 ## 6. Retention implementation and limitations
 
@@ -48,7 +50,7 @@ No source-specific terms, robots/API restrictions, copyright or actual enabled `
 - Backups: 90-day preference is unverified. Older backup copies may retain deleted records until expiry; restored backups need deletions reapplied before live use.
 - Crawler/listing and operational data: no general retention/freshness expiry schedule found.
 
-No destructive cleanup, migration application, or production deletion was performed. Rules 6 and 8 are scheduled for 13 May 2027 and address specified security purposes, listed large-platform categories and Schedule purposes; they do not create a universal one-year retention period. Counsel must assess scope before enabling deletion. Details are in [`RETENTION-SCHEDULE.md`](./RETENTION-SCHEDULE.md).
+No destructive cleanup, migration application, or production deletion was performed. Rules 6 and 8 are scheduled for 13 May 2027 and address specified security purposes, listed large-platform categories and Schedule purposes; they do not create a universal one-year retention period. The founder should document the applicability assessment before considering deletion; keep deletion disabled while material uncertainty remains. Details are in [`RETENTION-SCHEDULE.md`](./RETENTION-SCHEDULE.md).
 
 ## 7. Privacy request workflow
 
@@ -56,13 +58,13 @@ Manual access/export, correction, deletion, consent-withdrawal and complaint han
 
 ## 8. Legal documents created or updated
 
-Updated public `/privacy` and `/terms` drafts, and the `/join` privacy disclosure. Added or refreshed data inventory, source inventory, cookie/analytics disclosure, third-party service inventory, retention schedule, rights-request procedure, copyright/takedown procedure, India legal review checklist, publication checklist, and open-source/data-rights analysis. Legacy legal docs now point to current status. All documents remain drafts, not lawyer-approved text.
+Updated public `/privacy` and `/terms` drafts, and the `/join` privacy disclosure. Added or refreshed data inventory, source inventory, cookie/analytics disclosure, third-party service inventory, retention schedule, rights-request procedure, copyright/takedown procedure, India legal review checklist, publication checklist, and open-source/data-rights analysis. Legacy legal docs now point to current status. All documents remain drafts, not professionally reviewed text.
 
 ## 9. India legal applicability assessment
 
-The Digital Personal Data Protection Act 2023 is in phased commencement. Notification G.S.R. 843(E) (13 Nov 2025) commenced listed institutional provisions on publication, section 6(9) and section 27(1)(d) after one year (13 Nov 2026), and most substantive provisions, including section 9 on children, after eighteen months (13 May 2027). DPDP Rules G.S.R. 846(E) also phase commencement: Rules 1, 2, 17–21 on publication; Rule 4 after one year; Rules 3, 5–16, 22–23 after eighteen months. The 10 Dec 2025 corrigendum should be read with the Rules. Rules 6 and 8 include one-year retention language for specified purposes once effective; counsel must determine scope and effect on founder targets.
+The Digital Personal Data Protection Act 2023 is in phased commencement. Notification G.S.R. 843(E) (13 Nov 2025) commenced listed institutional provisions on publication, section 6(9) and section 27(1)(d) after one year (13 Nov 2026), and most substantive provisions, including section 9 on children, after eighteen months (13 May 2027). DPDP Rules G.S.R. 846(E) also phase commencement: Rules 1, 2, 17–21 on publication; Rule 4 after one year; Rules 3, 5–16, 22–23 after eighteen months. The 10 Dec 2025 corrigendum should be read with the Rules. Rules 6 and 8 include one-year retention language for specified purposes once effective; the founder should determine scope and effect on founder targets.
 
-The IT Act and Intermediary Rules may apply depending on HackRadar's legal role and its hosting/display of third-party information. The Rules were amended in 2026 effective 20 Feb 2026. Current text includes 24-hour acknowledgement and seven-day general grievance resolution, 36 hours for specified removal complaints, two hours for specified intimate/impersonation content, and three hours for certain actual-knowledge government/court orders. A curated directory and public API may not be treated identically to a user-generated-content intermediary; counsel must classify the actual functionality and establish an urgent report/order workflow if applicable. The current email-only draft does not implement a triage system or guarantee those response capabilities.
+The IT Act and Intermediary Rules may apply depending on HackRadar's legal role and its hosting/display of third-party information. The Rules were amended in 2026 effective 20 Feb 2026. Current text includes 24-hour acknowledgement and seven-day general grievance resolution, 36 hours for specified removal complaints, two hours for specified intimate/impersonation content, and three hours for certain actual-knowledge government/court orders. A curated directory and public API may not be treated identically to a user-generated-content intermediary; the founder should classify the actual functionality and establish an urgent report/order workflow if applicable. The current email-only draft does not implement a triage system or guarantee those response capabilities.
 
 The Copyright Act 1957 is relevant because crawlers copy/transform/display third-party listing text and images. Public availability alone is not permission. Source terms and attribution remain unreviewed. Consumer/e-commerce rules appear less directly relevant because the inspected product is free and has no marketplace, seller transactions, or payments; reassess if monetization/transactions are added. This is not a definitive scope opinion.
 
@@ -70,7 +72,7 @@ Official source links, access date, phase analysis, and review questions are in 
 
 ## 10. Children
 
-Students, including minors, may use the product. No age or date-of-birth is requested; no age gate or age verification exists. The contributor form collects contact data and does not establish applicant age. Avoid collecting age by default. Decide with counsel whether to accept under-18 contributor applications and prepare safeguards before child-data provisions commence on 13 May 2027.
+Students, including minors, may use the product. No age or date-of-birth is requested; no age gate or age verification exists. The contributor form collects contact data and does not establish applicant age. Avoid collecting age by default. Decide with founder-managed review whether to accept under-18 contributor applications and prepare safeguards before child-data provisions commence on 13 May 2027.
 
 ## 11. Open-source licensing
 
@@ -105,7 +107,7 @@ The earlier 57-test count is reproducible from the old tracked suite plus the tw
 
 No deployment or push occurred. Operator must identify Vercel/Heroku/PostgreSQL/SMTP providers and regions; confirm recipient/mailbox; review logs/backups and access; verify runtime crawler enabled states and scheduler; and keep backend credentials out of frontend variables. No production environment values were read.
 
-## 15. Founder decisions, lawyer review, and publication blockers
+## 15. Founder decisions, founder review, and publication blockers
 
 - Monitor the authorized public contact email; decide whether to create dedicated privacy and copyright addresses.
 - Define what “relevant initiative concludes” means and how the date is recorded; approve manual or automated deletion ownership.
@@ -114,15 +116,15 @@ No deployment or push occurred. Operator must identify Vercel/Heroku/PostgreSQL/
 - Decide how to handle contributor applications from under-18 users.
 - Identify actual providers, regions, SMTP recipient, log/backup retention and scheduler/source enablement.
 - Review each crawler's legal/contractual access and display rights; disable uncertain sources until cleared.
-- Establish and counsel-review copyright, privacy, accuracy, and potential statutory notice handling, including current IT Rules timelines if applicable.
+- Complete a founder-led, documented review of copyright, privacy, accuracy, and potential statutory notice handling, including current IT Rules timelines if applicable; record uncertainty and conservative operational choices.
 - Confirm existing contributor rights before applying MIT.
-- Counsel to review public notice, terms, complaint timelines, takedown, cross-border processing, and security/breach duties.
+- Founder to review public notices, terms, complaint timelines, takedown, cross-border processing, and security/breach duties against official sources; record unresolved questions and conservative actions.
 
 See [`LEGAL-PUBLICATION-CHECKLIST.md`](./LEGAL-PUBLICATION-CHECKLIST.md) for status labels and pre-publication gates.
 
 ## 16. Final verdict
 
-**READY FOR COUNSEL REVIEW; NOT READY FOR CONTROLLED BETA OR PUBLIC LAUNCH.** The evidence package is ready for qualified Indian counsel. PostgreSQL migration/retention integration remains unverified, provider settings are unknown, crawler sources are not rights-cleared, retention remains gated off, and historical contributor/asset rights remain open. This is not a legal compliance guarantee.
+**NOT READY FOR CONTROLLED BETA OR PUBLIC LAUNCH.** Founder-managed review can continue without external counsel, but unresolved source rights, provider configuration, retention validation and rights questions remain. PostgreSQL migration/retention integration remains unverified, provider settings are unknown, crawler sources are not rights-cleared, retention remains gated off, and historical contributor/asset rights remain open. This is not a legal compliance guarantee.
 
 ## 17. Targeted blocker-resolution addendum (2026-11-15)
 
@@ -132,9 +134,9 @@ This addendum supersedes any earlier statements above about the current applicat
 - Migrations `0006_retention_foundation.sql` and `0007_retention_constraints.sql` add a maintainer-recorded initiative conclusion date, non-null application relationship, state checks and retention hold. The protected conclusion operation uses a separate `HACKRADAR_MAINTAINER_SECRET`; cleanup is a dry-run-first CLI requiring both `--apply` and `RETENTION_DELETE_ENABLED=true`. The migrations were not applied, PostgreSQL integration was not available, and no scheduler/deletion was activated.
 - New normalized crawler rows set `hackathons.raw_data` to NULL after in-memory parse/quality checks; new `raw_crawls` rows omit response bodies and headers. Existing raw crawl and listing data remain. Adapters use `HackRadarBot/1.0`. The empty-by-default `CRAWLER_APPROVED_SOURCES` allowlist and hard denylist gate all sources; no production config/DB row was changed. No source is cleared for reuse; see the source register/assessment.
 - Application and SMTP failure logs now emit fixed event names without error payloads. Provider/router/DB logs are external and unverified.
-- Child-related minimisation is implemented without adding age capture, age gate, parental checkbox or parent contact field. Section 9/Rule 10 decisions remain counsel/founder blockers.
+- Child-related minimisation is implemented without adding age capture, age gate, parental checkbox or parent contact field. Section 9/Rule 10 decisions remain founder blockers.
 - `LICENSE`, README, `CONTRIBUTING.md` and the PR template establish MIT for eligible founder-authorized original code and future contributions with explicit assent. Historical outside code contributions are excluded pending permission; see `CONTRIBUTOR-RIGHTS-ASSESSMENT.md`. Bundled asset ownership remains unverified. This is not a blanket repository-wide grant.
 - Final checks for this sprint: backend unit tests, lint and build passed; frontend tests passed (14 files / 55 tests), TypeScript passed, and production build passed. Drizzle generation found no remaining schema diff after migrations/snapshots were aligned. No disposable PostgreSQL runtime migration test was possible.
-- DPDP retention clarification: future Rule 6(1)(e) has a purpose-specific one-year security retention clause; Rule 8(1) concerns listed Third Schedule classes/thresholds and its schedule period; Rule 8(3)'s one-year minimum is for Seventh Schedule purposes. These provisions do not create a universal one-year HackRadar retention period. Counsel must map actual fields and purposes before deletion is enabled.
+- DPDP retention clarification: future Rule 6(1)(e) has a purpose-specific one-year security retention clause; Rule 8(1) concerns listed Third Schedule classes/thresholds and its schedule period; Rule 8(3)'s one-year minimum is for Seventh Schedule purposes. These provisions do not create a universal one-year HackRadar retention period. The founder should map actual fields and purposes against the cited rules before considering deletion; keep it disabled while material uncertainty remains.
 
-See [`BLOCKER-RESOLUTION-REPORT.md`](./BLOCKER-RESOLUTION-REPORT.md) for workstream status, exact founder/counsel actions, test results and launch blockers. Current verdict: **READY FOR COUNSEL REVIEW; NOT READY FOR CONTROLLED BETA OR PUBLIC LAUNCH**. Provider, legal, source-rights, PostgreSQL integration and historical-license decisions remain open.
+See [`BLOCKER-RESOLUTION-REPORT.md`](./BLOCKER-RESOLUTION-REPORT.md) for workstream status, exact founder-managed actions, test results and launch blockers. Current verdict: **NOT READY FOR CONTROLLED BETA OR PUBLIC LAUNCH**. Provider, legal, source-rights, PostgreSQL integration and historical-license decisions remain open.

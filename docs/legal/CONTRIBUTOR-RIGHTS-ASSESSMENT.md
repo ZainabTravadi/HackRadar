@@ -1,3 +1,5 @@
+> **Review status:** Founder-managed working document; not professionally reviewed. It is not legal advice, legal approval, or a compliance guarantee.
+
 # Contributor rights assessment
 
 **Repository evidence reviewed:** `git log` for `backend/` and `frontend/`, checked-in contribution guidance, pull request template, root license declarations and current asset/source locations. Review date 2026-11-15. Commit authorship proves recorded authorship of changes only; it does not prove legal ownership, employment/assignment status, authority, or permission to license.

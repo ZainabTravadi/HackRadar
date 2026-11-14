@@ -1,3 +1,5 @@
+> **Review status:** Founder-managed working document; not professionally reviewed. It is not legal advice, legal approval, or a compliance guarantee.
+
 # Open-source code and data rights (maintainer review draft)
 
 ## Current repository evidence
@@ -22,7 +24,7 @@ The listing database and code must be treated as separate rights objects. Do not
 
 ## Contributor process to establish
 
-The prospective rule is documented in CONTRIBUTING and the PR template. Obtain affirmative written rights from historical contributors before licensing their identified contributions under MIT. The rights matrix and decision are in `CONTRIBUTOR-RIGHTS-ASSESSMENT.md` and `LICENSING-DECISION.md`. No CLA is imposed; a CLA remains optional if counsel prefers structured records. Preserve historical attribution and do not rewrite history.
+The prospective rule is documented in CONTRIBUTING and the PR template. Obtain affirmative written rights from historical contributors before licensing their identified contributions under MIT. The rights matrix and decision are in `CONTRIBUTOR-RIGHTS-ASSESSMENT.md` and `LICENSING-DECISION.md`. No CLA is imposed; a CLA remains optional if founder-managed review prefers structured records. Preserve historical attribution and do not rewrite history.
 
 ## Submission treatment
 

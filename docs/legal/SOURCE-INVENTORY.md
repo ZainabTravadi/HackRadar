@@ -1,3 +1,5 @@
+> **Review status:** Founder-managed working document; not professionally reviewed. It is not legal advice, legal approval, or a compliance guarantee.
+
 # Crawler and third-party listing source inventory
 
 Repository metadata and adapter registrations reviewed 2026-11-15. Source adapter code exists for the sources below. This checkout does not reveal production `source_intervals.enabled` values, actual run schedules, source account settings, or whether a specific adapter completed a successful live crawl. No source's current terms, robots directives, API conditions, or republication rights were confirmed during this audit. Treat the legal status as **unreviewed**, even where code metadata says production-ready.
@@ -32,4 +34,4 @@ All source rows represent third-party pages or APIs; crawlers run server-side an
 | Facebook | Discovery-only | Discover public URLs | Review platform access, terms and privacy; keep disabled absent authorized method. |
 | Google Events | Discovery-only | Search/discovery source | Identify actual API/method and applicable terms; keep disabled until confirmed. |
 
-The source list is derived from `sourceEnum`, `SOURCE_METADATA`, and adapter registration, not a live scheduler/database snapshot. The table intentionally does not mark any source as legally approved. A source-by-source legal review and runtime enabled-state export are pre-launch requirements.
+The source list is derived from `sourceEnum`, `SOURCE_METADATA`, and adapter registration, not a live scheduler/database snapshot. The table intentionally does not mark any source as legally approved. A source-by-source founder assessment and runtime enabled-state export are pre-launch tasks. Unresolved sources remain inactive; the assessment is not a legal approval.

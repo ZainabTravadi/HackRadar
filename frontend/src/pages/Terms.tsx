@@ -7,9 +7,9 @@ export default function Terms() {
       <article className="container max-w-3xl py-12 md:py-20">
         <p className="text-sm font-semibold uppercase tracking-widest text-primary">Terms</p>
         <h1 className="mt-3 text-4xl font-bold tracking-tight md:text-5xl">Terms of Service</h1>
-        <p className="mt-4 text-sm text-muted-foreground">Draft for qualified legal review · Last reviewed November 15, 2026</p>
+        <p className="mt-4 text-sm text-muted-foreground">Working draft; not professionally reviewed ? Last checked November 15, 2026</p>
         <div className="prose mt-10 max-w-none prose-headings:tracking-tight prose-a:text-primary">
-          <p><strong>Publication notice:</strong> This is a working draft, not legal advice. HackRadar is operated by an individual in India and is not represented as a registered entity. The operator and applicable terms must be reviewed by qualified counsel before this draft is treated as final.</p>
+          <p><strong>Publication notice:</strong> This is a working draft, not legal advice. HackRadar is operated by an individual in India and is not represented as a registered entity. Before this draft is treated as final, the operator should check the terms against current official sources and document unresolved issues. No professional review, legal approval, or compliance guarantee is implied.</p>
           <h2>Using HackRadar</h2>
           <p>HackRadar provides a public directory and search interface for hackathon listings and links to publicly available technical opportunities. You may use it for lawful personal or organizational discovery. Do not disrupt the service, probe systems without authorization, bypass safeguards, submit harmful or misleading content, or use the site to send spam.</p>
           <h2>Listings and third-party links</h2>
@@ -25,10 +25,10 @@ export default function Terms() {
           <h2>Availability and changes</h2>
           <p>The service and its data may change, be interrupted, or become unavailable. No uptime, listing accuracy, or uninterrupted access is guaranteed by this draft. HackRadar may update the service and these terms as it evolves.</p>
           <h2>Limitation and governing terms</h2>
-          <p>Any limitation of liability, warranty disclaimer, governing law, and dispute procedure must be reviewed and completed by qualified counsel for the actual operator and applicable jurisdictions. No legal entity, address, or jurisdiction is invented here.</p>
+          <p>The operator should review and complete limitation-of-liability, warranty, governing-law, and dispute wording for the actual operator and applicable jurisdictions using current official sources. Unresolved questions should remain documented; no professional review or legal approval is implied. No legal entity, address, or jurisdiction is invented here.</p>
           <h2>Contact</h2>
           <p>For questions, contact <a href="mailto:zainabtravadi421@gmail.com">zainabtravadi421@gmail.com</a>.</p>
-          <p>Use this address to raise a privacy request, complaint, copyright/takedown concern, or listing-accuracy issue. Reports are reviewed by the operator; no statutory deadline or automatic removal promise is made here. This draft is subject to applicable law and qualified counsel review.</p>
+          <p>Use this address to raise a privacy request, complaint, copyright/takedown concern, or listing-accuracy issue. Reports are reviewed by the operator; no statutory deadline or automatic removal promise is made here. This draft is subject to applicable law and founder-managed review.</p>
           <p>See the <Link to="/privacy">Privacy Policy</Link>.</p>
         </div>
       </article>

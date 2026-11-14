@@ -1,3 +1,5 @@
+> **Review status:** Founder-managed working document; not professionally reviewed. It is not legal advice, legal approval, or a compliance guarantee.
+
 # Third-party services and SDK inventory
 
 Repository/configuration review performed 2026-11-15. Remote accounts and live configuration were not available. Provider names, locations, processing terms, logs, backups, recipient configuration, and retention must be confirmed by the operator.

@@ -1,3 +1,5 @@
+> **Review status:** Founder-managed working document; not professionally reviewed. It is not legal advice, legal approval, or a compliance guarantee.
+
 # Data inventory
 
 Repository review performed 2026-11-15. This inventory describes code and checked-in configuration only. No Vercel, Heroku, PostgreSQL, SMTP, GitHub organization, or production account was inspected. Provider regions, account retention, backup policy, actual enabled crawler rows, and production environment values are unknown.

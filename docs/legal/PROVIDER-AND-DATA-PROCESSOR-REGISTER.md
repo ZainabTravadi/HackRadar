@@ -1,3 +1,5 @@
+> **Review status:** Founder-managed working document; not professionally reviewed. It is not legal advice, legal approval, or a compliance guarantee.
+
 # Provider and data processor register
 
 Repository facts reviewed 2026-11-15. No dashboard/API credentials were used and no provider secret values are recorded here. “Documented target” is not a verified deployed account.

@@ -75,7 +75,7 @@ Hi Product Hunt! I built HackRadar to make it easier to find hackathons without 
 - Confirm the Heroku app has production database, frontend origin, and secret config vars.
 - Confirm the trusted recurring crawl job has run successfully and listings are current.
 - Check `/health`, `/api/hackathons`, homepage, directory filters, details, and contributor application form.
-- Confirm `/privacy` and `/terms` have final operator contact details and qualified legal review; they are drafts with placeholders in this repository.
+- Confirm `/privacy` and `/terms` have final operator contact details and founder-managed review against current official sources; they are drafts with placeholders in this repository.
 - Confirm mobile layouts, HTTPS, canonical tags, robots.txt, and sitemap.xml.
 - Watch Vercel function/build logs, Heroku logs, database availability, and email delivery.
 - Have a rollback deployment ready; do not publish a claim about live data freshness without checking it.
