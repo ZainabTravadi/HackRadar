@@ -2,6 +2,8 @@
 
 HackRadar is a community project. We want contributors to feel welcome, respected, and safe.
 
+WOCS participants, like all HackRadar contributors, are expected to follow this Code of Conduct and treat maintainers and other contributors respectfully.
+
 ## Expected behavior
 
 - Be respectful and inclusive.

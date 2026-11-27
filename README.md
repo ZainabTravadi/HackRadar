@@ -96,6 +96,14 @@ Points are based on contribution difficulty, not raw lines of code:
 
 Public Fellowship views only expose safe public fields such as GitHub username, avatar, points, merged PR counts, contribution areas, and rank. Private application fields like email, motivation, availability, and LinkedIn links are not exposed publicly.
 
+## Welcome, WOCS 2026 contributors!
+
+HackRadar is an independent open-source project participating in Winter of Code Social (WOCS) 2026. Explore the repository, work on issues, suggest improvements, report bugs, and submit pull requests. **Anyone can open a pull request**; WOCS registration is not required to contribute to HackRadar.
+
+WOCS is an additional way to participate. HackRadar Fellowship, ASOC, WOCS, and ordinary community contributions remain distinct paths. Please read the [contribution guide](./CONTRIBUTING.md) before starting.
+
+[WOCS registration](https://woc.codesocial.tech) | [WOCS leaderboard](https://woc.codesocial.tech/leaderboard) | [Code Social Discord](https://discord.gg/MSTNyRSPYW)
+
 ## Community Contributions
 
 HackRadar publishes its project plans and contribution workflow publicly. Contributions are welcome from both technical and non-technical contributors. See [CONTRIBUTING.md](./CONTRIBUTING.md).

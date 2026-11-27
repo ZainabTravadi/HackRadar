@@ -8,7 +8,7 @@ HackRadar discovers public hackathon listings, normalizes them, deduplicates the
 
 ## 2. Who can contribute
 
-Anyone can contribute if they follow the project rules, respect the Code of Conduct, and avoid sharing secrets or private data.
+Anyone can contribute and open a pull request if they follow the project rules, respect the Code of Conduct, and avoid sharing secrets or private data. You do not need to join the HackRadar Fellowship or register for WOCS to contribute.
 
 ### MIT license and contribution rights
 
@@ -195,13 +195,39 @@ If a contribution is part of the HackRadar Fellowship:
 
 The automation will apply the Fellowship label to the issue and inherit it to the PR. Points are awarded only after a linked PR is merged, and the contribution ledger prevents duplicate awards for the same PR.
 
-### Winter of Code Social (WOCS) 2026
+## Winter of Code Social (WOCS) 2026
 
-WOCS is optional and separate from the HackRadar Fellowship and other contribution programmes. Ordinary HackRadar contributions remain welcome without WOCS participation. Register independently for WOCS according to the programme rules.
+Welcome to HackRadar! WOCS is an optional programme, separate from the HackRadar Fellowship, ASOC, and ordinary community contributions. Joining WOCS does not make you a Fellowship member, and WOCS points are separate from Fellowship points. Anyone may contribute or open a PR without joining either programme. To participate in WOCS and have eligible contributions tracked for points, register independently at [woc.codesocial.tech](https://woc.codesocial.tech) and follow the [WOCS programme guidelines](https://woc.codesocial.tech/guidelines).
 
-When creating an issue, select the optional WOCS 2026 checkbox if it is intended for WOCS. The issue automation adds the existing `wocs` label. Maintainers alone assign WOCS difficulty: exactly one of `level 1`, `level 2`, or `level 3`. These are separate from HackRadar Fellowship difficulty labels; ask a maintainer to classify the issue rather than choosing a level yourself.
+### Selecting an issue
 
-Link the issue in your PR using a closing keyword and tick the WOCS declaration in the PR template. The existing inheritance workflow copies the issue's `wocs` and level labels to the PR. An eligible PR needs `wocs` and exactly one WOCS level, and at least one linked issue must itself have `wocs` and exactly one level. A failed WOCS validation requires maintainer review of the issue labels; after the labels are corrected, a maintainer can rerun the PR Label Inheritance workflow. The declaration alone does not establish eligibility or award points.
+Not every HackRadar issue is a WOCS issue. When using a structured issue form, contributors and maintainers can select the optional WOCS 2026 checkbox if the issue is intended for WOCS. The issue automation then adds the exact `wocs` label. Blank issues do not include the checkbox; ask a maintainer if an existing or blank issue should be considered for WOCS.
+
+Project Admins or assigned mentors determine the difficulty at their discretion and assign exactly one of `level 1`, `level 2`, or `level 3` separately. Contributors must not assign or change difficulty labels themselves. These levels are separate from the HackRadar Fellowship `difficulty:` labels.
+
+### Pull requests and eligibility
+
+Link the issue in your PR using a closing keyword such as `Closes #123`, and tick the WOCS declaration in the PR template if the contribution is intended for WOCS. The existing workflow copies applicable labels from linked issues and validates the declaration. At least one linked issue must have `wocs` and exactly one WOCS level; the PR must also have those labels with exactly one level. If validation fails because labels are missing or incorrect, ask a maintainer to review the issue and PR labels and rerun the PR Label Inheritance workflow after correcting them.
+
+For WOCS tracking, the contributor must be registered, the PR must be successfully merged during the programme's coding period, and the exact `wocs` label and exactly one of the three level labels must be present on the PR before merge. The project also needs an active WOCS webhook; a maintainer must confirm its configuration. The repository's validation does not check registration, webhook status, or award points. The checkbox is a declaration, not a guarantee of eligibility or points.
+
+### Difficulty and points
+
+| Difficulty | Description | Points |
+| --- | --- | ---: |
+| Level 1 (`level 1`) | Smaller, beginner-friendly contributions | 2 |
+| Level 2 (`level 2`) | Moderate contributions requiring more implementation or understanding | 5 |
+| Level 3 (`level 3`) | More complex or substantial contributions | 11 |
+
+Project Admins or assigned mentors determine the level; it becomes final when the PR is merged. Only correctly labelled, successfully merged PRs can qualify for WOCS points under the programme rules. Opening a PR does not award points.
+
+### Working together
+
+Beginners are welcome: this is a place to learn open-source collaboration, ask questions, receive feedback, and improve. Read this guide and understand the task before starting. Ask questions when requirements are unclear, and keep discussions and technical decisions visible in the relevant GitHub issue or PR. Submit focused PRs with clear descriptions, test your changes and explain what you tested, and respond constructively to review feedback. Make meaningful contributions, respect other contributors, and do not create meaningless issues or unnecessary PRs just to collect leaderboard points. Follow the existing [Code of Conduct](./CODE_OF_CONDUCT.md).
+
+### AI-assisted contributions
+
+AI tools are allowed at HackRadar. You are responsible for understanding and explaining everything you submit, and the contribution must meaningfully solve the issue rather than add low-quality generated material. Include tests that demonstrate your solution works, and describe the tests you ran in the PR. Check generated material for correctness, security, and licensing before submitting it.
 
 ## 19. How Fellowship points work
 
