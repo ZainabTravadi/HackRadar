@@ -21,7 +21,7 @@ Post outline: one paragraph on what works now; one paragraph on the actual archi
 
 ## Product Hunt
 
-The repository already has a Product Hunt launch kit at `docs/product-hunt/LAUNCH.md`; its submit-form description needs correction because the current `/submit` route does not store a hackathon suggestion. Use the actual feature description, official URL, the 1200×630 generated social image, screenshots of the live app, and a demo of a real listing. The maker should answer comments personally. Product Hunt says makers can post their own product and promotion should not ask users directly for upvotes ([launch guide](https://www.producthunt.com/launch)). No launch has been submitted by this audit.
+The current `/submit` route does not store a hackathon suggestion. Use the actual feature description, official URL, the 1200×630 generated social image, screenshots of the live app, and a demo of a real listing. The maker should answer comments personally. Product Hunt says makers can post their own product and promotion should not ask users directly for upvotes ([launch guide](https://www.producthunt.com/launch)). No launch has been submitted by this audit.
 
 ## Direct outreach
 

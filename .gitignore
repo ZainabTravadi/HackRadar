@@ -46,3 +46,6 @@ temp/
 # Generated debug assets
 *.png
 backend/*.png
+
+# Local-only launch planning
+/docs/product-hunt/LAUNCH.md

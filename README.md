@@ -195,12 +195,11 @@ The frontend deploys from Vercel Root Directory `frontend`. The backend is neste
 
 - [Architecture](./docs/ARCHITECTURE.md), [API](./docs/API.md), [Deployment](./docs/DEPLOYMENT.md), [Production readiness](./docs/PRODUCTION-READINESS.md), [Security](./docs/SECURITY.md)
 - [Contribution recovery audit](./docs/CONTRIBUTION-AUDIT.md)
-- [Product Hunt launch kit](./docs/product-hunt/LAUNCH.md)
 - Package guides: [backend](./backend/README.md) and [frontend](./frontend/README.md)
 
 ### Screenshots and demo
 
-The [Product Hunt launch kit](./docs/product-hunt/LAUNCH.md) contains the screenshot capture checklist and a 45–60 second demo storyboard. Capture production screenshots after the domain, live backend data, and final UI have been manually verified.
+Capture production screenshots after the domain, live backend data, and final UI have been manually verified.
 
 ## 🔷 Contributing
 
