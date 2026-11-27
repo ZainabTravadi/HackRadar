@@ -165,6 +165,7 @@ The PR template asks for:
 - The related issue
 - The track
 - HackRadar Fellowship participation
+- Optional WOCS 2026 participation
 - Changes made
 - Testing
 - Screenshots or recordings when relevant
@@ -193,6 +194,14 @@ If a contribution is part of the HackRadar Fellowship:
 - The canonical GitHub label is `hackradar fellowship`.
 
 The automation will apply the Fellowship label to the issue and inherit it to the PR. Points are awarded only after a linked PR is merged, and the contribution ledger prevents duplicate awards for the same PR.
+
+### Winter of Code Social (WOCS) 2026
+
+WOCS is optional and separate from the HackRadar Fellowship and other contribution programmes. Ordinary HackRadar contributions remain welcome without WOCS participation. Register independently for WOCS according to the programme rules.
+
+When creating an issue, select the optional WOCS 2026 checkbox if it is intended for WOCS. The issue automation adds the existing `wocs` label. Maintainers alone assign WOCS difficulty: exactly one of `level 1`, `level 2`, or `level 3`. These are separate from HackRadar Fellowship difficulty labels; ask a maintainer to classify the issue rather than choosing a level yourself.
+
+Link the issue in your PR using a closing keyword and tick the WOCS declaration in the PR template. The existing inheritance workflow copies the issue's `wocs` and level labels to the PR. An eligible PR needs `wocs` and exactly one WOCS level, and at least one linked issue must itself have `wocs` and exactly one level. A failed WOCS validation requires maintainer review of the issue labels; after the labels are corrected, a maintainer can rerun the PR Label Inheritance workflow. The declaration alone does not establish eligibility or award points.
 
 ## 19. How Fellowship points work
 

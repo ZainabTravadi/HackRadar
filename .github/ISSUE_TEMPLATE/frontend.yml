@@ -106,6 +106,13 @@ body:
       label: Relevant links
       description: Add mockups, references, related issues, or any other useful links.
   - type: checkboxes
+    id: wocs_2026
+    attributes:
+      label: WOCS 2026 Participation
+      options:
+        - label: This issue is intended for Winter of Code Social (WOCS) 2026.
+          required: false
+  - type: checkboxes
     id: confirmations
     attributes:
       label: Confirmations

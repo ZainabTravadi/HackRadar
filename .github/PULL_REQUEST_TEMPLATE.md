@@ -30,6 +30,12 @@ Use `Closes #123` or `Fixes #123` here.
 - [ ] This contribution is part of the HackRadar Fellowship
 - [ ] This contribution is not part of the HackRadar Fellowship
 
+### WOCS 2026 Participation
+
+- [ ] This pull request is intended to count towards Winter of Code Social (WOCS) 2026.
+
+Tick this box only if your contribution is intended for WOCS.
+
 ## Changes made
 
 List the main implementation details.

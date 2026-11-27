@@ -140,6 +140,55 @@ export function parseFellowshipSelection(body) {
   return checkedPatterns.some((pattern) => pattern.test(text));
 }
 
+const WOCS_LEVELS = ["level 1", "level 2", "level 3"];
+
+// Match only a complete, uniquely named template section and its exact checkbox.
+function checkedTemplateSection(body, heading, checkbox) {
+  const lines = String(body || "").replace(/\r\n/g, "\n").split("\n");
+  let fence = null;
+  const indexes = [];
+  for (const [index, line] of lines.entries()) {
+    const delimiter = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (delimiter) {
+      if (!fence) fence = delimiter[1];
+      else if (delimiter[1][0] === fence[0] && delimiter[1].length >= fence.length) fence = null;
+      continue;
+    }
+    if (!fence && line === heading) indexes.push(index);
+  }
+  if (indexes.length !== 1) return false;
+  const section = [];
+  for (const line of lines.slice(indexes[0] + 1)) {
+    if (/^#{1,3}\s/.test(line)) break;
+    if (line.trim()) section.push(line.trim());
+  }
+  return section.length > 0 && section[0] === checkbox &&
+    !section.slice(1).some((line) => /^- \[[ xX]\]/.test(line));
+}
+
+export function parseWocsIssueSelection(body) {
+  return checkedTemplateSection(body, "### WOCS 2026 Participation", "- [X] This issue is intended for Winter of Code Social (WOCS) 2026.") ||
+    checkedTemplateSection(body, "### WOCS 2026 Participation", "- [x] This issue is intended for Winter of Code Social (WOCS) 2026.");
+}
+
+export function parseWocsPrSelection(body) {
+  return checkedTemplateSection(body, "### WOCS 2026 Participation", "- [X] This pull request is intended to count towards Winter of Code Social (WOCS) 2026.") ||
+    checkedTemplateSection(body, "### WOCS 2026 Participation", "- [x] This pull request is intended to count towards Winter of Code Social (WOCS) 2026.");
+}
+
+export function validateWocsEligibility(declared, linkedIssues, prLabels) {
+  if (!declared) return null;
+  const hasEligibleIssue = linkedIssues.some((issue) => {
+    const names = new Set((issue.labels || []).map((label) => label.name || label));
+    return !issue.pull_request && names.has("wocs") && WOCS_LEVELS.filter((level) => names.has(level)).length === 1;
+  });
+  const labels = new Set(prLabels);
+  if (!hasEligibleIssue || !labels.has("wocs") || WOCS_LEVELS.filter((level) => labels.has(level)).length !== 1) {
+    return "WOCS requires maintainer review: link an issue with the wocs label and exactly one of level 1, level 2, or level 3; the PR must also have wocs and exactly one level. Ask a maintainer to correct the labels and rerun this workflow.";
+  }
+  return null;
+}
+
 export function extractLinkedIssueNumbers(body) {
   const text = String(body || "");
   const issueNumbers = new Set();
@@ -502,6 +551,15 @@ async function handleIssueOpened(config, event, options = {}) {
   }
 
   const canonicalLabels = buildCanonicalLabels(issue, config);
+  if (parseWocsIssueSelection(issue.body) && !(issue.labels || []).some((label) => (label.name || label) === "wocs")) {
+    try {
+      const label = await githubRequest("GET", `/repos/${GITHUB_REPOSITORY}/labels/wocs`);
+      if (label?.name !== "wocs") throw new Error("exact label not found");
+    } catch (error) {
+      throw new Error(`Expected repository label "wocs" is missing or inaccessible: ${error.message}`);
+    }
+    canonicalLabels.push("wocs");
+  }
   const labelsToAdd = canonicalLabels.filter((label) => !new Set((issue.labels || []).map((entry) => entry.name || entry)).has(label));
 
   if (labelsToAdd.length > 0) {
@@ -785,11 +843,13 @@ async function handlePrLabelInheritance(config, event) {
   const body = String(pr.body || "");
   const linkedIssueNumbers = extractLinkedIssueNumbers(body);
   const labels = new Set();
+  const linkedIssues = [];
 
   for (const issueNumber of linkedIssueNumbers) {
     try {
       const issue = await githubRequest("GET", `/repos/${GITHUB_REPOSITORY}/issues/${issueNumber}`);
-      const issueLabels = (issue.labels || []).map((label) => label.name);
+      linkedIssues.push(issue);
+      const issueLabels = (issue.labels || []).map((label) => label.name || label);
       for (const label of buildInheritableLabels(issueLabels, config)) {
         labels.add(label);
       }
@@ -813,6 +873,9 @@ async function handlePrLabelInheritance(config, event) {
       labels: unique(missing),
     });
   }
+
+  const wocsError = validateWocsEligibility(parseWocsPrSelection(body), linkedIssues, [...existing, ...missing]);
+  if (wocsError) throw new Error(wocsError);
 }
 
 function pickAssignmentTimestamp(events, assigneeLogin) {

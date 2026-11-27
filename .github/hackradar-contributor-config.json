@@ -112,6 +112,10 @@
     { "name": "difficulty: expert", "color": "8a2be2", "description": "Maintainer-approved expert contribution." }
   ],
   "inheritableLabels": [
+    "wocs",
+    "level 1",
+    "level 2",
+    "level 3",
     "bug",
     "enhancement",
     "documentation",

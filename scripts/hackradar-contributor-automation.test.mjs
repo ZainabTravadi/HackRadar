@@ -10,6 +10,9 @@ import {
   ownershipWindowExpired,
   parseFellowshipSelection,
   parseHiddenMetadata,
+  parseWocsIssueSelection,
+  parseWocsPrSelection,
+  validateWocsEligibility,
   pickDuplicateCandidate,
 } from "./hackradar-contributor-automation.mjs";
 
@@ -73,6 +76,28 @@ test("builds canonical labels from a track", () => {
 test("inherits only repository-approved labels", () => {
   const labels = buildInheritableLabels(["crawler", "needs triage", "hackradar fellowship", "duplicate"], config).sort();
   assert.deepStrictEqual(labels, ["crawler", "hackradar fellowship"]);
+});
+
+test("recognizes only the exact WOCS form section", () => {
+  const heading = "### WOCS 2026 Participation";
+  const issue = "This issue is intended for Winter of Code Social (WOCS) 2026.";
+  assert.equal(parseWocsIssueSelection(`${heading}\r\n\r\n- [X] ${issue}\r\n\r\n### Confirmations`), true);
+  for (const body of [`${heading}\n\n- [ ] ${issue}`, `- [x] ${issue}`, `${heading}\n- [x] unrelated`, `${heading}\n- [x] ${issue} extra`, `\`\`\`\n${heading}\n- [x] ${issue}\n\`\`\`\n${heading}`]) {
+    assert.equal(parseWocsIssueSelection(body), false);
+  }
+  assert.equal(parseWocsPrSelection(`${heading}\n\n- [x] This pull request is intended to count towards Winter of Code Social (WOCS) 2026.\n\nTick this box only if your contribution is intended for WOCS.\n\n## Changes made`), true);
+});
+
+test("validates WOCS independently and inherits every maintainer level", () => {
+  for (const level of ["level 1", "level 2", "level 3"]) {
+    const inherited = buildInheritableLabels(["wocs", level, "hackradar fellowship", "asoc"], config);
+    assert.ok(inherited.includes("wocs") && inherited.includes(level) && inherited.includes("hackradar fellowship"));
+    assert.equal(validateWocsEligibility(true, [{ labels: ["wocs", level] }], inherited), null);
+  }
+  assert.equal(validateWocsEligibility(false, [], []), null);
+  assert.match(validateWocsEligibility(true, [], []), /maintainer review/);
+  assert.match(validateWocsEligibility(true, [{ labels: ["wocs"] }], ["wocs", "level 1"]), /maintainer review/);
+  assert.match(validateWocsEligibility(true, [{ labels: ["wocs", "level 1"] }], ["wocs", "level 1", "level 2"]), /exactly one/);
 });
 
 test("scores duplicates and prefers close title matches", () => {
