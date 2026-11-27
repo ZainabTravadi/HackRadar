@@ -1,4 +1,4 @@
-blank_issues_enabled: false
+blank_issues_enabled: true
 contact_links:
   - name: Contribution guide
     url: https://github.com/ZainabTravadi/HackRadar/blob/main/CONTRIBUTING.md
