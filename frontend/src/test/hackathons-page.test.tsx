@@ -39,6 +39,53 @@ vi.mock("../data/hackathons", async (importOriginal) => {
 describe("Hackathons sorting control", () => {
   afterEach(() => {
     mockState.empty = false;
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("saves, reapplies, renames and removes a search", async () => {
+    vi.spyOn(window, "prompt").mockReturnValueOnce("  AI search  ").mockReturnValueOnce("Renamed");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const Location = () => <output data-testid="location">{useLocation().search}</output>;
+    render(<MemoryRouter initialEntries={["/hackathons?q=AI&mode=Online&theme=AI&status=Open&country=India&sort=name-asc"]}><Hackathons /><Location /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Save current search" }));
+    expect(screen.getByRole("button", { name: "Apply AI search" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply AI search" }));
+    await waitFor(() => expect(screen.getByTestId("location").textContent).toContain("q=AI"));
+    const params = new URLSearchParams(screen.getByTestId("location").textContent || "");
+    expect(Object.fromEntries(params)).toEqual({ q: "AI", mode: "Online", theme: "AI", status: "Open", country: "India", sort: "name-asc" });
+    expect(mockState.query).toBe("AI");
+    fireEvent.click(screen.getByRole("button", { name: "Rename AI search" }));
+    expect(screen.getByRole("button", { name: "Apply Renamed" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Renamed" }));
+    expect(screen.queryByRole("button", { name: "Apply Renamed" })).not.toBeInTheDocument();
+  });
+
+  it("does not overwrite malformed saved data on mount", () => {
+    localStorage.setItem("hackradar:saved-searches", "{broken");
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByRole("alert")).toHaveTextContent(/preserved/i);
+    expect(localStorage.getItem("hackradar:saved-searches")).toBe("{broken");
+    expect(screen.getByRole("button", { name: "Save current search" })).toBeDisabled();
+  });
+
+  it("reports a storage failure without claiming the search was saved", () => {
+    vi.spyOn(window, "prompt").mockReturnValue("Example");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Save current search" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/could not save/i);
+    expect(screen.queryByRole("button", { name: "Apply Example" })).not.toBeInTheDocument();
+  });
+
+  it("restores all modes on a page with a preset mode", async () => {
+    localStorage.setItem("hackradar:saved-searches", JSON.stringify([{ id: "all", name: "All modes", createdAt: "2026-01-01", filters: { query: "", mode: "all", theme: "all", status: "all", country: "all", sort: "closing" } }]));
+    const Location = () => <output data-testid="location">{useLocation().search}</output>;
+    render(<MemoryRouter><Hackathons presetMode="Online" /><Location /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Apply All modes" }));
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("mode=all"));
+    expect(screen.queryByRole("button", { name: "Online x" })).not.toBeInTheDocument();
   });
 
   it("exposes all supported sorting options with an accessible label", () => {

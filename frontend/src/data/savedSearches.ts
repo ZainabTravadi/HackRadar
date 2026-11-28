@@ -1,4 +1,4 @@
-﻿export type SavedSearchFilters = {
+export type SavedSearchFilters = {
   query: string;
   mode: string;
   theme: string;
@@ -15,40 +15,53 @@ export type SavedSearch = {
 };
 
 const STORAGE_KEY = "hackradar:saved-searches";
+const defaults: SavedSearchFilters = { query: "", mode: "all", theme: "all", status: "all", country: "all", sort: "closing" };
+const modes = ["all", "Online", "In-person", "Hybrid"];
+const statuses = ["all", "Open", "Closing Soon", "Ended"];
+const sorts = ["closing", "newest", "deadline-latest", "name-asc", "name-desc"];
 
-export const readSavedSearches = (): SavedSearch[] => {
+// Invalid records are never silently overwritten: valid records remain readable,
+// but edits are disabled until the stored data can be recovered externally.
+export function readSavedSearches(): { searches: SavedSearch[]; error: boolean } {
   try {
     const value = localStorage.getItem(STORAGE_KEY);
-    if (!value) return [];
-
+    if (!value) return { searches: [], error: false };
     const parsed: unknown = JSON.parse(value);
-    if (!Array.isArray(parsed)) return [];
-
-    return parsed.filter(
-      (item): item is SavedSearch =>
-        typeof item === "object" &&
-        item !== null &&
-        typeof item.id === "string" &&
-        typeof item.name === "string" &&
-        typeof item.createdAt === "string" &&
-        typeof item.filters === "object" &&
-        item.filters !== null &&
-        typeof item.filters.query === "string" &&
-        typeof item.filters.mode === "string" &&
-        typeof item.filters.theme === "string" &&
-        typeof item.filters.status === "string" &&
-        typeof item.filters.country === "string" &&
-        typeof item.filters.sort === "string",
-    );
+    if (!Array.isArray(parsed)) return { searches: [], error: true };
+    const searches: SavedSearch[] = [];
+    const ids = new Set<string>();
+    let error = false;
+    for (const item of parsed) {
+      if (!item || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() || ids.has(item.id) || typeof item.name !== "string" || !item.name.trim() || typeof item.createdAt !== "string" || !item.filters || typeof item.filters !== "object" || Array.isArray(item.filters)) {
+        error = true;
+        continue;
+      }
+      const filters = { ...defaults };
+      let invalid = false;
+      for (const key of Object.keys(defaults) as Array<keyof SavedSearchFilters>) {
+        const value = item.filters[key];
+        if (value === undefined) continue;
+        if (typeof value !== "string") { invalid = true; break; }
+        filters[key] = value;
+      }
+      if (invalid || !modes.includes(filters.mode) || !statuses.includes(filters.status) || !sorts.includes(filters.sort) || !filters.theme || !filters.country) {
+        error = true;
+        continue;
+      }
+      ids.add(item.id);
+      searches.push({ id: item.id, name: item.name, createdAt: item.createdAt, filters });
+    }
+    return { searches, error };
   } catch {
-    return [];
+    return { searches: [], error: true };
   }
-};
+}
 
-export const writeSavedSearches = (searches: SavedSearch[]): void => {
+export function writeSavedSearches(searches: SavedSearch[]): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(searches));
+    return true;
   } catch {
-    // Keep the application usable when browser storage is unavailable.
+    return false;
   }
-};
+}

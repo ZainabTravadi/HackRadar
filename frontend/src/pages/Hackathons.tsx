@@ -49,18 +49,27 @@ const Hackathons = ({
   const [tempStatus, setTempStatus] = useState(status);
   const [tempCountry, setTempCountry] = useState(country);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
-  const [savedSearchesLoaded, setSavedSearchesLoaded] = useState(false);
+  const [savedSearchError, setSavedSearchError] = useState("");
+  const [storageBlocked, setStorageBlocked] = useState(false);
 
   useEffect(() => {
-    setSavedSearches(readSavedSearches());
-    setSavedSearchesLoaded(true);
+    const result = readSavedSearches();
+    setSavedSearches(result.searches);
+    if (result.error) {
+      setStorageBlocked(true);
+      setSavedSearchError("Saved searches could not be read safely. Existing browser data has been preserved; changes are disabled.");
+    }
   }, []);
 
-  useEffect(() => {
-    if (savedSearchesLoaded) {
-      writeSavedSearches(savedSearches);
+  const updateSavedSearches = (next: SavedSearch[]) => {
+    if (storageBlocked) return;
+    if (!writeSavedSearches(next)) {
+      setSavedSearchError("Could not save changes in this browser. Check storage permissions or available space.");
+      return;
     }
-  }, [savedSearches, savedSearchesLoaded]);
+    setSavedSearchError("");
+    setSavedSearches(next);
+  };
 
   const currentFilters: SavedSearchFilters = {
     query,
@@ -73,7 +82,8 @@ const Hackathons = ({
 
   const saveCurrentSearch = () => {
     const name = window.prompt("Give this search a name:");
-    if (!name?.trim()) return;
+    if (name === null) return;
+    if (!name.trim()) { setSavedSearchError("Enter a name for the saved search."); return; }
 
     const saved: SavedSearch = {
       id: crypto.randomUUID(),
@@ -82,7 +92,7 @@ const Hackathons = ({
       createdAt: new Date().toISOString(),
     };
 
-    setSavedSearches((previous) => [...previous, saved]);
+    updateSavedSearches([...savedSearches, saved]);
   };
 
   const applySavedSearch = (saved: SavedSearch) => {
@@ -93,14 +103,23 @@ const Hackathons = ({
     setStatus(saved.filters.status);
     setCountry(saved.filters.country);
     setSort(saved.filters.sort);
+    const params = new URLSearchParams();
+    if (saved.filters.query) params.set("q", saved.filters.query);
+    if (saved.filters.mode !== "all" || presetMode !== "all") params.set("mode", saved.filters.mode);
+    if (saved.filters.theme !== "all" || presetTheme !== "all") params.set("theme", saved.filters.theme);
+    if (saved.filters.status !== "all" || presetStatus !== "all") params.set("status", saved.filters.status);
+    if (saved.filters.country !== "all" || presetCountry !== "all") params.set("country", saved.filters.country);
+    if (saved.filters.sort !== "closing") params.set("sort", saved.filters.sort);
+    setSearchParams(params, { replace: true });
   };
 
   const renameSavedSearch = (saved: SavedSearch) => {
     const name = window.prompt("Rename saved search:", saved.name);
-    if (!name?.trim()) return;
+    if (name === null) return;
+    if (!name.trim()) { setSavedSearchError("Enter a name for the saved search."); return; }
 
-    setSavedSearches((previous) =>
-      previous.map((item) =>
+    updateSavedSearches(
+      savedSearches.map((item) =>
         item.id === saved.id ? { ...item, name: name.trim() } : item,
       ),
     );
@@ -108,7 +127,7 @@ const Hackathons = ({
 
   const removeSavedSearch = (id: string) => {
     if (!window.confirm("Delete this saved search?")) return;
-    setSavedSearches((previous) => previous.filter((item) => item.id !== id));
+    updateSavedSearches(savedSearches.filter((item) => item.id !== id));
   };
 
   const apiFilters = {
@@ -151,13 +170,13 @@ const Hackathons = ({
   useEffect(() => {
     const nextParams = new URLSearchParams();
     if (debouncedQuery) nextParams.set("q", debouncedQuery);
-    if (mode !== "all") nextParams.set("mode", mode);
-    if (theme !== "all") nextParams.set("theme", theme);
-    if (status !== "all") nextParams.set("status", status);
-    if (country !== "all") nextParams.set("country", country);
+    if (mode !== "all" || presetMode !== "all") nextParams.set("mode", mode);
+    if (theme !== "all" || presetTheme !== "all") nextParams.set("theme", theme);
+    if (status !== "all" || presetStatus !== "all") nextParams.set("status", status);
+    if (country !== "all" || presetCountry !== "all") nextParams.set("country", country);
     if (sort !== "closing") nextParams.set("sort", sort);
     setSearchParams(nextParams, { replace: true });
-  }, [country, mode, debouncedQuery, setSearchParams, sort, status, theme]);
+  }, [country, mode, debouncedQuery, setSearchParams, sort, status, theme, presetMode, presetTheme, presetStatus, presetCountry]);
 
   const themes = useMemo(() => {
     const values = new Set<string>();
@@ -278,6 +297,7 @@ const Hackathons = ({
                 variant="outline"
                 className="rounded-full"
                 onClick={saveCurrentSearch}
+                disabled={storageBlocked}
               >
                 <BookmarkPlus className="mr-2 h-4 w-4" />
                 Save current search
@@ -307,6 +327,7 @@ const Hackathons = ({
                       <button
                         type="button"
                         onClick={() => renameSavedSearch(saved)}
+                        disabled={storageBlocked}
                         className="rounded-full p-1 text-muted-foreground hover:text-foreground"
                         aria-label={`Rename ${saved.name}`}
                       >
@@ -316,6 +337,7 @@ const Hackathons = ({
                       <button
                         type="button"
                         onClick={() => removeSavedSearch(saved.id)}
+                        disabled={storageBlocked}
                         className="rounded-full p-1 text-muted-foreground hover:text-destructive"
                         aria-label={`Delete ${saved.name}`}
                       >
@@ -326,9 +348,15 @@ const Hackathons = ({
                 </div>
               )}
             </div>
+            {savedSearches.length === 0 && !savedSearchError && <p className="mt-2 text-sm text-muted-foreground">No saved searches yet. Searches are stored in this browser.</p>}
+            <p className="mt-2 text-sm text-muted-foreground">Saved searches stay in this browser and do not send alerts or sync across devices.</p>
+            {savedSearchError && <p role="alert" className="mt-2 text-sm text-destructive">{savedSearchError}</p>}
 
             <div className="mt-4 md:hidden">
-              <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+              <Sheet open={sheetOpen} onOpenChange={(open) => {
+                if (open) { setTempMode(mode); setTempTheme(theme); setTempStatus(status); setTempCountry(country); }
+                setSheetOpen(open);
+              }}>
                 <div className="flex items-center gap-2">
                   <SheetTrigger asChild>
                     <Button size="sm" className="w-full rounded-full bg-primary-gradient">
