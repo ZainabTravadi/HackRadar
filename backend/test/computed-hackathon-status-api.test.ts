@@ -32,19 +32,15 @@ async function run() {
   Object.defineProperty(rateLimit, 'consumePublicRateLimit', { value: async () => ({ limit: 100, remaining: 99, resetAt: 0, limited: false }) });
   const fakeDb = { select: () => ({ from: () => ({
     then: (resolve: (items: Hackathon[]) => void) => resolve([...rows]),
-    where: (condition: Parameters<PgDialect['sqlToQuery']>[0]) => ({ orderBy: async (order: Parameters<PgDialect['sqlToQuery']>[0]) => {
-      const query = dialect.sqlToQuery(condition); const ordering = dialect.sqlToQuery(order).sql;
-      let selected = rows.filter((item) => {
+    where: async (condition: Parameters<PgDialect['sqlToQuery']>[0]) => {
+      const query = dialect.sqlToQuery(condition);
+      return rows.filter((item) => {
         const mode = query.params.find((p) => ['online', 'hybrid', 'in_person', 'unknown'].includes(String(p)));
         if (mode && item.mode !== mode) return false;
         const search = query.params.find((p) => typeof p === 'string' && p.startsWith('%'));
         return !search || item.title.toLowerCase().includes(String(search).slice(1, -1).toLowerCase());
       });
-      selected = [...selected].sort((a, b) => ordering.includes('DESC')
-        ? b.updatedAt.getTime() - a.updatedAt.getTime()
-        : (a.registrationDeadline ?? a.updatedAt).getTime() - (b.registrationDeadline ?? b.updatedAt).getTime());
-      return selected;
-    } }),
+    },
   }) }) };
   Object.defineProperty(dbModule, 'db', { value: fakeDb });
   const { server } = await import('../src/server');
@@ -54,7 +50,33 @@ async function run() {
   try {
     let result = await request('/api/hackathons');
     assert.equal(result.code, 200);
-    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['active', 'closing', 'no-dates', 'hybrid-active']);
+    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['no-dates', 'closing', 'active', 'hybrid-active']);
+    const expected: Record<string, string[]> = {
+      closing: ['no-dates', 'closing', 'active', 'hybrid-active'],
+      newest: ['hybrid-active', 'no-dates', 'closing', 'active'],
+      'deadline-latest': ['hybrid-active', 'active', 'closing', 'no-dates'],
+      'name-asc': ['active', 'closing', 'hybrid-active', 'no-dates'],
+      'name-desc': ['no-dates', 'hybrid-active', 'closing', 'active'],
+    };
+    for (const [sort, slugs] of Object.entries(expected)) {
+      for (const query of ['', '&mode=online', '&status=open', '&mode=online&status=open&q=active']) {
+        const actual = await request(`/api/hackathons?sort=${sort}${query}`);
+        assert.equal(actual.code, 200);
+        const subset = slugs.filter((slug) => (!query.includes('mode=online') || slug !== 'hybrid-active') &&
+          (!query.includes('status=open') || ['active', 'hybrid-active'].includes(slug)) &&
+          (!query.includes('q=active') || slug.includes('active')));
+        assert.deepEqual(actual.body.map((item: { slug: string }) => item.slug), subset);
+        const repeated = await request(`/api/hackathons?sort=${sort}${query}`);
+        assert.deepEqual(repeated.body.map((item: { slug: string }) => item.slug), subset);
+      }
+    }
+    assert.deepEqual((await request('/api/hackathons?sort=')).body.map((r: { slug: string }) => r.slug), expected.closing);
+    for (const value of ['bad', '%20', 'CLOSING', 'name-asc%2Cnewest']) {
+      assert.equal((await request(`/api/hackathons?sort=${value}`)).code, 400);
+    }
+    assert.equal((await request('/api/hackathons?sort=name%2Dasc')).code, 200);
+    assert.deepEqual((await request('/api/hackathons?sort=name-asc&sort=bad')).body.map((r: { slug: string }) => r.slug), expected['name-asc']);
+    assert.equal((await request('/api/hackathons?sort=bad&sort=name-asc')).code, 400);
     result = await request('/api/hackathons?status=ended'); assert.deepEqual(result.body.map((r: { status: string }) => r.status), ['ended']); assert.equal(result.body[0].slug, 'past');
     result = await request('/api/hackathons?status=closing-soon'); assert.equal(result.body[0].slug, 'closing'); assert.equal(result.body[0].status, 'closing-soon');
     result = await request('/api/hackathons?status=%20CLOSING_SOON%20'); assert.equal(result.body[0].slug, 'closing');

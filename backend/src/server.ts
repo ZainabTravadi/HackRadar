@@ -20,6 +20,7 @@ import { sourceIntervalService } from './crawler/core/sourceIntervals';
 import { crawlQueueService } from './crawler/core/queueService';
 import { crawlerMetrics, cacheRefreshStatus } from './db/schema';
 import { computeHackathonStatus, resolveHackathonDeadline } from './pipeline/status';
+import { parseHackathonSort, sortHackathons } from './utils/hackathonSorting';
 import { eq, desc, count, sql } from 'drizzle-orm';
 import { InitiativeSubmissionError, submitInitiativeApplication } from './services/initiativeApplications';
 import { completeCrawlJobRun, startCrawlJobRun } from './services/crawlJobRuns';
@@ -553,7 +554,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (url.pathname === '/api/hackathons') {
-    // Build server-side filters when query parameters are present
+    const sortValue = url.searchParams.get('sort');
+    const sort = parseHackathonSort(sortValue);
+
+    if (!sort) {
+      sendJson(res, 400, { error: `Invalid sort parameter: ${sortValue}` }, origin);
+      return;
+    }
+
     let where;
     let requestedStatus: DbHackathon['status'] | null;
 
@@ -561,48 +569,24 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       where = buildWhereClause(url.searchParams);
       requestedStatus = normalizeStatusFilter(url.searchParams.get('status'));
     } catch (err) {
-      // Parameter validation failed
       const message = err instanceof Error ? err.message : 'Invalid parameters';
       sendJson(res, 400, { error: message }, origin);
       return;
     }
-    let rows: DbHackathon[];
-    if (where || requestedStatus) {
-      // sorting: only allow predefined options
-      const sort = url.searchParams.get('sort') || 'closing';
-      const orderExpr = sql`COALESCE(${hackathons.registrationDeadline}, ${hackathons.submissionDeadline}, ${hackathons.endDate}, ${hackathons.updatedAt})`;
-      if (sort === 'closing') {
-        rows = await db.select().from(hackathons).where(where ?? sql`true`).orderBy(orderExpr);
-      } else if (sort === 'newest') {
-        rows = await db.select().from(hackathons).where(where ?? sql`true`).orderBy(sql`${hackathons.updatedAt} DESC`);
-      } else {
-        sendJson(res, 400, { error: `Invalid sort parameter: ${sort}` }, origin);
-        return;
-      }
-    } else {
-      rows = await getHackathons();
-    }
+    const rows: DbHackathon[] = where
+      ? await db.select().from(hackathons).where(where)
+      : await getHackathons();
 
-    const filtered = rows
+    const filtered = sortHackathons(rows, sort)
       .map((row) => ({ row, status: getStatus(row) }))
       .filter(({ status }) => {
-        if (requestedStatus && status.replace('-', '_') !== requestedStatus) {
-          return false;
-        }
-
-        if (status === 'ended' && requestedStatus !== 'ended') {
-          return false;
-        }
-
+        if (requestedStatus && status.replace('-', '_') !== requestedStatus) return false;
+        if (status === 'ended' && requestedStatus !== 'ended') return false;
         return true;
       });
 
-    sendJson(
-      res,
-      200,
-      filtered.map(({ row, status }) => toApiHackathon(row, status)),
-      origin,
-    );
+    sendJson(res, 200, filtered.map(({ row, status }) => toApiHackathon(row, status)), origin);
+
     return;
   }
 
