@@ -95,3 +95,66 @@ test('does not award points for invalid dates or application URLs', () => {
   assert.equal(result.total, 5);
   assert.equal(result.passed, false);
 });
+
+test('each evidence field independently contributes its configured weight', () => {
+  const validator = new Validator();
+  const empty = createRaw({ title: '', description: '', sourceUrl: '' });
+  const cases: Array<[string, Partial<RawHackathon>, number]> = [
+    ['registrationDeadline', { registrationDeadline: new Date('2024-02-29T00:00:00Z') }, 5],
+    ['submissionDeadline', { submissionDeadline: new Date('2025-01-01T00:00:00Z') }, 5],
+    ['title', { title: 'Buildathon' }, 3],
+    ['organizer', { organizerName: 'Community' }, 3],
+    ['prize', { prizeText: '$100' }, 2],
+    ['location', { locationText: 'Delhi' }, 2],
+    ['mode', { mode: 'online' }, 2],
+    ['description', { description: 'Build something' }, 2],
+    ['canonicalUrl', { sourceUrl: 'https://devpost.com/software/event?ref=listing#details' }, 3],
+    ['applicationLink', { applicationUrl: 'https://example.com/apply?x=1#form' }, 3],
+  ];
+  for (const [field, input, expected] of cases) {
+    const result = validator.calculateEvidenceScore({ ...empty, ...input });
+    assert.equal(result.breakdown[field], expected, field);
+    assert.equal(result.total, expected, field);
+    assert.equal(result.total, Object.values(result.breakdown).reduce((a, b) => a + b, 0));
+    assert.deepEqual(result, validator.calculateEvidenceScore({ ...empty, ...input }));
+  }
+});
+
+test('invalid, placeholder and incorrectly typed evidence is not counted', () => {
+  const validator = new Validator();
+  for (const value of ['', '  ', 'N/A', 'unknown', 'TBD', 'Not available', null, {}, []]) {
+    const raw = createRaw({ title: value, description: value, organizerName: value, prizeText: value, locationText: value, mode: value, sourceUrl: '', applicationUrl: value } as unknown as Partial<RawHackathon>);
+    assert.equal(validator.calculateEvidenceScore(raw).total, 0, String(value));
+  }
+});
+
+test('date evidence accepts valid ISO values and rejects invalid calendar dates', () => {
+  const validator = new Validator();
+  const raw = createRaw({ title: '', description: '', sourceUrl: '' });
+  for (const value of ['2024-02-29', '2020-01-01T12:30:00+05:30', '1999-01-01T00:00:00Z']) {
+    assert.equal(validator.calculateEvidenceScore({ ...raw, registrationDeadline: value } as unknown as RawHackathon).total, 5, value);
+  }
+  for (const value of ['2023-02-29', '2024-04-31', '2024-01-01T25:00:00Z', '2024-01-01T12:00:00', 'bad', null, 42, new Date(NaN)]) {
+    assert.equal(validator.calculateEvidenceScore({ ...raw, registrationDeadline: value } as unknown as RawHackathon).total, 0, String(value));
+  }
+});
+
+test('URL evidence accepts HTTP(S) and rejects malformed or unsafe schemes', () => {
+  const validator = new Validator();
+  const raw = createRaw({ title: '', description: '', sourceUrl: '' });
+  for (const value of ['javascript:alert(1)', 'data:text/plain,hi', 'ftp://example.com', 'example.com', 'https://', null, {}]) {
+    assert.equal(validator.calculateEvidenceScore({ ...raw, applicationUrl: value } as unknown as RawHackathon).total, 0, String(value));
+  }
+  for (const value of ['http://example.com/apply', 'https://例え.テスト/apply?x=1#form']) {
+    assert.equal(validator.calculateEvidenceScore({ ...raw, applicationUrl: value }).total, 3);
+  }
+  assert.equal(validator.calculateEvidenceScore({ ...raw, source: 'taikai', sourceUrl: 'https://taikai.network/en/org/hackathons/event/overview?ref=list' }).total, 3);
+});
+
+test('existing validate admission behavior is independent of advisory evidence', () => {
+  const validator = new Validator();
+  const raw = createRaw({ title: 'Buildathon 2026', description: '', sourceUrl: 'https://example.com/event' });
+  assert.equal(validator.calculateEvidenceScore(raw).passed, false);
+  assert.deepEqual(validator.validate(raw), []);
+  assert.ok(validator.validate({ ...raw, title: '' }).length > 0);
+});

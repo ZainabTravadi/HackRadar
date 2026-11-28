@@ -111,7 +111,7 @@ export class Validator {
     applicationLink: 3,
   } as const;
 
-  private readonly MIN_EVIDENCE_SCORE = 8; // Configurable minimum threshold
+  private readonly MIN_EVIDENCE_SCORE = 8; // Fixed threshold; equality passes.
 
   // Canonical URL patterns per source - only these patterns are valid event URLs
   private readonly canonicalUrlPatterns: Record<string, RegExp[]> = {
@@ -120,7 +120,7 @@ export class Validator {
     devfolio: [/^https?:\/\/devfolio\.co\/hackathons\/[^/]+$/i],
     unstop: [/^https?:\/\/unstop\.com\/hackathons\/[^/]+$/i],
     dorahacks: [/^https?:\/\/dorahacks\.io\/hackathon\/[^/]+$/i],
-    taikai: [/^https?:\/\/taikai\.network\/hackathons\/[^/]+$/i],
+    taikai: [/^https?:\/\/taikai\.network\/hackathons\/[^/]+$/i, /^https?:\/\/taikai\.network\/en\/(?:[^/]+\/)?hackathons\/[^/]+(?:\/overview)?$/i],
     hackerearth: [/^https?:\/\/www\.hackerearth\.com\/challenges\/hackathon\/[^/]+$/i],
     hack2skill: [/^https?:\/\/hack2skill\.com\/hackathon\/[^/]+$/i],
     reskilll: [/^https?:\/\/reskilll\.com\/hackathon\/[^/]+$/i],
@@ -251,39 +251,53 @@ export class Validator {
     // Placeholder for future logging
   }
 
+  /** Advisory evidence API; validate() retains its existing admission rules. */
   calculateEvidenceScore(raw: RawHackathon): EvidenceScore {
     const weights = this.evidenceWeights;
 
-    const validDate = (value: unknown): boolean =>
-      value instanceof Date && Number.isFinite(value.getTime());
+    const validDate = (value: unknown): boolean => {
+      if (value instanceof Date) return Number.isFinite(value.getTime());
+      if (typeof value !== 'string') return false;
+      const match = /^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.exec(value);
+      if (!match) return false;
+      const [, year, month, day] = match;
+      const calendar = new Date(`${year}-${month}-${day}T00:00:00Z`);
+      return Number.isFinite(calendar.getTime()) && calendar.toISOString().slice(0, 10) === `${year}-${month}-${day}` && Number.isFinite(Date.parse(value));
+    };
 
-    const hasHttpUrl = (value: string | undefined): boolean => {
-      if (!value) return false;
+    const httpUrl = (value: unknown): URL | undefined => {
+      if (typeof value !== 'string' || !value.trim()) return undefined;
 
       try {
-        const url = new URL(value);
-        return url.protocol === 'http:' || url.protocol === 'https:';
+        const url = new URL(value.trim());
+        return url.protocol === 'http:' || url.protocol === 'https:' ? url : undefined;
       } catch {
-        return false;
+        return undefined;
       }
     };
 
     const canonicalPatterns = this.canonicalUrlPatterns[raw.source];
+    const sourceUrl = httpUrl(raw.sourceUrl);
     const hasCanonicalUrl =
-      typeof raw.sourceUrl === 'string' &&
-      (canonicalPatterns?.some((pattern) => pattern.test(raw.sourceUrl.trim())) ?? false);
+      sourceUrl !== undefined &&
+      (canonicalPatterns?.some((pattern) => pattern.test(`${sourceUrl.origin}${sourceUrl.pathname.replace(/\/$/, '')}`)) ?? false);
+    const hasText = (value: unknown): boolean => {
+      if (typeof value !== 'string') return false;
+      const text = value.replace(/\s+/g, ' ').trim();
+      return text.length > 0 && !/^(?:n\/?a|unknown|tbd|tba|none|null|not (?:available|applicable|specified|provided)|to be (?:announced|determined))\.?$/i.test(text);
+    };
 
     const breakdown: Record<string, number> = {
       registrationDeadline: validDate(raw.registrationDeadline) ? weights.registrationDeadline : 0,
       submissionDeadline: validDate(raw.submissionDeadline) ? weights.submissionDeadline : 0,
-      title: this.cleanText(raw.title) ? weights.title : 0,
-      organizer: this.cleanText(raw.organizerName) ? weights.organizer : 0,
-      prize: this.cleanText(raw.prizeText) ? weights.prize : 0,
-      location: this.cleanText(raw.locationText) ? weights.location : 0,
-      mode: raw.mode && raw.mode !== 'unknown' ? weights.mode : 0,
-      description: this.cleanText(raw.description) ? weights.description : 0,
+      title: hasText(raw.title) ? weights.title : 0,
+      organizer: hasText(raw.organizerName) ? weights.organizer : 0,
+      prize: hasText(raw.prizeText) ? weights.prize : 0,
+      location: hasText(raw.locationText) ? weights.location : 0,
+      mode: raw.mode === 'online' || raw.mode === 'in_person' || raw.mode === 'hybrid' ? weights.mode : 0,
+      description: hasText(raw.description) ? weights.description : 0,
       canonicalUrl: hasCanonicalUrl ? weights.canonicalUrl : 0,
-      applicationLink: hasHttpUrl(raw.applicationUrl) ? weights.applicationLink : 0,
+      applicationLink: httpUrl(raw.applicationUrl) ? weights.applicationLink : 0,
     };
 
     const total = Object.values(breakdown).reduce((sum, score) => sum + score, 0);
