@@ -1,8 +1,5 @@
 import axios from 'axios';
-import { and, eq } from 'drizzle-orm';
 
-import { db } from '../../../db';
-import { hackathons } from '../../../db/schema';
 import { normalize } from '../../../pipeline/normalizer';
 import { BaseAdapter } from '../baseAdapter';
 import { storeRawCrawl } from '../../core/rawCrawlStore';
@@ -53,6 +50,7 @@ export class TaikaiAdapter extends BaseAdapter {
     let duplicates = 0;
     let failed = 0;
     let totalResponseTime = 0;
+    const seen = new Set<string>();
 
     const firstPage = await this.fetchPage(0);
     const firstPayload = firstPage.rawJson ? JSON.parse(firstPage.rawJson) : null;
@@ -87,12 +85,6 @@ export class TaikaiAdapter extends BaseAdapter {
       itemsFound += parsed.length;
 
       for (const item of parsed) {
-        const isDuplicate = await this.deduplicator.isDuplicate(this.id, item.sourceId, item.sourceUrl);
-        if (isDuplicate) {
-          duplicates += 1;
-          continue;
-        }
-
         const validationIssues = this.validator.validate(item);
         if (validationIssues.length > 0) {
           failed += 1;
@@ -100,14 +92,15 @@ export class TaikaiAdapter extends BaseAdapter {
         }
 
         const normalized = normalize(item);
-        const existing = await db.select({ id: hackathons.id }).from(hackathons).where(and(eq(hackathons.source, this.id as never), eq(hackathons.sourceId, normalized.sourceId))).limit(1);
-        if (existing.length === 0) {
-          await db.insert(hackathons).values(normalized).onConflictDoNothing();
-          newItems += 1;
-        } else {
-          await db.update(hackathons).set({ updatedAt: new Date(), rawData: normalized.rawData ?? null }).where(eq(hackathons.id, existing[0].id));
-          updatedItems += 1;
+        const identity = JSON.stringify([normalized.source, normalized.sourceId]);
+        if (seen.has(identity)) {
+          duplicates += 1;
+          continue;
         }
+        const outcome = await this.persistListing(normalized);
+        seen.add(identity);
+        if (outcome === 'new') newItems += 1;
+        else updatedItems += 1;
       }
 
       await this.delay(this.config.delayMs);
