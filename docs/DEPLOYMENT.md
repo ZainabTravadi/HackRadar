@@ -23,6 +23,8 @@ The Heroku web process does not start a recurring crawl. Configure Heroku Schedu
 
 Before serving traffic on a new empty PostgreSQL database, verify the Drizzle migration journal and run the checked-in migration sequence from a local checkout with credentials supplied securely: `cd backend && npm ci && npm run db:check && npm run db:migrate`. The configured migration folder is `backend/src/db/migrations`, with its journal at `backend/src/db/migrations/meta/_journal.json`. It contains nine ordered migrations covering the base schema, initiative applications, Fellowship contributions, rate limits, crawl-job tracking, privacy consent, initiative retention, and crawler defaults. The unjournaled `backend/db/legacy/0001_production_infrastructure.sql` file is historical reference only and must not be applied.
 
+For an existing database, follow the backup and schema/history reconciliation preflight in [Production Readiness](PRODUCTION-READINESS.md) before running migrations; changing a directory does not reconcile recorded history. `db:check` is static and does not verify any database.
+
 After migration and release, verify `https://<heroku-app>.herokuapp.com/health`, `/health/ready`, and public API routes.
 
 ## Custom domain and HTTPS

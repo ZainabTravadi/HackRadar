@@ -23,13 +23,14 @@ The active migration directory is `backend/src/db/migrations`, as configured in 
 Run all nine journaled migrations in order for a new empty database. The separate `backend/db/legacy/0001_production_infrastructure.sql` file is retained for historical reference only. It is not part of the Drizzle journal and must not be applied as an additional migration. The former duplicate SQL file under `backend/db/migrations/` and its standalone manual runner have been removed; use the Drizzle migration command instead.
 
 
-Before migrating an existing database, take and verify a provider backup, inspect `drizzle.__drizzle_migrations` and `information_schema`, compare every object with the active migration files, and write a database-specific reconciliation plan. If the baseline objects already exist without a matching Drizzle history, do not run `db:migrate`: a Drizzle journal row is not proof that the corresponding objects match. Reconcile history and schema deliberately first. Never use `db:push` for production. No database URL, `psql`, or Docker test database was available in this environment, so no database migration or database-backed endpoint was run here.
+Before migrating an existing database, take and verify a provider backup, inspect `drizzle.__drizzle_migrations` and `information_schema`, compare every object with the active migration files, and write a database-specific reconciliation plan. If the baseline objects already exist without a matching Drizzle history, do not run `db:migrate`: a Drizzle journal row is not proof that the corresponding objects match. Reconcile history and schema deliberately first. Drizzle stores migration hashes and timestamps in its database tracking table and decides which migrations to run using the latest recorded timestamp; it does not prove that earlier hashes, rows, or schema objects match. Missing or incompatible history can therefore cause migrations to be skipped or attempted again. Moving files does not reconcile that history. Never edit applied migration files or insert tracking rows merely to make a deployment pass. Never use `db:push` for production. Local validation does not establish the state or compatibility of any deployed database.
 
 For a **new, empty database only**, after reviewing its target URL:
 
 ```sh
 cd backend
 npm ci
+npm run db:check
 npm run db:migrate
 ```
 
