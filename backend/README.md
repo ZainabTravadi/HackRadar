@@ -17,6 +17,27 @@ npm run test:unit
 npm run build
 ```
 
+## Database migrations
+
+Run commands from `backend/`. The active schema is `src/db/schema.ts` and the
+only active migration history is `src/db/migrations/`, including its journal
+and snapshots. Set `DATABASE_URL` to an explicitly chosen disposable local
+PostgreSQL database for development; do not use production credentials when
+validating a change.
+
+```sh
+npm run db:generate  # after editing the schema; review generated SQL and metadata
+npm run db:check     # static journal, files and snapshots; no connection needed
+npm run test:migrations
+npm run db:migrate   # applies journaled migrations to DATABASE_URL
+```
+
+`db:generate` requires `DATABASE_URL` in the Drizzle configuration even though
+generation does not apply migrations. `db:check` does not execute SQL or verify
+the live database. For existing databases, follow the backup and migration
+history preflight in [Production Readiness](../docs/PRODUCTION-READINESS.md)
+before running `db:migrate`. Never apply the legacy reference SQL separately.
+
 ## Production start
 
 ```bash
