@@ -8,3 +8,4 @@ import './database-ssl.test';
 import './retention.test';
 import './crawler-source-config.test';
 import './privacy-logging-auth.test';
+import './crawler-source-identity.test';

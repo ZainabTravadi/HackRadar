@@ -1,4 +1,5 @@
-import { eq } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { and, eq } from 'drizzle-orm';
 
 import { db } from '../../db';
 import { hackathons } from '../../db/schema';
@@ -88,6 +89,7 @@ export abstract class BaseAdapter implements SourceAdapter {
     let invalidPages = 0;
     let parserErrors = 0;
     let totalResponseTime = 0;
+    const seen = new Set<string>();
 
     for (const url of this.listingUrls()) {
       try {
@@ -115,13 +117,6 @@ export abstract class BaseAdapter implements SourceAdapter {
         for (const item of parsed) {
           this.qualityMetrics.candidateEvents += 1;
 
-          const isDuplicate = await this.deduplicator.isDuplicate(this.id, item.sourceId, item.sourceUrl);
-          if (isDuplicate) {
-            duplicates += 1;
-            this.qualityMetrics.rejectedDuplicates += 1;
-            continue;
-          }
-
           const validationIssues = this.validator.validate(item);
           if (validationIssues.length > 0) {
             failed += 1;
@@ -137,14 +132,16 @@ export abstract class BaseAdapter implements SourceAdapter {
           }
 
           const normalized = normalize(item);
-          const existing = await db.select({ id: hackathons.id }).from(hackathons).where(eq(hackathons.source, this.id as never)).limit(1);
-          if (existing.length === 0) {
-            await db.insert(hackathons).values(normalized).onConflictDoNothing();
-            newItems += 1;
-          } else {
-            await db.update(hackathons).set({ updatedAt: new Date(), rawData: normalized.rawData ?? null }).where(eq(hackathons.id, existing[0].id));
-            updatedItems += 1;
+          const identity = JSON.stringify([normalized.source, normalized.sourceId]);
+          if (seen.has(identity)) {
+            duplicates += 1;
+            this.qualityMetrics.rejectedDuplicates += 1;
+            continue;
           }
+          const outcome = await this.persistListing(normalized);
+          seen.add(identity);
+          if (outcome === 'new') newItems += 1;
+          else updatedItems += 1;
           this.qualityMetrics.acceptedEvents += 1;
         }
       } catch (error: unknown) {
@@ -199,6 +196,33 @@ export abstract class BaseAdapter implements SourceAdapter {
     };
   }
 
+  // Insert against the database identity first so concurrent crawls cannot both
+  // count the same listing as new. Only refresh the fields updated historically.
+  protected async persistListing(item: NewHackathon): Promise<'new' | 'updated'> {
+    const insert = (value: NewHackathon) => db.insert(hackathons).values(value).onConflictDoNothing({
+      target: [hackathons.source, hackathons.sourceId],
+    }).returning({ id: hackathons.id });
+    let inserted: { id: string }[];
+    try {
+      inserted = await insert(item);
+    } catch (error: unknown) {
+      // Slugs use only the last six ID characters, so different identities may
+      // collide even though the source identity is unique. Preserve normal URLs
+      // and disambiguate only a conflicting slug.
+      const cause = error as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } };
+      const violation = cause.cause ?? cause;
+      if (violation.code !== '23505' || violation.constraint !== 'hackathons_slug_unique') throw error;
+      const suffix = createHash('sha256').update(JSON.stringify([item.source, item.sourceId])).digest('hex').slice(0, 16);
+      inserted = await insert({ ...item, slug: `${item.slug}-${suffix}` });
+    }
+    if (inserted.length) return 'new';
+
+    await db.update(hackathons)
+      .set({ updatedAt: new Date(), rawData: item.rawData ?? null })
+      .where(and(eq(hackathons.source, item.source), eq(hackathons.sourceId, item.sourceId)));
+    return 'updated';
+  }
+
   private categorizeRejection(reason: string): void {
     const r = reason.toLowerCase();
     if (r.includes('navigation') || r.includes('category') || r.includes('listing')) {
@@ -243,6 +267,7 @@ export abstract class BaseAdapter implements SourceAdapter {
     let parserErrors = 0;
     let totalResponseTime = 0;
     let skippedUnchanged = 0;
+    const seen = new Set<string>();
 
     for (const url of this.listingUrls()) {
       try {
@@ -275,13 +300,6 @@ export abstract class BaseAdapter implements SourceAdapter {
         for (const item of parsed) {
           this.qualityMetrics.candidateEvents += 1;
 
-          const isDuplicate = await this.deduplicator.isDuplicate(this.id, item.sourceId, item.sourceUrl);
-          if (isDuplicate) {
-            duplicates += 1;
-            this.qualityMetrics.rejectedDuplicates += 1;
-            continue;
-          }
-
           const validationIssues = this.validator.validate(item);
           if (validationIssues.length > 0) {
             failed += 1;
@@ -295,14 +313,16 @@ export abstract class BaseAdapter implements SourceAdapter {
           }
 
           const normalized = normalize(item);
-          const existing = await db.select({ id: hackathons.id }).from(hackathons).where(eq(hackathons.source, this.id as never)).limit(1);
-          if (existing.length === 0) {
-            await db.insert(hackathons).values(normalized).onConflictDoNothing();
-            newItems += 1;
-          } else {
-            await db.update(hackathons).set({ updatedAt: new Date(), rawData: normalized.rawData ?? null }).where(eq(hackathons.id, existing[0].id));
-            updatedItems += 1;
+          const identity = JSON.stringify([normalized.source, normalized.sourceId]);
+          if (seen.has(identity)) {
+            duplicates += 1;
+            this.qualityMetrics.rejectedDuplicates += 1;
+            continue;
           }
+          const outcome = await this.persistListing(normalized);
+          seen.add(identity);
+          if (outcome === 'new') newItems += 1;
+          else updatedItems += 1;
           this.qualityMetrics.acceptedEvents += 1;
         }
       } catch (error: unknown) {
