@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
@@ -30,6 +30,7 @@ const Hackathons = ({
 }: Props) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
+  const previousUrlQuery = useRef(searchParams.get("q") ?? "");
   const [mode, setMode] = useState(searchParams.get("mode") ?? presetMode);
   const [theme, setTheme] = useState(searchParams.get("theme") ?? presetTheme);
   const [status, setStatus] = useState(searchParams.get("status") ?? presetStatus);
@@ -43,7 +44,7 @@ const Hackathons = ({
   const [tempCountry, setTempCountry] = useState(country);
 
   const apiFilters = {
-    query: searchParams.get("q") ?? "",
+    query: searchParams.get("q")?.trim() ? searchParams.get("q")! : "",
     mode: searchParams.get("mode") ?? presetMode,
     theme: searchParams.get("theme") ?? presetTheme,
     status: searchParams.get("status") ?? presetStatus,
@@ -62,13 +63,17 @@ const Hackathons = ({
     const c = searchParams.get("country") ?? presetCountry;
     const s = searchParams.get("sort") ?? "closing";
 
-    if (qp !== query) setQuery(qp);
-    if (m !== mode) setMode(m);
-    if (th !== theme) setTheme(th);
-    if (st !== status) setStatus(st);
-    if (c !== country) setCountry(c);
-    if (s !== sort) setSort(s);
-  }, [searchParams, query, mode, theme, status, country, sort, presetMode, presetTheme, presetStatus, presetCountry]);
+    if (qp !== previousUrlQuery.current) {
+      previousUrlQuery.current = qp;
+      setQuery(qp);
+      setDebouncedQuery(qp);
+    }
+    setMode(m);
+    setTheme(th);
+    setStatus(st);
+    setCountry(c);
+    setSort(s);
+  }, [searchParams, presetMode, presetTheme, presetStatus, presetCountry]);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQuery(query), 350);
@@ -98,7 +103,7 @@ const Hackathons = ({
     return Array.from(values).sort();
   }, [hackathons]);
 
-  const activeFilters = [query, mode !== "all", theme !== "all", status !== "all", country !== "all"].filter(Boolean).length;
+  const activeFilters = [query.trim(), mode !== "all", theme !== "all", status !== "all", country !== "all"].filter(Boolean).length;
 
   const resetFilters = () => {
     setQuery("");
@@ -312,7 +317,7 @@ const Hackathons = ({
       <section className="py-10">
         <div className="container">
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            {query ? (
+            {query.trim() ? (
               <button
                 type="button"
                 onClick={() => setQuery("")}

@@ -33,6 +33,7 @@ vi.mock("../data/hackathons", async (importOriginal) => {
 
 describe("HackathonDetail copy link action", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     window.history.replaceState({}, "", "/");
   });
@@ -73,6 +74,51 @@ describe("HackathonDetail copy link action", () => {
 
     expect(await screen.findByRole("button", { name: "Copy Failed" })).toBeInTheDocument();
     expect(screen.getByText("Unable to copy the link. Please copy the page address manually.")).toBeInTheDocument();
+  });
+
+  it.each([true, false])("resets feedback after two seconds (success: %s)", async (success) => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: success ? vi.fn().mockResolvedValue(undefined) : vi.fn().mockRejectedValue(new Error("denied")) } });
+    render(<MemoryRouter><HackathonDetail /></MemoryRouter>);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy Link" })); });
+    act(() => { vi.advanceTimersByTime(1999); });
+    expect(screen.getByRole("button", { name: success ? "Link Copied" : "Copy Failed" })).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(screen.getByRole("button", { name: "Copy Link" })).toBeInTheDocument();
+  });
+
+  it("restarts the timer on repeated clicks and cleans up on unmount", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    const { unmount } = render(<MemoryRouter><HackathonDetail /></MemoryRouter>);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy Link" })); });
+    act(() => { vi.advanceTimersByTime(1500); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Link Copied" })); });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(screen.getByRole("button", { name: "Link Copied" })).toBeInTheDocument();
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("ignores older clipboard results", async () => {
+    let resolveFirst!: () => void;
+    const writeText = vi.fn().mockImplementationOnce(() => new Promise<void>((resolve) => { resolveFirst = resolve; })).mockRejectedValueOnce(new Error("denied"));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<MemoryRouter><HackathonDetail /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Copy Link" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy Link" })); });
+    await act(async () => { resolveFirst(); });
+    expect(screen.getByRole("button", { name: "Copy Failed" })).toBeInTheDocument();
+  });
+
+  it("resets when the clipboard API is unavailable", () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    render(<MemoryRouter><HackathonDetail /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Copy Link" }));
+    expect(screen.getByRole("button", { name: "Copy Failed" })).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(screen.getByRole("button", { name: "Copy Link" })).toBeInTheDocument();
   });
 
   it("keeps the official source link separate from the copied HackRadar link", () => {
