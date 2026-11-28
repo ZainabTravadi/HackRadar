@@ -318,7 +318,7 @@ const Hackathons = ({
                 onClick={() => setQuery("")}
                 className="rounded-full border border-border/70 bg-card/80 px-3.5 py-1.5 text-sm text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
               >
-                "{query}" x
+                {query} x
               </button>
             ) : null}
             {mode !== "all" ? (

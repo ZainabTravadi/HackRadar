@@ -54,8 +54,10 @@ const HackathonDetail = () => {
   }, [error, h, isLoading, slug]);
 
   const handleCopyLink = async () => {
+    const reset = () => setTimeout(() => setCopyState("idle"), 2000);
     if (!navigator.clipboard?.writeText) {
       setCopyState("error");
+      reset();
       return;
     }
 
@@ -64,6 +66,8 @@ const HackathonDetail = () => {
       setCopyState("success");
     } catch {
       setCopyState("error");
+    } finally {
+      reset();
     }
   };
 
