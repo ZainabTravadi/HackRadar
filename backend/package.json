@@ -23,7 +23,9 @@
     "test:full": "ts-node src/debug/fullTest.ts",
     "test:playwright": "ts-node src/debug/testPlaywright.ts",
     "test:intercept": "ts-node src/debug/testDevpostIntercept.ts",
-    "test:unit": "ts-node test/run-tests.ts"
+    "test:unit": "ts-node test/run-tests.ts && npm run test:migrations",
+    "db:check": "node scripts/check-migrations.mjs && drizzle-kit check --dialect postgresql --out ./src/db/migrations",
+    "test:migrations": "node --test test/migration-check.test.mjs"
   },
   "dependencies": {
     "axios": "^1.8.4",
