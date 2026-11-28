@@ -252,10 +252,46 @@ export class Validator {
   }
 
   calculateEvidenceScore(raw: RawHackathon): EvidenceScore {
+    const weights = this.evidenceWeights;
+
+    const validDate = (value: unknown): boolean =>
+      value instanceof Date && Number.isFinite(value.getTime());
+
+    const hasHttpUrl = (value: string | undefined): boolean => {
+      if (!value) return false;
+
+      try {
+        const url = new URL(value);
+        return url.protocol === 'http:' || url.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    };
+
+    const canonicalPatterns = this.canonicalUrlPatterns[raw.source];
+    const hasCanonicalUrl =
+      typeof raw.sourceUrl === 'string' &&
+      (canonicalPatterns?.some((pattern) => pattern.test(raw.sourceUrl.trim())) ?? false);
+
+    const breakdown: Record<string, number> = {
+      registrationDeadline: validDate(raw.registrationDeadline) ? weights.registrationDeadline : 0,
+      submissionDeadline: validDate(raw.submissionDeadline) ? weights.submissionDeadline : 0,
+      title: this.cleanText(raw.title) ? weights.title : 0,
+      organizer: this.cleanText(raw.organizerName) ? weights.organizer : 0,
+      prize: this.cleanText(raw.prizeText) ? weights.prize : 0,
+      location: this.cleanText(raw.locationText) ? weights.location : 0,
+      mode: raw.mode && raw.mode !== 'unknown' ? weights.mode : 0,
+      description: this.cleanText(raw.description) ? weights.description : 0,
+      canonicalUrl: hasCanonicalUrl ? weights.canonicalUrl : 0,
+      applicationLink: hasHttpUrl(raw.applicationUrl) ? weights.applicationLink : 0,
+    };
+
+    const total = Object.values(breakdown).reduce((sum, score) => sum + score, 0);
+
     return {
-      total: 0,
-      breakdown: {},
-      passed: true, // Always pass - evidence scoring moved to individual adapters if needed
+      total,
+      breakdown,
+      passed: total >= this.MIN_EVIDENCE_SCORE,
     };
   }
 
