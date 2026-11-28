@@ -20,6 +20,7 @@ import { sourceIntervalService } from './crawler/core/sourceIntervals';
 import { crawlQueueService } from './crawler/core/queueService';
 import { crawlerMetrics, cacheRefreshStatus } from './db/schema';
 import { computeHackathonStatus, resolveHackathonDeadline } from './pipeline/status';
+import { parseHackathonSort, sortHackathons } from './utils/hackathonSorting';
 import { eq, desc, count, sql } from 'drizzle-orm';
 import { InitiativeSubmissionError, submitInitiativeApplication } from './services/initiativeApplications';
 import { completeCrawlJobRun, startCrawlJobRun } from './services/crawlJobRuns';
@@ -537,33 +538,26 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (url.pathname === '/api/hackathons') {
-    // Build server-side filters when query parameters are present
+    const sortValue = url.searchParams.get('sort');
+    const sort = parseHackathonSort(sortValue);
+
+    if (!sort) {
+      sendJson(res, 400, { error: `Invalid sort parameter: ${sortValue}` }, origin);
+      return;
+    }
+
     let where;
     try {
       where = buildWhereClause(url.searchParams);
     } catch (err) {
-      // Parameter validation failed
       const message = err instanceof Error ? err.message : 'Invalid parameters';
       sendJson(res, 400, { error: message }, origin);
       return;
     }
-    let rows: DbHackathon[];
-    if (where) {
-      // sorting: only allow predefined options
-      const sort = url.searchParams.get('sort') || 'closing';
-      const orderExpr = sql`COALESCE(${hackathons.registrationDeadline}, ${hackathons.submissionDeadline}, ${hackathons.endDate}, ${hackathons.updatedAt})`;
-      if (sort === 'closing') {
-        rows = await db.select().from(hackathons).where(where).orderBy(orderExpr);
-      } else if (sort === 'newest') {
-        rows = await db.select().from(hackathons).where(where).orderBy(sql`${hackathons.updatedAt} DESC`);
-      } else {
-        sendJson(res, 400, { error: `Invalid sort parameter: ${sort}` }, origin);
-        return;
-      }
-    } else {
-      rows = await getHackathons();
-    }
 
+    const rows: DbHackathon[] = where
+      ? await db.select().from(hackathons).where(where)
+      : await getHackathons();
     // Maintain previous behavior: filter out ended unless explicitly requested
     const requestedStatus = url.searchParams.get('status')?.toLowerCase();
     const filtered = rows.filter((row) => {
@@ -572,7 +566,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       return true;
     });
 
-    sendJson(res, 200, filtered.map(toApiHackathon), origin);
+    sendJson(res, 200, sortHackathons(filtered, sort).map(toApiHackathon), origin);
     return;
   }
 
