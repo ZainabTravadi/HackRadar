@@ -163,27 +163,41 @@ See [Monorepo and local setup](#monorepo-and-local-setup) for install, environme
 
 ## Monorepo and local setup
 
-The repository keeps two independently installable applications: `frontend/` (React, TypeScript, Vite) and `backend/` (Node.js, TypeScript, PostgreSQL/Drizzle). Install dependencies inside each package; there are no root application dependencies.
+The repository has separate `frontend/` (React/Vite) and `backend/` (Node.js/PostgreSQL) packages. Both declare Node.js `>=22 <23`; use Node.js 22. Start in the directory where you want to clone the repository:
 
 ```bash
+git clone https://github.com/ZainabTravadi/HackRadar.git
+cd HackRadar
 cd backend
 npm ci
 cp .env.example .env
-# Set DATABASE_URL in backend/.env for database-backed API routes.
-npm run dev
+```
 
-# In a second terminal
-cd frontend
-npm ci
-cp .env.example .env
+Start a local PostgreSQL service, create an empty development database, and set `DATABASE_URL` in `backend/.env` to its connection URL. From `backend/`, initialize that **empty development database** and start the API:
+
+```bash
+npm run db:check
+npm run db:migrate
 npm run dev
 ```
 
-Use Node.js 22 for backend development. The API listens on port 3001 by default (`PORT` can override it). Set `FRONTEND_URL=http://localhost:8080` in the backend and `VITE_API_BASE_URL=http://localhost:3001` in the frontend when needed.
+The API binds to `0.0.0.0` and defaults to port `3001`; `PORT` in `backend/.env` overrides it. Visit `http://localhost:3001/health` for liveness and `http://localhost:3001/health/ready` for database connectivity. Without a reachable, migrated database, database-backed routes and the PostgreSQL-backed API rate limiter cannot work. For an existing database, follow the [migration preflight](./docs/PRODUCTION-READINESS.md) before applying migrations.
 
-The backend development command starts the API server. Crawler startup tasks are disabled by default. Set `RUN_STARTUP_TASKS=true` only to run the optional one-off crawler bootstrap. The optional recurring local scheduler can be enabled with `LOCAL_SCHEDULER=true` in development; it is disabled by default and does not run in production.
+In a second terminal, start at the repository root:
 
-Never commit `.env` files.
+```bash
+cd frontend
+npm ci
+cp .env.example .env
+# Edit frontend/.env: replace the placeholder VITE_API_BASE_URL with http://localhost:3001.
+npm run dev
+```
+
+Vite serves the frontend at `http://localhost:8080` by default and may select another port if 8080 is occupied. Alternatively, omit `frontend/.env` for local development: an unset `VITE_API_BASE_URL` falls back to `http://localhost:3001`. If `PORT` changes, update the frontend URL accordingly. The example backend `FRONTEND_URL` is `http://localhost:8080`; localhost origins are also accepted by the API. The frontend example's `VITE_SITE_URL` is optional for local API access. Other integrations, such as SMTP and GitHub, require their own configuration only when used. Never commit `.env` files.
+
+Normal `npm run dev` starts the API without crawler startup tasks. Setting `RUN_STARTUP_TASKS=true` runs a **one-off** bootstrap that iterates the default adapters, then updates stored statuses and runs data-quality checks. It can make external requests and write to the configured database; this bootstrap does not use the recurring scheduler's source approval and denylist checks. Enable it only intentionally with an appropriate test environment and after reviewing source access.
+
+Independently, `LOCAL_SCHEDULER=true` enables a recurring scheduler in non-production mode, disabled by default. It first runs after `SCHEDULER_INTERVAL_MS` (default 300000 ms), uses a database lock for scheduler cycles, and can process retries, access external sources, and write to the database. Sources must be enabled in the database, approved through `CRAWLER_APPROVED_SOURCES`, and absent from `CRAWLER_DISABLED_SOURCES`; the example configuration approves none and denies all. The lock does not cover the one-off bootstrap. Leave both options disabled for ordinary API development and avoid running multiple crawler instances against shared data.
 
 ### Quality checks
 

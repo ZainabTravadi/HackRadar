@@ -88,27 +88,13 @@ Keep branch names readable and avoid secrets or personal information in the bran
 
 ## 9. How to develop locally
 
-### Frontend
+Both packages require Node.js `>=22 <23`. Follow [Monorepo and local setup](./README.md#monorepo-and-local-setup) for the complete clone, PostgreSQL, migration, environment, and frontend steps. Run package commands from their respective directories.
 
-```bash
-cd frontend
-npm ci
-npm run dev
-```
+For the backend, copy `backend/.env.example` to `backend/.env`, set `DATABASE_URL` to an empty local development PostgreSQL database, and run `npm ci`, `npm run db:check`, `npm run db:migrate`, and `npm run dev` from `backend/`. Review the [existing-database preflight](./docs/PRODUCTION-READINESS.md) before migrating any existing database. The API binds to `0.0.0.0`, defaults to port 3001, and supports `PORT`; check `/health` and `/health/ready` on `http://localhost:3001` (or your configured port).
 
-### Backend
+For the frontend, run `npm ci` and `npm run dev` from `frontend/`. If you copy `frontend/.env.example` to `frontend/.env`, replace its placeholder `VITE_API_BASE_URL` with `http://localhost:3001` (or your API port). With no frontend env file, development defaults to that API URL. Never commit `.env` files.
 
-```bash
-cd backend
-npm ci
-npm run dev
-```
-
-Use Node.js 22 for backend development. Copy `.env.example` to `.env` and set `DATABASE_URL` for database-backed API routes.
-
-The development command starts the API server on port 3001 by default. Crawler startup tasks are disabled by default. Set `RUN_STARTUP_TASKS=true` only to run the optional one-off crawler bootstrap.
-
-The optional recurring local scheduler can be enabled with `LOCAL_SCHEDULER=true` in development. It is disabled by default and does not run in production. Never commit `.env` files.
+Backend startup does not run crawler tasks by default. `RUN_STARTUP_TASKS=true` opts into a one-off adapter crawl, stored-status update, and data checks; it can contact external sources and write to the database, and it does not use the recurring scheduler's source approval or denylist checks. Independently, `LOCAL_SCHEDULER=true` enables the non-production recurring scheduler (five-minute default interval), which uses a database lock and can process retries and write data. Its sources require enabled database settings, approval, and no denylist entry. Leave both disabled for ordinary development and review the [setup details](./README.md#monorepo-and-local-setup) before enabling them.
 
 ## 10. Frontend commands
 
