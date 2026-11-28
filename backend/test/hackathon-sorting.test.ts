@@ -78,5 +78,22 @@ assert.deepEqual(
   sortHackathons(reversed, 'name-asc').map((row) => row.slug),
 );
 
-console.log('Hackathon sorting tests passed');
+// Invalid dates must not turn a comparator result into NaN; ties use slug.
+const invalid = date('invalid');
+const ties: HackathonSortFields[] = [
+  { ...rows[0], slug: 'z', title: 'ALPHA', updatedAt: invalid, registrationDeadline: invalid, submissionDeadline: date('2026-02-01') },
+  { ...rows[0], slug: 'a', title: 'alpha', updatedAt: invalid, registrationDeadline: date('2026-02-01') },
+];
+for (const option of ['closing', 'newest', 'deadline-latest', 'name-asc', 'name-desc'] as const) {
+  assert.deepEqual(sortHackathons(ties, option).map((row) => row.slug), ['a', 'z']);
+  assert.deepEqual(sortHackathons([...ties].reverse(), option).map((row) => row.slug), ['a', 'z']);
+}
+assert.deepEqual(ties.map((row) => row.slug), ['z', 'a']);
 
+const equalTimes = ties.map((row) => ({ ...row, updatedAt: date('2026-01-10') }));
+assert.deepEqual(sortHackathons(equalTimes, 'newest').map((row) => row.slug), ['a', 'z']);
+const missingTime = { ...rows[0], slug: 'missing', updatedAt: null as unknown as Date, registrationDeadline: null, submissionDeadline: null, endDate: null };
+assert.equal(sortHackathons([missingTime, rows[0]], 'closing')[1].slug, 'missing');
+assert.equal(sortHackathons([missingTime, rows[0]], 'newest')[1].slug, 'missing');
+
+console.log('Hackathon sorting tests passed');

@@ -1,3 +1,5 @@
+import { resolveHackathonDeadline } from '../pipeline/status';
+
 export const HACKATHON_SORT_OPTIONS = [
   'closing',
   'newest',
@@ -25,11 +27,17 @@ export function parseHackathonSort(value: string | null): HackathonSort | null {
     : null;
 }
 
-function resolveDeadline(row: HackathonSortFields): Date | null {
-  return row.registrationDeadline ??
-    row.submissionDeadline ??
-    row.endDate ??
-    null;
+function validTime(value: Date | null | undefined): number | null {
+  if (!(value instanceof Date)) return null;
+  const timestamp = value.getTime();
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
+function compareTimes(a: number | null, b: number | null, descending = false): number {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return descending ? b - a : a - b;
 }
 
 function compareSlug(a: HackathonSortFields, b: HackathonSortFields): number {
@@ -50,25 +58,21 @@ export function sortHackathons<T extends HackathonSortFields>(
     }
 
     if (sort === 'newest') {
-      const comparison = b.updatedAt.getTime() - a.updatedAt.getTime();
+      const comparison = compareTimes(validTime(a.updatedAt), validTime(b.updatedAt), true);
       return comparison !== 0 ? comparison : compareSlug(a, b);
     }
 
-    const aDeadline = resolveDeadline(a);
-    const bDeadline = resolveDeadline(b);
+    const aDeadline = validTime(resolveHackathonDeadline(a));
+    const bDeadline = validTime(resolveHackathonDeadline(b));
 
     if (sort === 'closing') {
-      const aDate = aDeadline?.getTime() ?? a.updatedAt.getTime();
-      const bDate = bDeadline?.getTime() ?? b.updatedAt.getTime();
-      const comparison = aDate - bDate;
+      const aDate = aDeadline ?? validTime(a.updatedAt);
+      const bDate = bDeadline ?? validTime(b.updatedAt);
+      const comparison = compareTimes(aDate, bDate);
       return comparison !== 0 ? comparison : compareSlug(a, b);
     }
 
-    if (aDeadline === null && bDeadline === null) return compareSlug(a, b);
-    if (aDeadline === null) return 1;
-    if (bDeadline === null) return -1;
-
-    const comparison = bDeadline.getTime() - aDeadline.getTime();
+    const comparison = compareTimes(aDeadline, bDeadline, true);
     return comparison !== 0 ? comparison : compareSlug(a, b);
   });
 }
