@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { db } from '../../../db';
 import { hackathons } from '../../../db/schema';
@@ -100,7 +100,7 @@ export class TaikaiAdapter extends BaseAdapter {
         }
 
         const normalized = normalize(item);
-        const existing = await db.select({ id: hackathons.id }).from(hackathons).where(eq(hackathons.source, this.id as never)).limit(1);
+        const existing = await db.select({ id: hackathons.id }).from(hackathons).where(and(eq(hackathons.source, this.id as never), eq(hackathons.sourceId, normalized.sourceId))).limit(1);
         if (existing.length === 0) {
           await db.insert(hackathons).values(normalized).onConflictDoNothing();
           newItems += 1;
