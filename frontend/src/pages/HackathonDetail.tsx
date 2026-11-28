@@ -1,5 +1,5 @@
 import type { ComponentType, SVGProps } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Calendar, Check, Clock3, Copy, ExternalLink, MapPin, MessageSquareWarning, Radar, Users } from "lucide-react";
 
@@ -15,6 +15,14 @@ const HackathonDetail = () => {
   const { slug } = useParams();
   const { data: h, isLoading, error } = useHackathon(slug);
   const [copyState, setCopyState] = useState<"idle" | "success" | "error">("idle");
+
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>();
+  const copyRequest = useRef(0);
+
+  useEffect(() => () => {
+    copyRequest.current += 1;
+    clearTimeout(copyTimer.current);
+  }, []);
 
   useEffect(() => {
     const upsert = (attribute: "name" | "property", key: string, content: string) => {
@@ -54,17 +62,19 @@ const HackathonDetail = () => {
   }, [error, h, isLoading, slug]);
 
   const handleCopyLink = async () => {
-    if (!navigator.clipboard?.writeText) {
-      setCopyState("error");
-      return;
-    }
-
+    const request = ++copyRequest.current;
+    clearTimeout(copyTimer.current);
+    let result: "success" | "error";
     try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
       await navigator.clipboard.writeText(window.location.href);
-      setCopyState("success");
+      result = "success";
     } catch {
-      setCopyState("error");
+      result = "error";
     }
+    if (request !== copyRequest.current) return;
+    setCopyState(result);
+    copyTimer.current = setTimeout(() => setCopyState("idle"), 2000);
   };
 
   if (isLoading) {
