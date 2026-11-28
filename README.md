@@ -168,17 +168,22 @@ The repository keeps two independently installable applications: `frontend/` (Re
 ```bash
 cd backend
 npm ci
-cp .env.example .env # set DATABASE_URL for API data routes
+cp .env.example .env
+# Set DATABASE_URL in backend/.env for database-backed API routes.
 npm run dev
 
 # In a second terminal
 cd frontend
 npm ci
-cp .env.example .env # see frontend/README.md for local values
+cp .env.example .env
 npm run dev
 ```
 
-Frontend runs on Vite's configured port 8080; API runs on port 3001 locally. Set the backend `FRONTEND_URL=http://localhost:8080`. Set `VITE_API_BASE_URL=http://localhost:3001` in the frontend when needed. Never commit `.env` files.
+Use Node.js 22 for backend development. The API listens on port 3001 by default (`PORT` can override it). Set `FRONTEND_URL=http://localhost:8080` in the backend and `VITE_API_BASE_URL=http://localhost:3001` in the frontend when needed.
+
+The backend development command starts the API server. Crawler startup tasks are disabled by default. Set `RUN_STARTUP_TASKS=true` only to run the optional one-off crawler bootstrap. The optional recurring local scheduler can be enabled with `LOCAL_SCHEDULER=true` in development; it is disabled by default and does not run in production.
+
+Never commit `.env` files.
 
 ### Quality checks
 

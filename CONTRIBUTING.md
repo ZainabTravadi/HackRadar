@@ -104,7 +104,11 @@ npm ci
 npm run dev
 ```
 
-The backend entrypoint starts the server and also runs the crawler bootstrap flow.
+Use Node.js 22 for backend development. Copy `.env.example` to `.env` and set `DATABASE_URL` for database-backed API routes.
+
+The development command starts the API server on port 3001 by default. Crawler startup tasks are disabled by default. Set `RUN_STARTUP_TASKS=true` only to run the optional one-off crawler bootstrap.
+
+The optional recurring local scheduler can be enabled with `LOCAL_SCHEDULER=true` in development. It is disabled by default and does not run in production. Never commit `.env` files.
 
 ## 10. Frontend commands
 
