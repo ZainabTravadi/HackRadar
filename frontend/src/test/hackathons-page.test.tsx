@@ -1,16 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Hackathons from "../pages/Hackathons";
 
-const mockState = vi.hoisted(() => ({ empty: false }));
+const mockState = vi.hoisted(() => ({ empty: false, query: "" }));
 
 vi.mock("../data/hackathons", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../data/hackathons")>();
   return {
     ...actual,
-    useHackathons: () => ({
+    useHackathons: (filters: { query: string }) => (mockState.query = filters.query, {
       data: mockState.empty ? [] : [
         {
           slug: "alpha",
@@ -88,6 +88,35 @@ describe("Hackathons sorting control", () => {
       expect(search).toHaveValue("");
       expect(screen.getByRole("link", { name: "View Alpha Hackathon hackathon details" })).toBeInTheDocument();
     });
+  });
+
+  it("shows and clears the search chip alongside another filter", async () => {
+    render(<MemoryRouter initialEntries={["/hackathons?mode=Online"]}><Hackathons /></MemoryRouter>);
+    const search = screen.getByPlaceholderText("Search by title, theme, organizer, or keyword...");
+    fireEvent.change(search, { target: { value: "AI builders" } });
+    expect(search).toHaveValue("AI builders");
+    fireEvent.click(screen.getByRole("button", { name: "AI builders x" }));
+    await waitFor(() => expect(search).toHaveValue(""));
+    expect(screen.queryByRole("button", { name: "AI builders x" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Online x" })).toBeInTheDocument();
+  });
+
+  it("debounces the URL query and retains other filters when clearing", async () => {
+    const Location = () => <output data-testid="location">{useLocation().search}</output>;
+    render(<MemoryRouter initialEntries={["/hackathons?mode=Online"]}><Hackathons /><Location /></MemoryRouter>);
+    const search = screen.getByPlaceholderText("Search by title, theme, organizer, or keyword...");
+    fireEvent.change(search, { target: { value: "AI builders" } });
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("q=AI+builders"));
+    expect(mockState.query).toBe("AI builders");
+    fireEvent.click(screen.getByRole("button", { name: "AI builders x" }));
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("?mode=Online"));
+    expect(mockState.query).toBe("");
+  });
+
+  it("does not show a search chip for whitespace alone", () => {
+    render(<MemoryRouter initialEntries={["/hackathons?q=%20%20"]}><Hackathons /></MemoryRouter>);
+    expect(screen.queryByText(/active filters/)).not.toBeInTheDocument();
+    expect(mockState.query).toBe("");
   });
 
   it("shows the empty state for a search result with no matches", () => {
