@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { BookmarkPlus, FolderOpen, Pencil, RefreshCw, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
 import { Layout } from "@/components/Layout";
@@ -9,6 +9,12 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { sortHackathons, useHackathons } from "@/data/hackathons";
+import {
+  readSavedSearches,
+  writeSavedSearches,
+  type SavedSearch,
+  type SavedSearchFilters,
+} from "@/data/savedSearches";
 import FilterChip from "@/components/ui/FilterChip";
 
 type Props = {
@@ -42,6 +48,68 @@ const Hackathons = ({
   const [tempTheme, setTempTheme] = useState(theme);
   const [tempStatus, setTempStatus] = useState(status);
   const [tempCountry, setTempCountry] = useState(country);
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const [savedSearchesLoaded, setSavedSearchesLoaded] = useState(false);
+
+  useEffect(() => {
+    setSavedSearches(readSavedSearches());
+    setSavedSearchesLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (savedSearchesLoaded) {
+      writeSavedSearches(savedSearches);
+    }
+  }, [savedSearches, savedSearchesLoaded]);
+
+  const currentFilters: SavedSearchFilters = {
+    query,
+    mode,
+    theme,
+    status,
+    country,
+    sort,
+  };
+
+  const saveCurrentSearch = () => {
+    const name = window.prompt("Give this search a name:");
+    if (!name?.trim()) return;
+
+    const saved: SavedSearch = {
+      id: crypto.randomUUID(),
+      name: name.trim(),
+      filters: { ...currentFilters },
+      createdAt: new Date().toISOString(),
+    };
+
+    setSavedSearches((previous) => [...previous, saved]);
+  };
+
+  const applySavedSearch = (saved: SavedSearch) => {
+    setQuery(saved.filters.query);
+    setDebouncedQuery(saved.filters.query);
+    setMode(saved.filters.mode);
+    setTheme(saved.filters.theme);
+    setStatus(saved.filters.status);
+    setCountry(saved.filters.country);
+    setSort(saved.filters.sort);
+  };
+
+  const renameSavedSearch = (saved: SavedSearch) => {
+    const name = window.prompt("Rename saved search:", saved.name);
+    if (!name?.trim()) return;
+
+    setSavedSearches((previous) =>
+      previous.map((item) =>
+        item.id === saved.id ? { ...item, name: name.trim() } : item,
+      ),
+    );
+  };
+
+  const removeSavedSearch = (id: string) => {
+    if (!window.confirm("Delete this saved search?")) return;
+    setSavedSearches((previous) => previous.filter((item) => item.id !== id));
+  };
 
   const apiFilters = {
     query: searchParams.get("q")?.trim() ? searchParams.get("q")! : "",
@@ -202,6 +270,61 @@ const Hackathons = ({
                 {hackathons.length} hackathons
               </span>
               {activeFilters > 0 ? <span className="text-sm text-muted-foreground">({activeFilters} active filters)</span> : null}
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full"
+                onClick={saveCurrentSearch}
+              >
+                <BookmarkPlus className="mr-2 h-4 w-4" />
+                Save current search
+              </Button>
+
+              {savedSearches.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-muted-foreground">
+                    <FolderOpen className="mr-1 inline h-4 w-4" />
+                    Saved searches:
+                  </span>
+
+                  {savedSearches.map((saved) => (
+                    <div
+                      key={saved.id}
+                      className="flex items-center gap-1 rounded-full border border-border/70 bg-card/80 px-2 py-1"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => applySavedSearch(saved)}
+                        className="px-2 text-sm font-medium hover:text-primary"
+                        aria-label={`Apply ${saved.name}`}
+                      >
+                        {saved.name}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => renameSavedSearch(saved)}
+                        className="rounded-full p-1 text-muted-foreground hover:text-foreground"
+                        aria-label={`Rename ${saved.name}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => removeSavedSearch(saved.id)}
+                        className="rounded-full p-1 text-muted-foreground hover:text-destructive"
+                        aria-label={`Delete ${saved.name}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="mt-4 md:hidden">
