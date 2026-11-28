@@ -62,6 +62,10 @@ const FRONTEND_ORIGINS = new Set([
 const INTERNAL_SECRET = process.env.HACKRADAR_INTERNAL_SECRET || process.env.INTERNAL_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-secret-change-in-production');
 const MAINTAINER_SECRET = process.env.HACKRADAR_MAINTAINER_SECRET || '';
 
+function toApiDate(value: Date | null): string | null {
+  return value && !Number.isNaN(value.getTime()) ? value.toISOString() : null;
+}
+
 function toApiHackathon(
   row: DbHackathon,
   computedStatus: 'open' | 'closing-soon' | 'ended' | 'upcoming' = getStatus(row),
@@ -74,9 +78,9 @@ function toApiHackathon(
     platform: toPlatformLabel(row.source),
     description: row.description?.trim() || row.title,
     imageUrl: row.imageUrl?.trim() || null,
-    registrationDeadline: row.registrationDeadline?.toISOString() ?? null,
-    submissionDeadline: row.submissionDeadline?.toISOString() ?? null,
-    eventEndDate: row.endDate?.toISOString() ?? null,
+    registrationDeadline: toApiDate(row.registrationDeadline),
+    submissionDeadline: toApiDate(row.submissionDeadline),
+    eventEndDate: toApiDate(row.endDate),
     mode: toModeLabel(row.mode),
     status: computedStatus,
     country: row.countryCode ?? undefined,
@@ -217,7 +221,7 @@ function normalizeStatusFilter(status: string | null): DbHackathon['status'] | n
     'not started': 'upcoming',
   };
 
-  const normalized = statusMap[value];
+  const normalized = Object.hasOwn(statusMap, value) ? statusMap[value] : undefined;
   if (!normalized) throw new Error(`Invalid status parameter: ${status}`);
 
   return normalized;
@@ -238,7 +242,6 @@ function buildWhereClause(params: URLSearchParams) {
     if (!allowedModes.includes(m)) throw new Error(`Invalid mode parameter: ${mode}`);
     clauses.push(sql`${hackathons.mode} = ${m}`);
   }
-
 
   if (country) {
     const lowered = `%${country.toLowerCase()}%`;
@@ -283,7 +286,7 @@ function checkMaintainerAuth(req: IncomingMessage): boolean {
   return isMaintainerBearer(req.headers.authorization, MAINTAINER_SECRET, INTERNAL_SECRET);
 }
 
-const server = createServer((req, res) => {
+export const server = createServer((req, res) => {
   void handleRequest(req, res).catch((error: unknown) => {
     logPrivacySafeFailure('request_handler_failed');
     if (res.headersSent) {
@@ -564,14 +567,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       return;
     }
     let rows: DbHackathon[];
-    if (where) {
+    if (where || requestedStatus) {
       // sorting: only allow predefined options
       const sort = url.searchParams.get('sort') || 'closing';
       const orderExpr = sql`COALESCE(${hackathons.registrationDeadline}, ${hackathons.submissionDeadline}, ${hackathons.endDate}, ${hackathons.updatedAt})`;
       if (sort === 'closing') {
-        rows = await db.select().from(hackathons).where(where).orderBy(orderExpr);
+        rows = await db.select().from(hackathons).where(where ?? sql`true`).orderBy(orderExpr);
       } else if (sort === 'newest') {
-        rows = await db.select().from(hackathons).where(where).orderBy(sql`${hackathons.updatedAt} DESC`);
+        rows = await db.select().from(hackathons).where(where ?? sql`true`).orderBy(sql`${hackathons.updatedAt} DESC`);
       } else {
         sendJson(res, 400, { error: `Invalid sort parameter: ${sort}` }, origin);
         return;
