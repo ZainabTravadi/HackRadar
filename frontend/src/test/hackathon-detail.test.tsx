@@ -131,4 +131,45 @@ describe("HackathonDetail copy link action", () => {
     expect(screen.getByRole("link", { name: /Visit Official Site/i })).toHaveAttribute("href", mockHackathon.url);
     expect(screen.getByRole("button", { name: "Copy Link" })).toHaveAttribute("aria-describedby", "copy-link-status");
   });
+
+  it("uses real line breaks and URL-encodes fields in the data issue report link", () => {
+    const originalTitle = mockHackathon.title;
+    const originalUrl = mockHackathon.url;
+    mockHackathon.title = "AI & Builders #1";
+    mockHackathon.url = "https://devpost.com/hackathons/ai-builders?ref=radar&tab=rules#top";
+
+    try {
+      render(
+        <MemoryRouter initialEntries={["/h/ai-builders"]}>
+          <HackathonDetail />
+        </MemoryRouter>,
+      );
+
+      const reportLink = screen.getByRole("link", { name: "Report incorrect information" });
+      const href = reportLink.getAttribute("href");
+      expect(href).toBeTruthy();
+
+      const parsed = new URL(href!);
+      expect(parsed.origin + parsed.pathname).toBe("https://github.com/ZainabTravadi/HackRadar/issues/new");
+      expect(parsed.searchParams.get("title")).toBe("[Data Issue] AI & Builders #1");
+
+      const body = parsed.searchParams.get("body") ?? "";
+      expect(body).not.toContain("\\n");
+      expect(body).toContain(
+        [
+          "I found a possible data issue with the following listing:",
+          "",
+          "- Title: AI & Builders #1",
+          `- Source: ${mockHackathon.platform}`,
+          "- Source URL: https://devpost.com/hackathons/ai-builders?ref=radar&tab=rules#top",
+          `- Site slug: ${mockHackathon.slug}`,
+          "",
+          "Please describe the problem and any supporting links or screenshots here.",
+        ].join("\n"),
+      );
+    } finally {
+      mockHackathon.title = originalTitle;
+      mockHackathon.url = originalUrl;
+    }
+  });
 });
