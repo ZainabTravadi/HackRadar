@@ -87,13 +87,13 @@ export function cleanHackathonTitle(rawTitle: string, rawData?: Record<string, u
   ];
 
   for (const candidate of candidates) {
-    const cleaned = normalizeText(candidate);
+    const cleaned = normalizeTitle(candidate);
     if (cleaned && !isGenericTitle(cleaned)) {
       return cleaned;
     }
   }
 
-  return normalizeText(rawTitle);
+  return normalizeTitle(rawTitle);
 }
 
 export function cleanHackathonDescription(rawDescription: string, title: string, rawData?: Record<string, unknown>): string {
@@ -159,6 +159,24 @@ function normalizeText(value: string | undefined): string {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function normalizeTitle(value: string | undefined): string {
+  let cleaned = normalizeText(value);
+  if (!cleaned) {
+    return '';
+  }
+
+  const prefixPattern = new RegExp(
+    `^(?:${TITLE_PREFIXES.map(escapeRegExp).join('|')}|\\d{1,2}(?::\\d{2})?\\s*(?:am|pm))\\b[\\s:•|\\-]*`,
+    'i',
+  );
+
+  while (prefixPattern.test(cleaned)) {
+    cleaned = cleaned.replace(prefixPattern, '').trim();
+  }
+
+  return cleaned;
 }
 
 function normalizeDescription(value: string | undefined): string {
