@@ -4,14 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Hackathons from "../pages/Hackathons";
 
-const mockState = vi.hoisted(() => ({ empty: false, query: "" }));
+const mockState = vi.hoisted(() => ({ empty: false, isLoading: false, error: null as Error | null, query: "" }));
 
 vi.mock("../data/hackathons", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../data/hackathons")>();
   return {
     ...actual,
     useHackathons: (filters: { query: string }) => (mockState.query = filters.query, {
-      data: mockState.empty ? [] : [
+      data: mockState.empty || mockState.isLoading || mockState.error ? [] : [
         {
           slug: "alpha",
           title: "Alpha Hackathon",
@@ -29,8 +29,8 @@ vi.mock("../data/hackathons", async (importOriginal) => {
           updatedHoursAgo: 1,
         },
       ],
-      isLoading: false,
-      error: null,
+      isLoading: mockState.isLoading,
+      error: mockState.error,
       refetch: vi.fn(),
     }),
   };
@@ -39,6 +39,8 @@ vi.mock("../data/hackathons", async (importOriginal) => {
 describe("Hackathons sorting control", () => {
   afterEach(() => {
     mockState.empty = false;
+    mockState.isLoading = false;
+    mockState.error = null;
     localStorage.clear();
     vi.restoreAllMocks();
   });
@@ -188,5 +190,33 @@ describe("Hackathons sorting control", () => {
 
     expect(screen.getByRole("heading", { name: "No hackathons found" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Clear search and filters" })).toBeInTheDocument();
+  });
+
+  it("hides the result count while loading", () => {
+    mockState.isLoading = true;
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("Loading live hackathons...")).toBeInTheDocument();
+    expect(screen.queryByText(/0\s*hackathons/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Showing$/i)).not.toBeInTheDocument();
+  });
+
+  it("hides the result count when the request fails", () => {
+    mockState.error = new Error("Request failed");
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("Failed to load live hackathons.")).toBeInTheDocument();
+    expect(screen.queryByText(/0\s*hackathons/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Showing$/i)).not.toBeInTheDocument();
+  });
+
+  it("shows the zero result count when a query succeeds with no matches", () => {
+    mockState.empty = true;
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "No hackathons found" })).toBeInTheDocument();
+    expect(screen.getAllByText(/0\s*hackathons/i)).toHaveLength(1);
+  });
+
+  it("shows the non-zero result count when a query succeeds with results", () => {
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("1 hackathons")).toBeInTheDocument();
   });
 });

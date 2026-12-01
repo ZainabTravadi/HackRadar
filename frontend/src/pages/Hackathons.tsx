@@ -283,13 +283,15 @@ const Hackathons = ({
               ))}
             </div>
 
-            <div className="mt-4 flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Showing</span>
-              <span className="inline-flex items-center rounded-full border border-border/70 bg-card/80 px-3 py-1.5 text-sm font-semibold backdrop-blur">
-                {hackathons.length} hackathons
-              </span>
-              {activeFilters > 0 ? <span className="text-sm text-muted-foreground">({activeFilters} active filters)</span> : null}
-            </div>
+            {!isLoading && !error ? (
+              <div className="mt-4 flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">Showing</span>
+                <span className="inline-flex items-center rounded-full border border-border/70 bg-card/80 px-3 py-1.5 text-sm font-semibold backdrop-blur">
+                  {hackathons.length} hackathons
+                </span>
+                {activeFilters > 0 ? <span className="text-sm text-muted-foreground">({activeFilters} active filters)</span> : null}
+              </div>
+            ) : null}
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <Button
@@ -500,9 +502,11 @@ const Hackathons = ({
           </div>
 
           <div className="mt-8">
-            <p className="mb-5 text-sm text-muted-foreground">
-              Showing <span className="font-semibold text-foreground">{hackathons.length}</span> hackathons
-            </p>
+            {!isLoading && !error ? (
+              <p className="mb-5 text-sm text-muted-foreground">
+                Showing <span className="font-semibold text-foreground">{hackathons.length}</span> hackathons
+              </p>
+            ) : null}
 
             {isLoading ? (
               <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center text-muted-foreground">
