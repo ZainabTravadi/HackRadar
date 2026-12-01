@@ -12,7 +12,7 @@ assert.match(server, /const value = status\?\.toLowerCase\(\)\.trim\(\)/);
 assert.match(server, /statusMap\[value\]/);
 assert.match(server, /status: computedStatus/);
 assert.match(server, /status\.replace\('-', '_'\) !== requestedStatus/);
-assert.match(server, /filtered\.map\(\(\{ row, status \}\) => toApiHackathon\(row, status\)\)/);
+assert.match(server, /paginated\.map\(\(\{ row, status \}\) => toApiHackathon\(row, status\)\)/);
 
 const whereBuilder = server.match(
   /function buildWhereClause\(params: URLSearchParams\) \{([\s\S]*?)\n\}/,
