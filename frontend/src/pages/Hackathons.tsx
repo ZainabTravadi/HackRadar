@@ -140,6 +140,15 @@ const Hackathons = ({
   };
 
   const { data: hackathons = [], isLoading, error, refetch } = useHackathons(apiFilters);
+
+  const filterOptionsFilters = {
+    ...apiFilters,
+    theme: "all",
+    country: "all",
+  };
+
+  const { data: filterOptionHackathons = [] } = useHackathons(filterOptionsFilters);
+
   const displayedHackathons = useMemo(() => sortHackathons(hackathons, sort), [hackathons, sort]);
 
   useEffect(() => {
@@ -180,15 +189,19 @@ const Hackathons = ({
 
   const themes = useMemo(() => {
     const values = new Set<string>();
-    hackathons.forEach((item) => item.tags.forEach((tag) => values.add(tag)));
+    filterOptionHackathons.forEach((item) => item.tags.forEach((tag) => values.add(tag)));
+    if (theme !== "all") values.add(theme);
     return Array.from(values).sort();
-  }, [hackathons]);
+  }, [filterOptionHackathons, theme]);
 
   const countries = useMemo(() => {
     const values = new Set<string>();
-    hackathons.forEach((item) => item.country && values.add(item.country));
+    filterOptionHackathons.forEach((item) => {
+      if (item.country) values.add(item.country);
+    });
+    if (country !== "all") values.add(country);
     return Array.from(values).sort();
-  }, [hackathons]);
+  }, [filterOptionHackathons, country]);
 
   const activeFilters = [query.trim(), mode !== "all", theme !== "all", status !== "all", country !== "all"].filter(Boolean).length;
 
