@@ -240,6 +240,7 @@ const Hackathons = ({
               <div className="relative min-w-0">
                 <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  aria-label="Search hackathons"
                   placeholder="Search by title, theme, organizer, or keyword..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -376,7 +377,7 @@ const Hackathons = ({
                   <div className="mt-5 space-y-4">
                     <FilterGroup label="Mode">
                       <Select value={tempMode} onValueChange={setTempMode}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Mode" className="w-full rounded-full">
                           <SelectValue placeholder="Mode" />
                         </SelectTrigger>
                         <SelectContent>
@@ -390,7 +391,7 @@ const Hackathons = ({
 
                     <FilterGroup label="Theme">
                       <Select value={tempTheme} onValueChange={setTempTheme}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Theme" className="w-full rounded-full">
                           <SelectValue placeholder="Theme" />
                         </SelectTrigger>
                         <SelectContent>
@@ -406,7 +407,7 @@ const Hackathons = ({
 
                     <FilterGroup label="Status">
                       <Select value={tempStatus} onValueChange={setTempStatus}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Status" className="w-full rounded-full">
                           <SelectValue placeholder="Status" />
                         </SelectTrigger>
                         <SelectContent>
@@ -420,7 +421,7 @@ const Hackathons = ({
 
                     <FilterGroup label="Country">
                       <Select value={tempCountry} onValueChange={setTempCountry}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Country" className="w-full rounded-full">
                           <SelectValue placeholder="Country" />
                         </SelectTrigger>
                         <SelectContent>
