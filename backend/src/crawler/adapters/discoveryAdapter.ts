@@ -1,4 +1,4 @@
-import { Fetcher } from '../core/fetcher';
+import { Fetcher, HttpStatusRetryError } from '../core/fetcher';
 import { crawlQueueService } from '../core/queueService';
 import { collectDiscoveryMetrics, type DiscoveryMetrics } from '../core/discoveryQueue';
 import { storeRawCrawl } from '../core/rawCrawlStore';
@@ -138,9 +138,11 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
         return await this.fetcher.fetch({
           url,
           timeoutMs: this.config.timeoutMs,
+          retryAfterMs: this.config.retryAfterMs,
           headers,
         });
       } catch (error: unknown) {
+        if (error instanceof HttpStatusRetryError) throw error;
         lastError = error;
         if (attempt < 3) {
           await this.delay(this.config.retryAfterMs * attempt);
@@ -174,3 +176,4 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
 
   async validate(): Promise<unknown[]> { return []; }
 }
+

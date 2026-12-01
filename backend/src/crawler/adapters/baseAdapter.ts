@@ -5,7 +5,7 @@ import { db } from '../../db';
 import { hackathons } from '../../db/schema';
 import { normalize, type RawHackathon } from '../../pipeline/normalizer';
 import { Deduplicator } from '../core/deduplicator';
-import { Fetcher } from '../core/fetcher';
+import { Fetcher, HttpStatusRetryError } from '../core/fetcher';
 import { Parser, type AdapterUrlPatterns } from '../core/parser';
 import { Validator, type EvidenceScore } from '../core/validator';
 import { classifyPage, isEventPage, type ClassificationResult } from '../core/pageClassifier';
@@ -549,9 +549,11 @@ export abstract class BaseAdapter implements SourceAdapter {
         return await this.fetcher.fetch({
           url,
           timeoutMs: this.config.timeoutMs,
+          retryAfterMs: this.config.retryAfterMs,
           headers,
         });
       } catch (error: unknown) {
+        if (error instanceof HttpStatusRetryError) throw error;
         lastError = error;
         if (attempt < 3) {
           await this.delay(this.config.retryAfterMs * attempt);
@@ -574,3 +576,4 @@ export abstract class BaseAdapter implements SourceAdapter {
     return { ...this.qualityMetrics };
   }
 }
+
