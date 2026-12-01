@@ -8,3 +8,8 @@ import './database-ssl.test';
 import './retention.test';
 import './crawler-source-config.test';
 import './privacy-logging-auth.test';
+import '../src/crawler/core/validator.test';
+import './crawler-source-identity.test';
+import './computed-hackathon-status.test';
+import './computed-hackathon-status-api.test';
+import './hackathon-sorting.test';

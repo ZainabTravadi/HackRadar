@@ -1,16 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Hackathons from "../pages/Hackathons";
 
-const mockState = vi.hoisted(() => ({ empty: false }));
+const mockState = vi.hoisted(() => ({ empty: false, query: "" }));
 
 vi.mock("../data/hackathons", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../data/hackathons")>();
   return {
     ...actual,
-    useHackathons: () => ({
+    useHackathons: (filters: { query: string }) => (mockState.query = filters.query, {
       data: mockState.empty ? [] : [
         {
           slug: "alpha",
@@ -39,6 +39,53 @@ vi.mock("../data/hackathons", async (importOriginal) => {
 describe("Hackathons sorting control", () => {
   afterEach(() => {
     mockState.empty = false;
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("saves, reapplies, renames and removes a search", async () => {
+    vi.spyOn(window, "prompt").mockReturnValueOnce("  AI search  ").mockReturnValueOnce("Renamed");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const Location = () => <output data-testid="location">{useLocation().search}</output>;
+    render(<MemoryRouter initialEntries={["/hackathons?q=AI&mode=Online&theme=AI&status=Open&country=India&sort=name-asc"]}><Hackathons /><Location /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Save current search" }));
+    expect(screen.getByRole("button", { name: "Apply AI search" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply AI search" }));
+    await waitFor(() => expect(screen.getByTestId("location").textContent).toContain("q=AI"));
+    const params = new URLSearchParams(screen.getByTestId("location").textContent || "");
+    expect(Object.fromEntries(params)).toEqual({ q: "AI", mode: "Online", theme: "AI", status: "Open", country: "India", sort: "name-asc" });
+    expect(mockState.query).toBe("AI");
+    fireEvent.click(screen.getByRole("button", { name: "Rename AI search" }));
+    expect(screen.getByRole("button", { name: "Apply Renamed" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Renamed" }));
+    expect(screen.queryByRole("button", { name: "Apply Renamed" })).not.toBeInTheDocument();
+  });
+
+  it("does not overwrite malformed saved data on mount", () => {
+    localStorage.setItem("hackradar:saved-searches", "{broken");
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByRole("alert")).toHaveTextContent(/preserved/i);
+    expect(localStorage.getItem("hackradar:saved-searches")).toBe("{broken");
+    expect(screen.getByRole("button", { name: "Save current search" })).toBeDisabled();
+  });
+
+  it("reports a storage failure without claiming the search was saved", () => {
+    vi.spyOn(window, "prompt").mockReturnValue("Example");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Save current search" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/could not save/i);
+    expect(screen.queryByRole("button", { name: "Apply Example" })).not.toBeInTheDocument();
+  });
+
+  it("restores all modes on a page with a preset mode", async () => {
+    localStorage.setItem("hackradar:saved-searches", JSON.stringify([{ id: "all", name: "All modes", createdAt: "2026-01-01", filters: { query: "", mode: "all", theme: "all", status: "all", country: "all", sort: "closing" } }]));
+    const Location = () => <output data-testid="location">{useLocation().search}</output>;
+    render(<MemoryRouter><Hackathons presetMode="Online" /><Location /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Apply All modes" }));
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("mode=all"));
+    expect(screen.queryByRole("button", { name: "Online x" })).not.toBeInTheDocument();
   });
 
   it("exposes all supported sorting options with an accessible label", () => {
@@ -88,6 +135,35 @@ describe("Hackathons sorting control", () => {
       expect(search).toHaveValue("");
       expect(screen.getByRole("link", { name: "View Alpha Hackathon hackathon details" })).toBeInTheDocument();
     });
+  });
+
+  it("shows and clears the search chip alongside another filter", async () => {
+    render(<MemoryRouter initialEntries={["/hackathons?mode=Online"]}><Hackathons /></MemoryRouter>);
+    const search = screen.getByPlaceholderText("Search by title, theme, organizer, or keyword...");
+    fireEvent.change(search, { target: { value: "AI builders" } });
+    expect(search).toHaveValue("AI builders");
+    fireEvent.click(screen.getByRole("button", { name: "AI builders x" }));
+    await waitFor(() => expect(search).toHaveValue(""));
+    expect(screen.queryByRole("button", { name: "AI builders x" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Online x" })).toBeInTheDocument();
+  });
+
+  it("debounces the URL query and retains other filters when clearing", async () => {
+    const Location = () => <output data-testid="location">{useLocation().search}</output>;
+    render(<MemoryRouter initialEntries={["/hackathons?mode=Online"]}><Hackathons /><Location /></MemoryRouter>);
+    const search = screen.getByPlaceholderText("Search by title, theme, organizer, or keyword...");
+    fireEvent.change(search, { target: { value: "AI builders" } });
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("q=AI+builders"));
+    expect(mockState.query).toBe("AI builders");
+    fireEvent.click(screen.getByRole("button", { name: "AI builders x" }));
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("?mode=Online"));
+    expect(mockState.query).toBe("");
+  });
+
+  it("does not show a search chip for whitespace alone", () => {
+    render(<MemoryRouter initialEntries={["/hackathons?q=%20%20"]}><Hackathons /></MemoryRouter>);
+    expect(screen.queryByText(/active filters/)).not.toBeInTheDocument();
+    expect(mockState.query).toBe("");
   });
 
   it("shows the empty state for a search result with no matches", () => {
