@@ -68,8 +68,14 @@ export class ProductionScheduler {
     try {
       await crawlQueueService.processRetries();
 
-      const dueSources = await sourceIntervalService.getEnabledConfigs();
-      const sourceConfigs = new Map(dueSources.map(s => [s.source, s]));
+      const enabledSources = await sourceIntervalService.getEnabledConfigs();
+      const dueSources: typeof enabledSources = [];
+
+      for (const source of enabledSources) {
+        if (await sourceIntervalService.isDue(source.source)) {
+          dueSources.push(source);
+        }
+      }
 
       const discoverySources = dueSources.filter(s => s.classification === 'DISCOVERY' && this.enableDiscovery);
       const primarySources = dueSources.filter(s => s.classification === 'PRIMARY');
