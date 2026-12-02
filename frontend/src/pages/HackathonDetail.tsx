@@ -10,10 +10,11 @@ import StatusBadge from "@/components/ui/StatusBadge";
 import { HackathonImage } from "@/components/HackathonImage";
 import { formatDate, getDeadlineInfo, getStatus, useHackathon } from "@/data/hackathons";
 import { SITE_URL } from "@/lib/site";
+import { ApiError } from "@/lib/api";
 
 const HackathonDetail = () => {
   const { slug } = useParams();
-  const { data: h, isLoading, error } = useHackathon(slug);
+  const { data: h, isLoading, isFetching, error, refetch } = useHackathon(slug);
   const [copyState, setCopyState] = useState<"idle" | "success" | "error">("idle");
 
   const copyTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -87,7 +88,7 @@ const HackathonDetail = () => {
     );
   }
 
-  if (error || !h) {
+  if ((error instanceof ApiError && error.status === 404) || (!h && !error)) {
     return (
       <Layout>
         <div className="container py-24 text-center">
@@ -95,6 +96,27 @@ const HackathonDetail = () => {
           <Button asChild variant="link">
             <Link to="/hackathons">Back to all hackathons</Link>
           </Button>
+        </div>
+      </Layout>
+    );
+  }
+
+  if (error || !h) {
+    return (
+      <Layout>
+        <div className="container py-24 text-center">
+          <h1 className="font-display text-2xl font-bold">Unable to load this hackathon</h1>
+          <p className="mt-3 text-muted-foreground" role="alert">
+            Something went wrong while loading this event. Please try again.
+          </p>
+          <div className="mt-5 flex justify-center gap-3">
+            <Button type="button" onClick={() => void refetch()} disabled={isFetching}>
+              {isFetching ? "Retrying..." : "Retry"}
+            </Button>
+            <Button asChild variant="link">
+              <Link to="/hackathons">Back to all hackathons</Link>
+            </Button>
+          </div>
         </div>
       </Layout>
     );
