@@ -162,21 +162,25 @@ function normalizeText(value: string | undefined): string {
 }
 
 function normalizeTitle(value: string | undefined): string {
-  let cleaned = normalizeText(value);
+  const original = normalizeText(value);
+  let cleaned = original;
   if (!cleaned) {
     return '';
   }
 
   const prefixPattern = new RegExp(
-    `^(?:${TITLE_PREFIXES.map(escapeRegExp).join('|')}|\\d{1,2}(?::\\d{2})?\\s*(?:am|pm))\\b[\\s:•|\\-]*`,
+    `^(?:${TITLE_PREFIXES.map(escapeRegExp).join('|')})\\b(?=$|[\\s:•|])[\\s:•|\\-]*`,
     'i',
   );
+  const timePattern = /^\d{1,2}(?::\d{2})?\s*(?:am|pm)\b(?=$|[\s:•|])[\s:•|\-]*/i;
+  let removedPrefix = false;
 
-  while (prefixPattern.test(cleaned)) {
-    cleaned = cleaned.replace(prefixPattern, '').trim();
+  while (prefixPattern.test(cleaned) || (removedPrefix && timePattern.test(cleaned))) {
+    cleaned = cleaned.replace(prefixPattern.test(cleaned) ? prefixPattern : timePattern, '').trim();
+    removedPrefix = true;
   }
 
-  return cleaned;
+  return cleaned || original;
 }
 
 function normalizeDescription(value: string | undefined): string {
