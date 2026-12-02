@@ -16,6 +16,15 @@ Base URL: the deployed backend origin. The browser base URL is configured with `
 | POST | `/api/initiative/applications` | Submit a validated initiative application. JSON body, max 32 KiB. |
 | GET | `/crawler/status`, `/crawler/history`, `/crawler/metrics`, `/crawler/queue`, `/crawler/cache` | Crawler status and monitoring data. |
 
+For `GET /api/hackathons`, sort values are case-sensitive:
+
+- `closing`: earliest resolved deadline first; if none exists, use the last update time.
+- `newest`: most recently updated first.
+- `deadline-latest`: latest resolved deadline first; entries without a deadline are last.
+- `name-asc` and `name-desc`: title in ascending or descending order, ignoring case.
+
+The resolved deadline is the first valid date among registration deadline, submission deadline, and event end date, in that order. Missing or invalid sort dates are last; ties are broken by slug in ascending order. If `sort` is repeated, only its first value is used.
+
 Monitoring endpoints accept bounded query parameters; invalid values return 400. Unknown paths return 404 and unsupported methods return 405. Initiative validation errors are returned as JSON with an appropriate 4xx status. The application-submission mail integration is optional at runtime but must be configured for email delivery.
 
 Public `/api/*` and `/crawler/*` requests share a PostgreSQL-backed per-IP rate limit. The default is 120 requests per 60 seconds. Responses include `RateLimit-*` headers; excess requests return JSON 429 with `Retry-After`. `/health*`, CORS preflight, and `/internal/*` are excluded from this public limiter. Internal routes still require bearer authentication.
