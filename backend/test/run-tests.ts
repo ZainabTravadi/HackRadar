@@ -14,4 +14,5 @@ import './crawler-source-identity.test';
 import './computed-hackathon-status.test';
 import './computed-hackathon-status-api.test';
 import './hackathon-sorting.test';
+import '../src/crawler/core/crawlResultAggregation.test';
 import '../src/crawler/core/fetcher.test';

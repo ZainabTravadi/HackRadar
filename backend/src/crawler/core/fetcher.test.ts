@@ -217,7 +217,7 @@ test('scheduler records success after a retry and failure after exhaustion', asy
   };
   internal.recordMetrics = async () => {};
   const success = createFetcher([response(503), response(200)]);
-  internal.executeCrawl = async () => { await success.fetcher.fetch({ url: 'https://example.com' }); return { requests: 2 }; };
+  internal.executeCrawl = async () => { await success.fetcher.fetch({ url: 'https://example.com' }); return { requests: 2, failed: 0 }; };
   assert.equal((await internal.runSource('test', 'discovery')).success, true);
   assert.equal(success.getCalls(), 2);
   const failure = createFetcher([response(503)]);

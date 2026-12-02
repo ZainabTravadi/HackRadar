@@ -6,6 +6,7 @@ import { distributedLockService } from './distributedLock';
 import { db } from '../../db';
 import { crawlerMetrics, cacheRefreshStatus } from '../../db/schema';
 import { eq, desc, sql } from 'drizzle-orm';
+import { combineCrawlResults, classifyCrawlResult } from './crawlResultAggregation';
 
 export interface ProductionCrawlResult {
   source: string;
@@ -24,6 +25,7 @@ export interface ProductionCrawlResult {
   retryCount: number;
   failureCount: number;
   success: boolean;
+  status?: 'success' | 'partial_success' | 'failure';
   errorMessage?: string;
   skipped: boolean;
   skipReason?: string;
@@ -170,7 +172,16 @@ export class ProductionScheduler {
 
         const etag = result.etag;
         const lastModified = result.lastModified ? new Date(result.lastModified) : undefined;
-        await crawlStateService.recordCrawlSuccess(source, result.contentHash, etag, lastModified);
+        const classification = classifyCrawlResult({ ...result, successfulStage: result.successfulStage || (crawlType === 'discovery' && result.pages > 0) });
+        const failureMessage = classification.failureCount > 0 ? `${classification.status}: ${classification.failureCount} adapter records failed` : undefined;
+        if (classification.failureCount > 0) {
+          await crawlStateService.recordCrawlFailure(
+            source,
+            failureMessage!,
+          );
+        } else {
+          await crawlStateService.recordCrawlSuccess(source, result.contentHash, etag, lastModified);
+        }
         await this.recordMetrics({
           source,
           crawlType,
@@ -186,8 +197,10 @@ export class ProductionScheduler {
           rejected: result.rejected || 0,
           validationFailures: result.validationFailures || 0,
           retryCount,
-          failureCount: 0,
-          success: true,
+          failureCount: classification.failureCount,
+          success: classification.success,
+          status: classification.status,
+          errorMessage: failureMessage,
           skipped: false
         });
 
@@ -206,8 +219,10 @@ export class ProductionScheduler {
           rejected: result.rejected || 0,
           validationFailures: result.validationFailures || 0,
           retryCount,
-          failureCount: 0,
-          success: true,
+          failureCount: classification.failureCount,
+          success: classification.success,
+          status: classification.status,
+          errorMessage: failureMessage,
           skipped: false
         };
       } catch (error) {
@@ -233,6 +248,7 @@ export class ProductionScheduler {
       retryCount,
       failureCount: 1,
       success: false,
+      status: 'failure',
       errorMessage: lastError,
       skipped: false
     });
@@ -246,7 +262,7 @@ export class ProductionScheduler {
       requests: 0,
       itemsFound: 0, itemsNew: 0, itemsUpdated: 0, duplicates: 0, rejected: 0,
       validationFailures: 0, retryCount, failureCount: 1, success: false,
-      errorMessage: lastError, skipped: false
+      status: 'failure', errorMessage: lastError, skipped: false
     };
   }
 
@@ -282,7 +298,7 @@ export class ProductionScheduler {
         console.info(`[${source}] Incremental crawl: ${listings.skippedUnchanged} pages unchanged, skipping details`);
         return { ...listings, accepted: 0, rejected: 0, skippedUnchanged: true };
       }
-      const details = await adapter.crawlDetails();
+      const details = await this.crawlDetailsPreservingFailure(adapter);
       const parsed = await adapter.parse();
       const normalized = await adapter.normalize();
       const issues = await adapter.validate();
@@ -294,11 +310,16 @@ export class ProductionScheduler {
         await db.insert(hackathons).values(item).onConflictDoNothing();
       }
 
-      return { ...listings, ...details, accepted: normalized.length, rejected: issues.length };
+      const combined = combineCrawlResults(listings, details);
+      return {
+        ...combined,
+        accepted: normalized.length,
+        rejected: (combined.rejected ?? 0) + issues.length,
+      };
     }
 
     const listings = await adapter.crawlListings();
-    const details = await adapter.crawlDetails();
+    const details = await this.crawlDetailsPreservingFailure(adapter);
     const parsed = await adapter.parse();
     const normalized = await adapter.normalize();
     const issues = await adapter.validate();
@@ -310,7 +331,21 @@ export class ProductionScheduler {
       await db.insert(hackathons).values(item).onConflictDoNothing();
     }
 
-    return { ...listings, ...details, accepted: normalized.length, rejected: issues.length };
+    const combined = combineCrawlResults(listings, details);
+    return {
+      ...combined,
+      accepted: normalized.length,
+      rejected: (combined.rejected ?? 0) + issues.length,
+    };
+  }
+
+  private async crawlDetailsPreservingFailure(adapter: import('./types').SourceAdapter): Promise<import('./types').CrawlResult> {
+    try {
+      return await adapter.crawlDetails();
+    } catch {
+      console.error(JSON.stringify({ event: 'crawler_detail_stage_failed', source: adapter.id }));
+      return { source: adapter.id, pages: 0, itemsFound: 0, newItems: 0, updatedItems: 0, duplicates: 0, failed: 1, durationMs: 0, requests: 0, averageResponseTimeMs: 0 };
+    }
   }
 
   private async runIncrementalUpdates(): Promise<ProductionCrawlResult[]> {
@@ -444,7 +479,7 @@ export class ProductionScheduler {
         sourceHealth.set(m.source, { healthy: 0, degraded: 0, unhealthy: 0, lastCrawl: null });
       }
       const h = sourceHealth.get(m.source)!;
-      if (m.success) h.healthy++; else h.unhealthy++;
+      if (m.success) h.healthy++; else if (m.errorMessage?.startsWith('partial_success:')) h.degraded++; else h.unhealthy++;
       if (!h.lastCrawl || m.startedAt > h.lastCrawl) h.lastCrawl = m.startedAt;
     }
 
