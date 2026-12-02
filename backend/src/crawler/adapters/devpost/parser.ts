@@ -1,31 +1,67 @@
 import type { RawHackathon } from '../../../pipeline/normalizer';
 
 interface DevpostApiHackathon {
-  id?: number | string;
-  title?: string;
-  url?: string;
+  id: number | string;
+  title: string;
+  url: string;
   tagline?: string;
   submission_period_dates?: string;
   prize_amount?: string | number | null;
   registrations_count?: number | string | null;
   location?: string | null;
-  themes?: Array<{ name?: string } | string | null> | null;
+  themes?: unknown[] | null;
   organization_name?: string | null;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || value === null || typeof value === 'string';
+}
+
+function isOptionalNumberOrString(value: unknown): boolean {
+  return value === undefined || value === null ||
+    (typeof value === 'string' && value.trim().length > 0) ||
+    (typeof value === 'number' && Number.isFinite(value));
+}
+
+function isDevpostHackathon(value: unknown): value is DevpostApiHackathon {
+  if (!isRecord(value)) return false;
+
+  const validId =
+    (typeof value.id === 'string' && value.id.trim().length > 0) ||
+    (typeof value.id === 'number' && Number.isFinite(value.id));
+
+  return validId &&
+    typeof value.title === 'string' &&
+    value.title.trim().length > 0 &&
+    typeof value.url === 'string' &&
+    value.url.trim().length > 0 &&
+    isOptionalString(value.tagline) &&
+    isOptionalString(value.submission_period_dates) &&
+    isOptionalString(value.location) &&
+    isOptionalString(value.organization_name) &&
+    isOptionalNumberOrString(value.prize_amount) &&
+    isOptionalNumberOrString(value.registrations_count) &&
+    (value.themes === undefined || value.themes === null || Array.isArray(value.themes));
+}
+
 export function parseDevpostPayload(payload: unknown): RawHackathon[] {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+  if (!isRecord(payload) || !Array.isArray(payload.hackathons)) {
     return [];
   }
 
-  const record = payload as Record<string, unknown>;
-  const items = Array.isArray(record.hackathons) ? record.hackathons : [];
+  return payload.hackathons.flatMap((entry) => {
+    if (!isDevpostHackathon(entry)) {
+      return [];
+    }
 
-  return items.flatMap((entry) => {
-    const item = entry as DevpostApiHackathon;
-    const title = item.title?.trim();
-    const sourceUrl = item.url?.trim();
-    const sourceId = String(item.id ?? '').trim();
+    const item = entry;
+    const title = item.title.trim();
+    const sourceUrl = item.url.trim();
+    const sourceId = String(item.id).trim();
 
     if (!title || !sourceUrl || !sourceId) {
       return [];
@@ -62,7 +98,7 @@ function parseDateFromRange(value: string, first: boolean): Date | undefined {
     return undefined;
   }
 
-  const parts = value.split(/\s+(?:-|–|—|to)\s+/i).map((part) => part.trim()).filter(Boolean);
+  const parts = value.split(/\s+(?:-|\u2013|\u2014|to)\s+/i).map((part) => part.trim()).filter(Boolean);
   if (parts.length === 0) {
     return undefined;
   }
