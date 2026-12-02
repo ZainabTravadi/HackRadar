@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { Parser } from './parser';
 import { Validator } from './validator';
-import { normalize } from '../../pipeline/normalizer';
+import { normalize, parsePrize } from '../../pipeline/normalizer';
 import { cleanHackathonTitle } from '../../pipeline/qualityCleanup';
 
 test('parser filters login, pricing, docs, blog and footer links from listing pages', () => {
@@ -57,6 +57,14 @@ test('parser rejects dashboard, profile, blog, guide, organizer and host landing
   assert.equal(items[0]?.title, 'AI Accelerator Hackathon');
 });
 
+test('parsePrize extracts complete dollar amounts without truncating larger values', () => {
+  assert.deepEqual(parsePrize('$100'), { prizePool: 100, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('$1000'), { prizePool: 1000, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('$1,000'), { prizePool: 1000, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('$2.5k'), { prizePool: 2500, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('Prize pool: $100 and $1,000'), { prizePool: 1100, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('1000 participants'), { prizePool: null, prizeType: 'unknown' });
+});
 test('normalizer cleans noisy titles and formats participant counts into descriptions', () => {
   const normalized = normalize({
     title: 'View Save this event Tomorrow at 6:00 PM • AI Buildathon',
