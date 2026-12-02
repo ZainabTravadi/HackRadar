@@ -135,8 +135,12 @@ describe("HackathonDetail copy link action", () => {
   it("uses real line breaks and URL-encodes fields in the data issue report link", () => {
     const originalTitle = mockHackathon.title;
     const originalUrl = mockHackathon.url;
-    mockHackathon.title = "AI & Builders #1";
-    mockHackathon.url = "https://devpost.com/hackathons/ai-builders?ref=radar&tab=rules#top";
+    const originalPlatform = mockHackathon.platform;
+    const originalSlug = mockHackathon.slug;
+    mockHackathon.title = "AI & Builders + 100% #1 Café";
+    mockHackathon.platform = "Devpost & partners + 100%";
+    mockHackathon.slug = "ai+builders%20&friends";
+    mockHackathon.url = "https://devpost.com/hackathons/ai-builders?ref=radar%20team&tab=C%2B%2B#top";
 
     try {
       render(
@@ -151,7 +155,8 @@ describe("HackathonDetail copy link action", () => {
 
       const parsed = new URL(href!);
       expect(parsed.origin + parsed.pathname).toBe("https://github.com/ZainabTravadi/HackRadar/issues/new");
-      expect(parsed.searchParams.get("title")).toBe("[Data Issue] AI & Builders #1");
+      expect(parsed.searchParams.get("title")).toBe("[Data Issue] AI & Builders + 100% #1 Café");
+      expect([...parsed.searchParams.keys()]).toEqual(["title", "body"]);
 
       const body = parsed.searchParams.get("body") ?? "";
       expect(body).not.toContain("\\n");
@@ -159,10 +164,10 @@ describe("HackathonDetail copy link action", () => {
         [
           "I found a possible data issue with the following listing:",
           "",
-          "- Title: AI & Builders #1",
-          `- Source: ${mockHackathon.platform}`,
-          "- Source URL: https://devpost.com/hackathons/ai-builders?ref=radar&tab=rules#top",
-          `- Site slug: ${mockHackathon.slug}`,
+          "- Title: AI & Builders + 100% #1 Café",
+          "- Source: Devpost & partners + 100%",
+          "- Source URL: https://devpost.com/hackathons/ai-builders?ref=radar%20team&tab=C%2B%2B#top",
+          "- Site slug: ai+builders%20&friends",
           "",
           "Please describe the problem and any supporting links or screenshots here.",
         ].join("\n"),
@@ -170,6 +175,8 @@ describe("HackathonDetail copy link action", () => {
     } finally {
       mockHackathon.title = originalTitle;
       mockHackathon.url = originalUrl;
+      mockHackathon.platform = originalPlatform;
+      mockHackathon.slug = originalSlug;
     }
   });
 });
