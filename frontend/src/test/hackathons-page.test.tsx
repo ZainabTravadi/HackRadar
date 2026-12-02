@@ -4,14 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Hackathons from "../pages/Hackathons";
 
-const mockState = vi.hoisted(() => ({ empty: false, isLoading: false, error: null as Error | null, query: "" }));
+const mockState = vi.hoisted(() => ({ empty: false, isLoading: false, noData: false, error: null as Error | null, retainData: false, query: "" }));
 
 vi.mock("../data/hackathons", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../data/hackathons")>();
   return {
     ...actual,
     useHackathons: (filters: { query: string }) => (mockState.query = filters.query, {
-      data: mockState.empty || mockState.isLoading || mockState.error ? [] : [
+      data: mockState.isLoading || mockState.noData || (mockState.error && !mockState.retainData) ? undefined : mockState.empty ? [] : [
         {
           slug: "alpha",
           title: "Alpha Hackathon",
@@ -40,7 +40,9 @@ describe("Hackathons sorting control", () => {
   afterEach(() => {
     mockState.empty = false;
     mockState.isLoading = false;
+    mockState.noData = false;
     mockState.error = null;
+    mockState.retainData = false;
     localStorage.clear();
     vi.restoreAllMocks();
   });
@@ -208,15 +210,46 @@ describe("Hackathons sorting control", () => {
     expect(screen.queryByText(/^Showing$/i)).not.toBeInTheDocument();
   });
 
+  it("does not show a count when a query has no data and is not fetching", () => {
+    mockState.noData = true;
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("Loading live hackathons...")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "No hackathons found" })).not.toBeInTheDocument();
+    expect(screen.queryByText("0 hackathons")).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 0 hackathons")).not.toBeInTheDocument();
+  });
+
+  it("hides both counts when a refetch fails with cached data", () => {
+    mockState.error = new Error("Request failed");
+    mockState.retainData = true;
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("Failed to load live hackathons.")).toBeInTheDocument();
+    expect(screen.queryByText("1 hackathons")).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 1 hackathons")).not.toBeInTheDocument();
+  });
+
+  it("hides the previous count while a changed search is being debounced", async () => {
+    mockState.empty = true;
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("0 hackathons")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Search by title, theme, organizer, or keyword..."), { target: { value: "AI" } });
+    expect(screen.queryByText("0 hackathons")).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 0 hackathons")).not.toBeInTheDocument();
+    await waitFor(() => expect(mockState.query).toBe("AI"));
+    expect(await screen.findByText("0 hackathons")).toBeInTheDocument();
+  });
+
   it("shows the zero result count when a query succeeds with no matches", () => {
     mockState.empty = true;
     render(<MemoryRouter><Hackathons /></MemoryRouter>);
     expect(screen.getByRole("heading", { name: "No hackathons found" })).toBeInTheDocument();
     expect(screen.getAllByText(/0\s*hackathons/i)).toHaveLength(1);
+    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 0 hackathons")).toBeInTheDocument();
   });
 
   it("shows the non-zero result count when a query succeeds with results", () => {
     render(<MemoryRouter><Hackathons /></MemoryRouter>);
     expect(screen.getByText("1 hackathons")).toBeInTheDocument();
+    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 1 hackathons")).toBeInTheDocument();
   });
 });

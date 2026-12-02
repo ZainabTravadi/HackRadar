@@ -139,8 +139,13 @@ const Hackathons = ({
     sort: "closing",
   };
 
-  const { data: hackathons = [], isLoading, error, refetch } = useHackathons(apiFilters);
+  const { data, isLoading, error, refetch } = useHackathons(apiFilters);
+  const hackathons = useMemo(() => data ?? [], [data]);
   const displayedHackathons = useMemo(() => sortHackathons(hackathons, sort), [hackathons, sort]);
+  const filtersMatchQuery = query === (searchParams.get("q") ?? "") &&
+    mode === apiFilters.mode && theme === apiFilters.theme &&
+    status === apiFilters.status && country === apiFilters.country;
+  const showResultCount = data !== undefined && !isLoading && !error && filtersMatchQuery;
 
   useEffect(() => {
     const qp = searchParams.get("q") ?? "";
@@ -283,7 +288,7 @@ const Hackathons = ({
               ))}
             </div>
 
-            {!isLoading && !error ? (
+            {showResultCount ? (
               <div className="mt-4 flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">Showing</span>
                 <span className="inline-flex items-center rounded-full border border-border/70 bg-card/80 px-3 py-1.5 text-sm font-semibold backdrop-blur">
@@ -502,13 +507,13 @@ const Hackathons = ({
           </div>
 
           <div className="mt-8">
-            {!isLoading && !error ? (
+            {showResultCount ? (
               <p className="mb-5 text-sm text-muted-foreground">
                 Showing <span className="font-semibold text-foreground">{hackathons.length}</span> hackathons
               </p>
             ) : null}
 
-            {isLoading ? (
+            {isLoading || (data === undefined && !error) ? (
               <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center text-muted-foreground">
                 Loading live hackathons...
               </div>
