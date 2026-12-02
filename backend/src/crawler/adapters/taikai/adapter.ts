@@ -49,58 +49,75 @@ export class TaikaiAdapter extends BaseAdapter {
     let updatedItems = 0;
     let duplicates = 0;
     let failed = 0;
+    let parserErrors = 0;
     let totalResponseTime = 0;
+    let pagesToProcess = 1;
     const seen = new Set<string>();
 
-    const firstPage = await this.fetchPage(0);
-    const firstPayload = firstPage.rawJson ? JSON.parse(firstPage.rawJson) : null;
-    const pageCount = Math.max(1, Number(firstPayload?.data?.challengesPageInfo?.pageCount ?? 1));
-    const pagesToProcess = Math.min(pageCount, this.config.maxPages ?? pageCount);
-    const snapshots = [firstPage];
-
-    for (let page = 1; page < pagesToProcess; page += 1) {
-      snapshots.push(await this.fetchPage(page));
-    }
-
-    for (const snapshot of snapshots) {
+    for (let page = 0; page < pagesToProcess; page += 1) {
       requests += 1;
-      pages += 1;
-      totalResponseTime += snapshot.responseTimeMs;
-      this.rawResponses.push(snapshot);
 
-      await storeRawCrawl({
-        source: this.id,
-        url: snapshot.url,
-        html: snapshot.rawHtml ?? null,
-        json: snapshot.rawJson ?? null,
-        headers: snapshot.headers,
-        statusCode: snapshot.statusCode,
-        responseTimeMs: snapshot.responseTimeMs,
-        timestamp: snapshot.timestamp,
-      });
+      try {
+        const snapshot = await this.fetchPage(page);
+        pages += 1;
+        totalResponseTime += snapshot.responseTimeMs;
+        this.rawResponses.push(snapshot);
 
-      const payload = snapshot.rawJson ? JSON.parse(snapshot.rawJson) : snapshot.rawHtml ?? '';
-      const parsed = this.createRawHackathons(payload);
-      this.parsedItems.push(...parsed);
-      itemsFound += parsed.length;
+        await storeRawCrawl({
+          source: this.id,
+          url: snapshot.url,
+          html: snapshot.rawHtml ?? null,
+          json: snapshot.rawJson ?? null,
+          headers: snapshot.headers,
+          statusCode: snapshot.statusCode,
+          responseTimeMs: snapshot.responseTimeMs,
+          timestamp: snapshot.timestamp,
+        });
 
-      for (const item of parsed) {
-        const validationIssues = this.validator.validate(item);
-        if (validationIssues.length > 0) {
-          failed += 1;
-          continue;
+        const payload = snapshot.rawJson ? JSON.parse(snapshot.rawJson) : snapshot.rawHtml ?? '';
+
+        if (page === 0) {
+          const pageCount = Math.max(
+            1,
+            Number((payload as { data?: { challengesPageInfo?: { pageCount?: number } } })?.data?.challengesPageInfo?.pageCount ?? 1),
+          );
+          pagesToProcess = Math.min(pageCount, this.config.maxPages ?? pageCount);
         }
 
-        const normalized = normalize(item);
-        const identity = JSON.stringify([normalized.source, normalized.sourceId]);
-        if (seen.has(identity)) {
-          duplicates += 1;
-          continue;
+        const parsed = this.createRawHackathons(payload);
+        this.parsedItems.push(...parsed);
+        itemsFound += parsed.length;
+
+        for (const item of parsed) {
+          const validationIssues = this.validator.validate(item);
+          if (validationIssues.length > 0) {
+            failed += 1;
+            continue;
+          }
+
+          const normalized = normalize(item);
+          const identity = JSON.stringify([normalized.source, normalized.sourceId]);
+
+          if (seen.has(identity)) {
+            duplicates += 1;
+            continue;
+          }
+
+          const outcome = await this.persistListing(normalized);
+          seen.add(identity);
+
+          if (outcome === 'new') newItems += 1;
+          else updatedItems += 1;
         }
-        const outcome = await this.persistListing(normalized);
-        seen.add(identity);
-        if (outcome === 'new') newItems += 1;
-        else updatedItems += 1;
+      } catch (error: unknown) {
+        failed += 1;
+        parserErrors += 1;
+        console.error(JSON.stringify({
+          event: 'taikai_page_failed',
+          source: this.id,
+          page,
+          error: error instanceof Error ? error.message : String(error),
+        }));
       }
 
       await this.delay(this.config.delayMs);
@@ -108,9 +125,13 @@ export class TaikaiAdapter extends BaseAdapter {
 
     const accepted = newItems + updatedItems;
     const rejected = failed;
-    const qualityScore = itemsFound > 0 ? Math.round((accepted / Math.max(1, itemsFound)) * 100) : 0;
+    const qualityScore = itemsFound > 0
+      ? Math.round((accepted / Math.max(1, itemsFound)) * 100)
+      : 0;
 
-    console.info(`[${this.name}] quality accepted=${accepted} rejected=${rejected} duplicates=${duplicates} invalidPages=0 parserErrors=0 score=${qualityScore}%`);
+    console.info(
+      `[${this.name}] quality accepted=${accepted} rejected=${rejected} duplicates=${duplicates} invalidPages=0 parserErrors=${parserErrors} score=${qualityScore}%`,
+    );
 
     return {
       source: this.id,
@@ -122,11 +143,11 @@ export class TaikaiAdapter extends BaseAdapter {
       failed,
       durationMs: Date.now() - startedAt,
       requests,
-      averageResponseTimeMs: requests > 0 ? Math.round(totalResponseTime / requests) : 0,
+      averageResponseTimeMs: pages > 0 ? Math.round(totalResponseTime / pages) : 0,
       accepted,
       rejected,
       invalidPages: 0,
-      parserErrors: 0,
+      parserErrors,
       qualityScore,
     };
   }

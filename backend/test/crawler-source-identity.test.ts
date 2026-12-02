@@ -107,5 +107,72 @@ async function run() {
   payload.data.challenges = [{ id: 'two', slug: 'second', name: 'Second changed title', organization: { slug: 'org', name: 'Org' } }];
   taikaiResult = await taikai.crawlListings(); assert.equal(taikaiResult.updatedItems, 1);
   assert.notEqual(rows.get(JSON.stringify(['taikai', 'two'])), secondTaikaiBefore);
+  // A later page failure must not discard listings processed from earlier pages.
+  rows.clear();
+  let pageCalls = 0;
+  const partialPayload = {
+    data: {
+      challengesPageInfo: { pageCount: 2 },
+      challenges: [{ id: 'partial-first', slug: 'partial-first', name: 'First page event', organization: { slug: 'org', name: 'Org' } }],
+    },
+  };
+  internals.fetchPage = async () => {
+    pageCalls += 1;
+    if (pageCalls === 1) return { ...snapshot, rawJson: JSON.stringify(partialPayload) };
+    throw new Error('Second page unavailable');
+  };
+
+  taikaiResult = await taikai.crawlListings();
+  assert.equal(pageCalls, 2);
+  assert.equal(rows.has(JSON.stringify(['taikai', 'partial-first'])), true);
+  assert.equal(taikaiResult.newItems, 1);
+  assert.equal(taikaiResult.pages, 1);
+  assert.equal(taikaiResult.requests, 2);
+  assert.equal(taikaiResult.failed, 1);
+  assert.equal(taikaiResult.parserErrors, 1);
+
+  // Both successful pages are processed and reported.
+  rows.clear();
+  pageCalls = 0;
+  internals.fetchPage = async () => {
+    pageCalls += 1;
+    const id = pageCalls === 1 ? 'success-first' : 'success-second';
+    return {
+      ...snapshot,
+      rawJson: JSON.stringify({
+        data: {
+          challengesPageInfo: { pageCount: 2 },
+          challenges: [{ id, slug: id, name: id, organization: { slug: 'org', name: 'Org' } }],
+        },
+      }),
+    };
+  };
+
+  taikaiResult = await taikai.crawlListings();
+  assert.equal(pageCalls, 2);
+  assert.equal(taikaiResult.pages, 2);
+  assert.equal(taikaiResult.requests, 2);
+  assert.equal(taikaiResult.newItems, 2);
+  assert.equal(taikaiResult.failed, 0);
+  assert.equal(taikaiResult.parserErrors, 0);
+  assert.equal(rows.size, 2);
+
+  // A first-page failure is reported distinctly and does not throw.
+  rows.clear();
+  pageCalls = 0;
+  internals.fetchPage = async () => {
+    pageCalls += 1;
+    throw new Error('First page unavailable');
+  };
+
+  taikaiResult = await taikai.crawlListings();
+  assert.equal(pageCalls, 1);
+  assert.equal(taikaiResult.pages, 0);
+  assert.equal(taikaiResult.requests, 1);
+  assert.equal(taikaiResult.newItems, 0);
+  assert.equal(taikaiResult.failed, 1);
+  assert.equal(taikaiResult.parserErrors, 1);
+  assert.equal(rows.size, 0);
+
   console.log('Crawler source identity behavior tests passed');
 }
