@@ -194,6 +194,24 @@ describe("Hackathons sorting control", () => {
     expect(screen.getByRole("button", { name: "Clear search and filters" })).toBeInTheDocument();
   });
 
+  it("provides distinct accessible names for discovery search and mobile filter selects", () => {
+    render(
+      <MemoryRouter>
+        <Hackathons />
+      </MemoryRouter>,
+    );
+
+    const searchInput = screen.getByRole("textbox", { name: "Search hackathons" });
+    expect(searchInput).toHaveAttribute("placeholder", "Search by title, theme, organizer, or keyword...");
+
+    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+
+    expect(screen.getByRole("combobox", { name: "Mode" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Theme" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Status" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Country" })).toBeInTheDocument();
+  });
+
   it("hides the result count while loading", () => {
     mockState.isLoading = true;
     render(<MemoryRouter><Hackathons /></MemoryRouter>);
