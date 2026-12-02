@@ -29,6 +29,14 @@ async function run() {
   const dialect = new PgDialect();
   const dbModule = await import('../src/db');
   const rateLimit = await import('../src/middleware/publicRateLimit');
+  const fellowship = await import('../src/services/fellowship');
+  let decodedUsername = '';
+  Object.defineProperty(fellowship, 'getFellowshipContributor', {
+    value: async (username: string) => {
+      decodedUsername = username;
+      return { username };
+    },
+  });
   Object.defineProperty(rateLimit, 'consumePublicRateLimit', { value: async () => ({ limit: 100, remaining: 99, resetAt: 0, limited: false }) });
   let fullTableReads = 0;
   let slugQueries = 0;
@@ -139,8 +147,17 @@ async function run() {
     assert.deepEqual(result.body, { error: 'Service temporarily unavailable.' });
     failSlugQuery = false;
     result = await request('/api/hackathons/%');
-    assert.equal(result.code, 503);
-    assert.deepEqual(result.body, { error: 'Service temporarily unavailable.' });
+    assert.equal(result.code, 400);
+    assert.deepEqual(result.body, { error: 'Malformed URL path encoding' });
+
+    result = await request('/api/fellowship/contributors/user%20name');
+    assert.equal(result.code, 200);
+    assert.equal(result.body.contributor.username, 'user name');
+    assert.equal(decodedUsername, 'user name');
+
+    result = await request('/api/fellowship/contributors/%');
+    assert.equal(result.code, 400);
+    assert.deepEqual(result.body, { error: 'Malformed URL path encoding' });
     rows.push(row('invalid-date', new Date('invalid'), 'open'));
     result = await request('/api/hackathons?status=upcoming');
     const invalid = result.body.find((r: { slug: string }) => r.slug === 'invalid-date');
