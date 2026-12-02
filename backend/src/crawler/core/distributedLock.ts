@@ -20,41 +20,50 @@ export class DistributedLockService {
   }
 
   async acquire(lockKey: string, lockType: 'scheduler' | 'crawl' = 'scheduler', ttlMs?: number): Promise<LockResult> {
-    const expiresAt = new Date(Date.now() + (ttlMs || this.defaultTtlMs));
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + (ttlMs || this.defaultTtlMs));
     const lockId = crypto.randomUUID();
 
     try {
-      await db.insert(distributedLock).values({
+      const acquired = await db.insert(distributedLock).values({
         id: lockId,
         lockType,
         lockKey,
         ownerId: this.ownerId,
         expiresAt,
-        metadata: JSON.stringify({ acquiredAt: new Date().toISOString(), pid: process.pid }),
-      });
+        metadata: JSON.stringify({ acquiredAt: now.toISOString(), pid: process.pid }),
+      }).onConflictDoUpdate({
+        target: distributedLock.lockKey,
+        set: {
+          id: lockId,
+          lockType,
+          ownerId: this.ownerId,
+          expiresAt,
+          metadata: JSON.stringify({ acquiredAt: now.toISOString(), pid: process.pid }),
+        },
+        setWhere: lt(distributedLock.expiresAt, now),
+      }).returning({ id: distributedLock.id });
 
-      return { acquired: true, lockId, expiresAt };
-    } catch (error: any) {
-      if (error.code === '23505') {
-        const existing = await db.select().from(distributedLock).where(and(
-          eq(distributedLock.lockType, lockType),
-          eq(distributedLock.lockKey, lockKey)
-        )).limit(1);
-
-        if (existing.length > 0) {
-          const lock = existing[0];
-          if (lock.expiresAt < new Date()) {
-            await this.forceRelease(lockKey, lockType);
-            return this.acquire(lockKey, lockType, ttlMs);
-          }
-          return {
-            acquired: false,
-            error: `Lock held by ${lock.ownerId} until ${lock.expiresAt.toISOString()}`,
-          };
-        }
-        return { acquired: false, error: 'Lock conflict' };
+      if (acquired.length > 0) {
+        return { acquired: true, lockId, expiresAt };
       }
-      return { acquired: false, error: error.message };
+
+      const existing = await db.select().from(distributedLock).where(and(
+        eq(distributedLock.lockType, lockType),
+        eq(distributedLock.lockKey, lockKey)
+      )).limit(1);
+
+      if (existing.length > 0) {
+        const lock = existing[0];
+        return {
+          acquired: false,
+          error: `Lock held by ${lock.ownerId} until ${lock.expiresAt.toISOString()}`,
+        };
+      }
+
+      return { acquired: false, error: 'Lock conflict' };
+    } catch (error: any) {
+      return { acquired: false, error: error.message || 'Lock acquisition failed' };
     }
   }
 
