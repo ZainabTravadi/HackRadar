@@ -135,5 +135,3 @@ export class Fetcher {
     return { snapshot, notModified: snapshot.statusCode === 304 };
   }
 }
-
-

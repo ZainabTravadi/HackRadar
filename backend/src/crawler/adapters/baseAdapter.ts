@@ -563,4 +563,3 @@ export abstract class BaseAdapter implements SourceAdapter {
     return { ...this.qualityMetrics };
   }
 }
-

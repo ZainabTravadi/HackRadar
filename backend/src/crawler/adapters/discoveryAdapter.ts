@@ -162,4 +162,3 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
 
   async validate(): Promise<unknown[]> { return []; }
 }
-
