@@ -227,3 +227,56 @@ test('scheduler records success after a retry and failure after exhaustion', asy
   assert.match(result.errorMessage ?? '', /HTTP 503 after 3 attempts/);
   assert.equal(failure.getCalls(), 3);
 });
+
+test('scheduler waits for an aborted crawl to settle before completing timeout', async () => {
+  const scheduler = new ProductionScheduler();
+  const internal = scheduler as unknown as {
+    withTimeout: <T>(
+      operation: (signal: AbortSignal) => Promise<T>,
+      timeoutMs: number,
+      source: string,
+    ) => Promise<T>;
+  };
+
+  let aborted = false;
+  let settled = false;
+  let rejected = false;
+  let releaseOperation!: () => void;
+
+  const operationGate = new Promise<void>((resolve) => {
+    releaseOperation = resolve;
+  });
+
+  const timeoutPromise = internal.withTimeout(
+    async (signal) => {
+      await new Promise<void>((resolve) => {
+        signal.addEventListener('abort', () => {
+          aborted = true;
+          resolve();
+        }, { once: true });
+      });
+
+      await operationGate;
+      settled = true;
+      return 'unexpected success';
+    },
+    10,
+    'test',
+  );
+
+  const rejection = assert.rejects(timeoutPromise, /timed out/i).then(() => {
+    rejected = true;
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 30));
+
+  assert.equal(aborted, true);
+  assert.equal(settled, false);
+  assert.equal(rejected, false);
+
+  releaseOperation();
+  await rejection;
+
+  assert.equal(settled, true);
+  assert.equal(rejected, true);
+});

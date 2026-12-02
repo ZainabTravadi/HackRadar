@@ -59,8 +59,8 @@ export interface RawResponseSnapshot {
 export interface SourceAdapter {
   id: string;
   name: string;
-  crawlListings(): Promise<CrawlResult>;
-  crawlDetails(): Promise<CrawlResult>;
+  crawlListings(signal?: AbortSignal): Promise<CrawlResult>;
+  crawlDetails(signal?: AbortSignal): Promise<CrawlResult>;
   parse(): Promise<unknown[]>;
   normalize(): Promise<NewHackathon[]>;
   validate(): Promise<unknown[]>;

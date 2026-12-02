@@ -73,11 +73,14 @@ export class LablabAdapter extends BaseAdapter {
     return items;
   }
 
-  protected override async fetchWithRetry(url: string): Promise<RawResponseSnapshot> {
+  protected override async fetchWithRetry(url: string, _conditionalHeaders?: { etag?: string; lastModified?: string }, signal?: AbortSignal): Promise<RawResponseSnapshot> {
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      let browser = null;
+      if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
+      let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
+      const closeBrowser = () => { if (browser) void browser.close().catch(() => undefined); };
+      signal?.addEventListener('abort', closeBrowser, { once: true });
       try {
         const startedAt = Date.now();
         browser = await chromium.launch({
@@ -86,6 +89,7 @@ export class LablabAdapter extends BaseAdapter {
           args: ['--no-sandbox', '--disable-dev-shm-usage'],
           timeout: this.config.timeoutMs,
         });
+        if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
         const context = await browser.newContext({
           userAgent: this.config.userAgent,
         });
@@ -93,8 +97,10 @@ export class LablabAdapter extends BaseAdapter {
         page.setDefaultTimeout(this.config.timeoutMs);
         page.setDefaultNavigationTimeout(this.config.timeoutMs);
 
+        if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
         await page.goto('https://lablab.ai/ai-hackathons', { waitUntil: 'domcontentloaded', timeout: this.config.timeoutMs });
         const rawHtml = await page.content();
+        if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
 
         return {
           url: page.url(),
@@ -106,11 +112,13 @@ export class LablabAdapter extends BaseAdapter {
           rawHtml,
         };
       } catch (error) {
+        if (signal?.aborted) throw signal.reason ?? error;
         lastError = error;
         if (attempt < 3) {
-          await this.delay(this.config.retryAfterMs * attempt);
+          await this.delay(this.config.retryAfterMs * attempt, signal);
         }
       } finally {
+        signal?.removeEventListener('abort', closeBrowser);
         if (browser) {
           await browser.close().catch(() => {
             console.warn(JSON.stringify({ event: 'crawler_browser_close_failed', source: this.id }));

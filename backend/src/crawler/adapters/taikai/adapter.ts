@@ -40,7 +40,7 @@ export class TaikaiAdapter extends BaseAdapter {
     return [];
   }
 
-  public override async crawlListings(): Promise<CrawlResult> {
+  public override async crawlListings(signal?: AbortSignal): Promise<CrawlResult> {
     const startedAt = Date.now();
     let requests = 0;
     let pages = 0;
@@ -52,14 +52,16 @@ export class TaikaiAdapter extends BaseAdapter {
     let totalResponseTime = 0;
     const seen = new Set<string>();
 
-    const firstPage = await this.fetchPage(0);
+    if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
+    const firstPage = await this.fetchPage(0, signal);
     const firstPayload = firstPage.rawJson ? JSON.parse(firstPage.rawJson) : null;
     const pageCount = Math.max(1, Number(firstPayload?.data?.challengesPageInfo?.pageCount ?? 1));
     const pagesToProcess = Math.min(pageCount, this.config.maxPages ?? pageCount);
     const snapshots = [firstPage];
 
     for (let page = 1; page < pagesToProcess; page += 1) {
-      snapshots.push(await this.fetchPage(page));
+      if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
+      snapshots.push(await this.fetchPage(page, signal));
     }
 
     for (const snapshot of snapshots) {
@@ -68,6 +70,7 @@ export class TaikaiAdapter extends BaseAdapter {
       totalResponseTime += snapshot.responseTimeMs;
       this.rawResponses.push(snapshot);
 
+      if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
       await storeRawCrawl({
         source: this.id,
         url: snapshot.url,
@@ -97,13 +100,15 @@ export class TaikaiAdapter extends BaseAdapter {
           duplicates += 1;
           continue;
         }
+        if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
         const outcome = await this.persistListing(normalized);
         seen.add(identity);
         if (outcome === 'new') newItems += 1;
         else updatedItems += 1;
       }
 
-      await this.delay(this.config.delayMs);
+      if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
+      await this.delay(this.config.delayMs, signal);
     }
 
     const accepted = newItems + updatedItems;
@@ -131,7 +136,7 @@ export class TaikaiAdapter extends BaseAdapter {
     };
   }
 
-  private async fetchPage(page: number): Promise<{
+  private async fetchPage(page: number, signal?: AbortSignal): Promise<{
     url: string;
     method: string;
     statusCode: number;
@@ -146,6 +151,7 @@ export class TaikaiAdapter extends BaseAdapter {
       method: 'POST',
       url: TAIKAI_GRAPHQL_URL,
       timeout: this.config.timeoutMs,
+      signal,
       headers: {
         'User-Agent': this.config.userAgent,
         'Content-Type': 'application/json',
