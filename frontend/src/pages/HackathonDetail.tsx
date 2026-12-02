@@ -147,7 +147,9 @@ const HackathonDetail = () => {
               <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <MetaCard icon={Calendar} label="Registration" value={formatDate(h.registrationDeadline)} />
                 <MetaCard icon={Clock3} label="Submission" value={formatDate(h.submissionDeadline)} />
-                <MetaCard icon={MapPin} label="Mode" value={[h.mode, h.country].filter(Boolean).join(" / ") || "Unknown"} />
+                <MetaCard icon={MapPin} label="Mode" value={h.mode} />
+                <MetaCard icon={MapPin} label="Location" value={h.location || "Not specified"} />
+                <MetaCard icon={MapPin} label="Country" value={h.country || "Not specified"} />
                 <MetaCard icon={Users} label="Organizer" value={h.organizer} />
               </div>
             </div>

@@ -67,7 +67,7 @@ export const HackathonCard = ({ h }: { h: Hackathon }) => {
           </div>
           <div className="flex items-center gap-2 rounded-2xl bg-secondary/60 px-3 py-2">
             <MapPin className="h-3.5 w-3.5 text-primary" />
-            <span>{[h.mode, h.country].filter(Boolean).join(" / ")}</span>
+            <span>{[h.mode, h.location, h.country].filter(Boolean).join(" / ")}</span>
           </div>
         </div>
 
