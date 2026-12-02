@@ -2,44 +2,31 @@ import * as cheerio from 'cheerio';
 
 import type { RawHackathon } from '../../../pipeline/normalizer';
 
-const DEVFOLIO_EVENT_PATTERN = /devfolio\.co\/hackathons\/[a-z0-9-]+$/i;
-const DEVFOLIO_REJECT_PATTERNS = [
-  /devfolio\.co\/hackathons\/?$/i,
-  /devfolio\.co\/hackathons\/applied/i,
-  /devfolio\.co\/hackathons\/apply/i,
-  /devfolio\.co\/organize/i,
-  /devfolio\.co\/explore/i,
-  /devfolio\.co\/pricing/i,
-  /devfolio\.co\/about/i,
-  /devfolio\.co\/blog/i,
-  /devfolio\.co\/help/i,
-  /devfolio\.co\/careers/i,
-  /devfolio\.co\/partners/i,
-  /devfolio\.co\/assets\//i,
-  /devfolio\.co\/static\//i,
-  /devfolio\.co\/images\//i,
-  /devfolio\.co\/_next\//i,
-  /devfolio\.co\/api\//i,
-  /\.svg$/i,
-  /\.png$/i,
-  /\.jpg$/i,
-  /\.jpeg$/i,
-  /\.gif$/i,
-  /\.webp$/i,
-  /\.js$/i,
-  /\.css$/i,
-];
+const DEVFOLIO_HOSTS = new Set(['devfolio.co', 'www.devfolio.co']);
+const DEVFOLIO_EVENT_PATH = /^\/hackathons\/[a-z0-9-]+\/?$/i;
 
-function isValidDevfolioEventUrl(url: string): boolean {
-  if (!DEVFOLIO_EVENT_PATTERN.test(url)) {
-    return false;
+export function normalizeDevfolioEventUrl(href: string | undefined): string | null {
+  if (!href) return null;
+
+  const trimmed = href.trim();
+  if (!trimmed || /^(javascript|mailto|data):/i.test(trimmed)) return null;
+
+  try {
+    const url = new URL(trimmed, 'https://devfolio.co');
+
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    if (!DEVFOLIO_HOSTS.has(url.hostname.toLowerCase())) return null;
+    if (url.username || url.password || url.port) return null;
+    if (!DEVFOLIO_EVENT_PATH.test(url.pathname)) return null;
+    const slug = url.pathname.split('/')[2] ?? '';
+    if (/^(applied|apply)/i.test(slug)) return null;
+
+    const canonicalPath = url.pathname.replace(/\/+$/, '');
+
+    return `https://devfolio.co${canonicalPath}`;
+  } catch {
+    return null;
   }
-  for (const pattern of DEVFOLIO_REJECT_PATTERNS) {
-    if (pattern.test(url)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function extractOrganizer(text: string): string {
@@ -52,23 +39,6 @@ function extractOrganizer(text: string): string {
   return match?.[1]?.trim() ?? '';
 }
 
-function normalizeUrl(href: string | undefined): string | null {
-  if (!href) {
-    return null;
-  }
-
-  const trimmed = href.trim();
-  if (!trimmed || trimmed.startsWith('javascript:') || trimmed.startsWith('mailto:')) {
-    return null;
-  }
-
-  try {
-    return new URL(trimmed, 'https://devfolio.co').toString();
-  } catch {
-    return trimmed;
-  }
-}
-
 export function parseDevfolioPayload(html: string): RawHackathon[] {
   const $ = cheerio.load(html);
   const items: RawHackathon[] = [];
@@ -77,13 +47,9 @@ export function parseDevfolioPayload(html: string): RawHackathon[] {
   $('a[href]').each((_, element) => {
     const href = $(element).attr('href');
     const title = $(element).text().trim() || $(element).attr('aria-label') || '';
-    const normalizedUrl = normalizeUrl(href);
+    const normalizedUrl = normalizeDevfolioEventUrl(href);
 
-    if (!normalizedUrl || !isValidDevfolioEventUrl(normalizedUrl)) {
-      return;
-    }
-
-    if (seen.has(normalizedUrl)) {
+    if (!normalizedUrl || seen.has(normalizedUrl)) {
       return;
     }
 
