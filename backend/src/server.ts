@@ -627,8 +627,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   const match = url.pathname.match(/^\/api\/hackathons\/([^/]+)$/);
   if (match) {
     const slug = decodeURIComponent(match[1]);
-    const rows = await getHackathons();
-    const row = rows.find((item) => item.slug === slug);
+    const [row] = await db
+      .select()
+      .from(hackathons)
+      .where(eq(hackathons.slug, slug))
+      .limit(1);
     if (!row) { sendJson(res, 404, { error: 'Not found' }, origin); return; }
     sendJson(res, 200, toApiHackathon(row), origin);
     return;

@@ -131,4 +131,52 @@ describe("HackathonDetail copy link action", () => {
     expect(screen.getByRole("link", { name: /Visit Official Site/i })).toHaveAttribute("href", mockHackathon.url);
     expect(screen.getByRole("button", { name: "Copy Link" })).toHaveAttribute("aria-describedby", "copy-link-status");
   });
+
+  it("uses real line breaks and URL-encodes fields in the data issue report link", () => {
+    const originalTitle = mockHackathon.title;
+    const originalUrl = mockHackathon.url;
+    const originalPlatform = mockHackathon.platform;
+    const originalSlug = mockHackathon.slug;
+    mockHackathon.title = "AI & Builders + 100% #1 Café";
+    mockHackathon.platform = "Devpost & partners + 100%";
+    mockHackathon.slug = "ai+builders%20&friends";
+    mockHackathon.url = "https://devpost.com/hackathons/ai-builders?ref=radar%20team&tab=C%2B%2B#top";
+
+    try {
+      render(
+        <MemoryRouter initialEntries={["/h/ai-builders"]}>
+          <HackathonDetail />
+        </MemoryRouter>,
+      );
+
+      const reportLink = screen.getByRole("link", { name: "Report incorrect information" });
+      const href = reportLink.getAttribute("href");
+      expect(href).toBeTruthy();
+
+      const parsed = new URL(href!);
+      expect(parsed.origin + parsed.pathname).toBe("https://github.com/ZainabTravadi/HackRadar/issues/new");
+      expect(parsed.searchParams.get("title")).toBe("[Data Issue] AI & Builders + 100% #1 Café");
+      expect([...parsed.searchParams.keys()]).toEqual(["title", "body"]);
+
+      const body = parsed.searchParams.get("body") ?? "";
+      expect(body).not.toContain("\\n");
+      expect(body).toContain(
+        [
+          "I found a possible data issue with the following listing:",
+          "",
+          "- Title: AI & Builders + 100% #1 Café",
+          "- Source: Devpost & partners + 100%",
+          "- Source URL: https://devpost.com/hackathons/ai-builders?ref=radar%20team&tab=C%2B%2B#top",
+          "- Site slug: ai+builders%20&friends",
+          "",
+          "Please describe the problem and any supporting links or screenshots here.",
+        ].join("\n"),
+      );
+    } finally {
+      mockHackathon.title = originalTitle;
+      mockHackathon.url = originalUrl;
+      mockHackathon.platform = originalPlatform;
+      mockHackathon.slug = originalSlug;
+    }
+  });
 });

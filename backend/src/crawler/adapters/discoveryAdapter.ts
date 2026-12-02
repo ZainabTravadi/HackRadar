@@ -1,4 +1,4 @@
-import { Fetcher } from '../core/fetcher';
+import { Fetcher, FetchRetryError } from '../core/fetcher';
 import { crawlQueueService } from '../core/queueService';
 import { collectDiscoveryMetrics, type DiscoveryMetrics } from '../core/discoveryQueue';
 import { storeRawCrawl } from '../core/rawCrawlStore';
@@ -63,6 +63,8 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
     let requests = 0;
     let pages = 0;
     let totalResponseTime = 0;
+    let failed = 0;
+    let exhaustedFetchError: FetchRetryError | undefined;
 
     for (const url of this.listingUrls()) {
       try {
@@ -87,12 +89,15 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
           this.discoveryMetrics = await collectDiscoveryMetrics(response.rawHtml, response.url, this.id);
         }
       } catch (error: unknown) {
+        failed += 1;
+        if (error instanceof FetchRetryError) exhaustedFetchError = error;
         console.error(JSON.stringify({ event: 'crawler_discovery_fetch_failed', source: this.id }));
       }
 
       await this.delay(this.config.delayMs);
     }
 
+    if (pages === 0 && exhaustedFetchError) throw exhaustedFetchError;
     this.qualityMetrics.pagesFetched = pages;
     this.qualityMetrics.linksDiscovered = this.discoveryMetrics.urlsFound;
 
@@ -109,7 +114,7 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
       newItems: this.discoveryMetrics.queued,
       updatedItems: 0,
       duplicates: this.discoveryMetrics.duplicates,
-      failed: 0,
+      failed,
       durationMs: Date.now() - startedAt,
       requests,
       averageResponseTimeMs: requests > 0 ? Math.round(totalResponseTime / requests) : 0,
@@ -125,30 +130,13 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
   protected abstract listingUrls(): string[];
 
   protected async fetchWithRetry(url: string, conditionalHeaders?: { etag?: string; lastModified?: string }): Promise<RawResponseSnapshot> {
-    let lastError: unknown;
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      try {
-        const headers: Record<string, string> = {
-          'User-Agent': this.config.userAgent,
-          ...(this.config.headers ?? {}),
-        };
-        if (conditionalHeaders?.etag) headers['If-None-Match'] = conditionalHeaders.etag;
-        if (conditionalHeaders?.lastModified) headers['If-Modified-Since'] = conditionalHeaders.lastModified;
-
-        return await this.fetcher.fetch({
-          url,
-          timeoutMs: this.config.timeoutMs,
-          headers,
-        });
-      } catch (error: unknown) {
-        lastError = error;
-        if (attempt < 3) {
-          await this.delay(this.config.retryAfterMs * attempt);
-        }
-      }
-    }
-
-    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+    const headers: Record<string, string> = {
+      'User-Agent': this.config.userAgent,
+      ...(this.config.headers ?? {}),
+    };
+    if (conditionalHeaders?.etag) headers['If-None-Match'] = conditionalHeaders.etag;
+    if (conditionalHeaders?.lastModified) headers['If-Modified-Since'] = conditionalHeaders.lastModified;
+    return this.fetcher.fetch({ url, timeoutMs: this.config.timeoutMs, retryAfterMs: this.config.retryAfterMs, headers });
   }
 
   protected delay(ms: number): Promise<void> {

@@ -8,13 +8,22 @@ Base URL: the deployed backend origin. The browser base URL is configured with `
 | --- | --- | --- |
 | GET | `/health` | Process liveness and uptime; does not assert database health. |
 | GET | `/health/ready` | PostgreSQL readiness check (`SELECT 1`); returns a generic 503 if unavailable. |
-| GET | `/api/hackathons` | List/filter/sort hackathons. Query parameters include `q`, `search`, `mode`, `status`, `country`, `theme`, `platform`/`source`, and `sort` (`closing` or `newest`). |
+| GET | `/api/hackathons` | List/filter/sort hackathons. Query parameters include `q`, `search`, `mode`, `status`, `country`, `theme`, `platform`/`source`, and `sort` (`closing`, `newest`, `deadline-latest`, `name-asc`, or `name-desc`; defaults to `closing` when omitted or empty). Invalid `sort` values return HTTP 400 with `{ "error": "Invalid sort parameter: <value>" }`. |
 | GET | `/api/hackathons/:slug` | Fetch one hackathon. |
 | GET | `/api/contributors` | Public contributor list. |
 | GET | `/api/fellowship/leaderboard` | Public fellowship leaderboard. |
 | GET | `/api/fellowship/contributors/:username` | Public profile for a contributor. |
 | POST | `/api/initiative/applications` | Submit a validated initiative application. JSON body, max 32 KiB. |
 | GET | `/crawler/status`, `/crawler/history`, `/crawler/metrics`, `/crawler/queue`, `/crawler/cache` | Crawler status and monitoring data. |
+
+For `GET /api/hackathons`, sort values are case-sensitive:
+
+- `closing`: earliest resolved deadline first; if none exists, use the last update time.
+- `newest`: most recently updated first.
+- `deadline-latest`: latest resolved deadline first; entries without a deadline are last.
+- `name-asc` and `name-desc`: title in ascending or descending order, ignoring case.
+
+The resolved deadline is the first valid date among registration deadline, submission deadline, and event end date, in that order. Missing or invalid sort dates are last; ties are broken by slug in ascending order. If `sort` is repeated, only its first value is used.
 
 Monitoring endpoints accept bounded query parameters; invalid values return 400. Unknown paths return 404 and unsupported methods return 405. Initiative validation errors are returned as JSON with an appropriate 4xx status. The application-submission mail integration is optional at runtime but must be configured for email delivery.
 

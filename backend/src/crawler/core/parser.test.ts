@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { Parser } from './parser';
 import { Validator } from './validator';
 import { normalize } from '../../pipeline/normalizer';
+import { cleanHackathonTitle } from '../../pipeline/qualityCleanup';
 
 test('parser filters login, pricing, docs, blog and footer links from listing pages', () => {
   const parser = new Parser();
@@ -73,6 +74,28 @@ test('normalizer cleans noisy titles and formats participant counts into descrip
   assert.match(normalized.description ?? '', /Online|Hybrid|In-person/i);
   assert.equal(normalized.prizeDescription, null);
   assert.equal(normalized.rawData, null);
+});
+
+test('title cleanup removes repeated, case-insensitive listing prefixes', () => {
+  for (const prefix of [
+    'view', 'save this event', 'share this event', 'sales end soon', 'just added',
+    'tomorrow at', 'today at', 'this weekend', 'this week', 'next week',
+    'next weekend', 'starting soon',
+  ]) {
+    assert.equal(cleanHackathonTitle(`${prefix.toUpperCase()}: AI Buildathon`), 'AI Buildathon');
+  }
+  assert.equal(cleanHackathonTitle(' View - Save this event | Tomorrow at 6:00 PM • AI Buildathon '), 'AI Buildathon');
+});
+
+test('title cleanup preserves complete titles and words that resemble prefixes', () => {
+  assert.equal(cleanHackathonTitle('View-point Hackathon'), 'View-point Hackathon');
+  assert.equal(cleanHackathonTitle('Viewers Buildathon'), 'Viewers Buildathon');
+  assert.equal(cleanHackathonTitle('6 PM Buildathon'), '6 PM Buildathon');
+  assert.equal(cleanHackathonTitle('View'), 'View');
+  assert.equal(cleanHackathonTitle('  AI &amp; Builders  '), 'AI & Builders');
+  assert.equal(cleanHackathonTitle(''), '');
+  assert.equal(cleanHackathonTitle('  '), '');
+  assert.equal(cleanHackathonTitle('View:', { title: 'AI Buildathon' }), 'View:');
 });
 
 test('validator rejects placeholder titles and incomplete records', () => {
