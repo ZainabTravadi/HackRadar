@@ -141,6 +141,15 @@ const Hackathons = ({
 
   const { data, isLoading, error, refetch } = useHackathons(apiFilters);
   const hackathons = useMemo(() => data ?? [], [data]);
+
+  const filterOptionsFilters = {
+    ...apiFilters,
+    theme: "all",
+    country: "all",
+  };
+
+  const { data: filterOptionHackathons = [] } = useHackathons(filterOptionsFilters);
+
   const displayedHackathons = useMemo(() => sortHackathons(hackathons, sort), [hackathons, sort]);
   const filtersMatchQuery = query === (searchParams.get("q") ?? "") &&
     mode === apiFilters.mode && theme === apiFilters.theme &&
@@ -185,15 +194,21 @@ const Hackathons = ({
 
   const themes = useMemo(() => {
     const values = new Set<string>();
-    hackathons.forEach((item) => item.tags.forEach((tag) => values.add(tag)));
+    filterOptionHackathons.forEach((item) => item.tags.forEach((tag) => values.add(tag)));
+    if (theme !== "all") values.add(theme);
+    if (sheetOpen && tempTheme !== "all") values.add(tempTheme);
     return Array.from(values).sort();
-  }, [hackathons]);
+  }, [filterOptionHackathons, theme, sheetOpen, tempTheme]);
 
   const countries = useMemo(() => {
     const values = new Set<string>();
-    hackathons.forEach((item) => item.country && values.add(item.country));
+    filterOptionHackathons.forEach((item) => {
+      if (item.country) values.add(item.country);
+    });
+    if (country !== "all") values.add(country);
+    if (sheetOpen && tempCountry !== "all") values.add(tempCountry);
     return Array.from(values).sort();
-  }, [hackathons]);
+  }, [filterOptionHackathons, country, sheetOpen, tempCountry]);
 
   const activeFilters = [query.trim(), mode !== "all", theme !== "all", status !== "all", country !== "all"].filter(Boolean).length;
 
