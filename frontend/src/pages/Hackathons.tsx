@@ -196,8 +196,9 @@ const Hackathons = ({
     const values = new Set<string>();
     filterOptionHackathons.forEach((item) => item.tags.forEach((tag) => values.add(tag)));
     if (theme !== "all") values.add(theme);
+    if (sheetOpen && tempTheme !== "all") values.add(tempTheme);
     return Array.from(values).sort();
-  }, [filterOptionHackathons, theme]);
+  }, [filterOptionHackathons, theme, sheetOpen, tempTheme]);
 
   const countries = useMemo(() => {
     const values = new Set<string>();
@@ -205,8 +206,9 @@ const Hackathons = ({
       if (item.country) values.add(item.country);
     });
     if (country !== "all") values.add(country);
+    if (sheetOpen && tempCountry !== "all") values.add(tempCountry);
     return Array.from(values).sort();
-  }, [filterOptionHackathons, country]);
+  }, [filterOptionHackathons, country, sheetOpen, tempCountry]);
 
   const activeFilters = [query.trim(), mode !== "all", theme !== "all", status !== "all", country !== "all"].filter(Boolean).length;
 
