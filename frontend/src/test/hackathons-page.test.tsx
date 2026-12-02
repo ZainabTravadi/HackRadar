@@ -194,6 +194,42 @@ describe("Hackathons sorting control", () => {
     expect(screen.getByRole("button", { name: "Clear search and filters" })).toBeInTheDocument();
   });
 
+  it("exposes pressed state on quick-filter chips and updates it on selection", () => {
+    render(
+      <MemoryRouter>
+        <Hackathons />
+      </MemoryRouter>,
+    );
+
+    const allModes = screen.getByRole("button", { name: "All modes" });
+    const online = screen.getByRole("button", { name: "Online" });
+    const allStatus = screen.getByRole("button", { name: "All status" });
+    const open = screen.getByRole("button", { name: "Open" });
+
+    expect(allModes).toHaveAttribute("aria-pressed", "true");
+    expect(online).toHaveAttribute("aria-pressed", "false");
+    expect(allStatus).toHaveAttribute("aria-pressed", "true");
+    expect(open).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(online);
+    expect(online).toHaveAttribute("aria-pressed", "true");
+    expect(allModes).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(open);
+    expect(open).toHaveAttribute("aria-pressed", "true");
+    expect(allStatus).toHaveAttribute("aria-pressed", "false");
+    expect(online).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(allModes);
+    expect(allModes).toHaveAttribute("aria-pressed", "true");
+    expect(online).toHaveAttribute("aria-pressed", "false");
+    expect(open).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(allStatus);
+    expect(allStatus).toHaveAttribute("aria-pressed", "true");
+    expect(open).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("provides distinct accessible names for discovery search and mobile filter selects", () => {
     render(
       <MemoryRouter>
