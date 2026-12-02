@@ -5,7 +5,7 @@ import { db } from '../../db';
 import { hackathons } from '../../db/schema';
 import { normalize, type RawHackathon } from '../../pipeline/normalizer';
 import { Deduplicator } from '../core/deduplicator';
-import { Fetcher, HttpStatusRetryError } from '../core/fetcher';
+import { Fetcher, FetchRetryError } from '../core/fetcher';
 import { Parser, type AdapterUrlPatterns } from '../core/parser';
 import { Validator, type EvidenceScore } from '../core/validator';
 import { classifyPage, isEventPage, type ClassificationResult } from '../core/pageClassifier';
@@ -89,6 +89,7 @@ export abstract class BaseAdapter implements SourceAdapter {
     let invalidPages = 0;
     let parserErrors = 0;
     let totalResponseTime = 0;
+    let exhaustedFetchError: FetchRetryError | undefined;
     const seen = new Set<string>();
 
     for (const url of this.listingUrls()) {
@@ -145,6 +146,7 @@ export abstract class BaseAdapter implements SourceAdapter {
           this.qualityMetrics.acceptedEvents += 1;
         }
       } catch (error: unknown) {
+        if (error instanceof FetchRetryError) exhaustedFetchError = error;
         failed += 1;
         parserErrors += 1;
         console.error(JSON.stringify({ event: 'crawler_listing_fetch_failed', source: this.id }));
@@ -153,6 +155,7 @@ export abstract class BaseAdapter implements SourceAdapter {
       await this.delay(this.config.delayMs);
     }
 
+    if (pages === 0 && exhaustedFetchError) throw exhaustedFetchError;
     this.qualityMetrics.pagesFetched = pages;
 
     const accepted = newItems + updatedItems + duplicates;
@@ -267,6 +270,7 @@ export abstract class BaseAdapter implements SourceAdapter {
     let parserErrors = 0;
     let totalResponseTime = 0;
     let skippedUnchanged = 0;
+    let exhaustedFetchError: FetchRetryError | undefined;
     const seen = new Set<string>();
 
     for (const url of this.listingUrls()) {
@@ -326,6 +330,7 @@ export abstract class BaseAdapter implements SourceAdapter {
           this.qualityMetrics.acceptedEvents += 1;
         }
       } catch (error: unknown) {
+        if (error instanceof FetchRetryError) exhaustedFetchError = error;
         failed += 1;
         parserErrors += 1;
         console.error(JSON.stringify({ event: 'crawler_listing_fetch_failed', source: this.id }));
@@ -334,6 +339,7 @@ export abstract class BaseAdapter implements SourceAdapter {
       await this.delay(this.config.delayMs);
     }
 
+    if (pages === 0 && exhaustedFetchError) throw exhaustedFetchError;
     this.qualityMetrics.pagesFetched = pages;
 
     const accepted = newItems + updatedItems + duplicates;
@@ -536,32 +542,13 @@ export abstract class BaseAdapter implements SourceAdapter {
   }
 
   protected async fetchWithRetry(url: string, conditionalHeaders?: { etag?: string; lastModified?: string }): Promise<RawResponseSnapshot> {
-    let lastError: unknown;
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      try {
-        const headers: Record<string, string> = {
-          'User-Agent': this.config.userAgent,
-          ...(this.config.headers ?? {}),
-        };
-        if (conditionalHeaders?.etag) headers['If-None-Match'] = conditionalHeaders.etag;
-        if (conditionalHeaders?.lastModified) headers['If-Modified-Since'] = conditionalHeaders.lastModified;
-
-        return await this.fetcher.fetch({
-          url,
-          timeoutMs: this.config.timeoutMs,
-          retryAfterMs: this.config.retryAfterMs,
-          headers,
-        });
-      } catch (error: unknown) {
-        if (error instanceof HttpStatusRetryError) throw error;
-        lastError = error;
-        if (attempt < 3) {
-          await this.delay(this.config.retryAfterMs * attempt);
-        }
-      }
-    }
-
-    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+    const headers: Record<string, string> = {
+      'User-Agent': this.config.userAgent,
+      ...(this.config.headers ?? {}),
+    };
+    if (conditionalHeaders?.etag) headers['If-None-Match'] = conditionalHeaders.etag;
+    if (conditionalHeaders?.lastModified) headers['If-Modified-Since'] = conditionalHeaders.lastModified;
+    return this.fetcher.fetch({ url, timeoutMs: this.config.timeoutMs, retryAfterMs: this.config.retryAfterMs, headers });
   }
 
   protected delay(ms: number): Promise<void> {
