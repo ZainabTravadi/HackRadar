@@ -5,6 +5,9 @@ import {
   classifyCrawlResult,
 } from "./crawlResultAggregation";
 import type { CrawlResult } from "./types";
+import { ProductionScheduler, type ProductionCrawlResult } from './productionScheduler';
+import { sourceIntervalService } from './sourceIntervals';
+import { crawlStateService } from './crawlState';
 
 const createResult = (overrides: Partial<CrawlResult> = {}): CrawlResult => ({
   source: "devpost",
@@ -89,4 +92,62 @@ test("classifies all-failed crawls as failure", () => {
 
 test("preserves full success when no records fail", () => {
   assert.equal(classifyCrawlResult(createResult()).success, true);
+});
+
+test('recognizes successful empty work alongside a failed stage', () => {
+  const emptySuccess = createResult({ pages: 1, requests: 1, itemsFound: 0, newItems: 0, duplicates: 0 });
+  const failedDetails = createResult({ pages: 0, requests: 0, itemsFound: 0, newItems: 0, duplicates: 0, failed: 1 });
+  assert.equal(classifyCrawlResult(combineCrawlResults(emptySuccess, failedDetails)).status, 'partial_success');
+  assert.equal(classifyCrawlResult(combineCrawlResults(failedDetails, emptySuccess)).status, 'partial_success');
+  assert.equal(classifyCrawlResult(emptySuccess).status, 'success');
+});
+
+test('handles optional counters and rejects missing or invalid failure metadata', () => {
+  const sparse = { source: 'test', failed: 0 } as CrawlResult;
+  const combined = combineCrawlResults(sparse, sparse);
+  assert.equal(combined.requests, 0);
+  assert.equal(combined.averageResponseTimeMs, 0);
+  assert.equal(classifyCrawlResult(combined).status, 'success');
+  assert.throws(() => classifyCrawlResult({} as CrawlResult), /Missing crawl failure count/);
+  assert.throws(() => classifyCrawlResult(createResult({ failed: NaN })), /Invalid crawl counter/);
+});
+
+test('scheduler preserves counters and classifies stages independently', async (t) => {
+  t.mock.method(sourceIntervalService, 'getConfig', async () => ({ retryMaxAttempts: 1, requestTimeoutMs: 1000 } as Awaited<ReturnType<typeof sourceIntervalService.getConfig>>));
+  t.mock.method(crawlStateService, 'recordCrawlStart', async () => undefined);
+  const success = t.mock.method(crawlStateService, 'recordCrawlSuccess', async () => undefined);
+  const failure = t.mock.method(crawlStateService, 'recordCrawlFailure', async () => undefined);
+  const scheduler = new ProductionScheduler();
+  const metrics: ProductionCrawlResult[] = [];
+  const adapter = {
+    id: 'test', crawlListings: async () => createResult({ source: 'test', itemsFound: 0, newItems: 0, duplicates: 0 }),
+    crawlDetails: async (): Promise<CrawlResult> => { throw new Error('sensitive detail'); },
+    parse: async () => [], normalize: async () => [], validate: async () => [],
+  };
+  const internals = scheduler as unknown as {
+    scheduler: { getAdapters: () => unknown[] };
+    runSource: (source: string, kind: 'primary') => Promise<ProductionCrawlResult>;
+    recordMetrics: (metric: ProductionCrawlResult) => Promise<void>;
+  };
+  internals.scheduler = { getAdapters: () => [adapter] };
+  internals.recordMetrics = async (metric) => { metrics.push(metric); };
+  const partial = await internals.runSource('test', 'primary');
+  assert.equal(partial.status, 'partial_success');
+  assert.equal(partial.failureCount, 1);
+  assert.equal(partial.requests, 2);
+  assert.equal(partial.success, false);
+  assert.equal(metrics[0].status, partial.status);
+  assert.equal(metrics[0].failureCount, partial.failureCount);
+  assert.doesNotMatch(partial.errorMessage ?? '', /sensitive/);
+  assert.equal(failure.mock.callCount(), 1);
+  adapter.crawlDetails = async () => createResult({ source: 'test', pages: 0, itemsFound: 0, newItems: 0, duplicates: 0, requests: 0 });
+  const complete = await internals.runSource('test', 'primary');
+  assert.equal(complete.status, 'success');
+  assert.equal(complete.failureCount, 0);
+  assert.equal(success.mock.callCount(), 1);
+  const missing = await internals.runSource('missing', 'primary');
+  assert.equal(missing.status, 'failure');
+  assert.equal(missing.failureCount, 1);
+  assert.equal(metrics[2].failureCount, missing.failureCount);
+  assert.equal((await internals.runSource('test', 'primary')).status, 'success');
 });

@@ -172,11 +172,12 @@ export class ProductionScheduler {
 
         const etag = result.etag;
         const lastModified = result.lastModified ? new Date(result.lastModified) : undefined;
-        const classification = classifyCrawlResult(result);
+        const classification = classifyCrawlResult({ ...result, successfulStage: result.successfulStage || (crawlType === 'discovery' && result.pages > 0) });
+        const failureMessage = classification.failureCount > 0 ? `${classification.status}: ${classification.failureCount} adapter records failed` : undefined;
         if (classification.failureCount > 0) {
           await crawlStateService.recordCrawlFailure(
             source,
-            `${classification.failureCount} adapter records failed`,
+            failureMessage!,
           );
         } else {
           await crawlStateService.recordCrawlSuccess(source, result.contentHash, etag, lastModified);
@@ -199,6 +200,7 @@ export class ProductionScheduler {
           failureCount: classification.failureCount,
           success: classification.success,
           status: classification.status,
+          errorMessage: failureMessage,
           skipped: false
         });
 
@@ -220,6 +222,7 @@ export class ProductionScheduler {
           failureCount: classification.failureCount,
           success: classification.success,
           status: classification.status,
+          errorMessage: failureMessage,
           skipped: false
         };
       } catch (error) {
@@ -295,7 +298,7 @@ export class ProductionScheduler {
         console.info(`[${source}] Incremental crawl: ${listings.skippedUnchanged} pages unchanged, skipping details`);
         return { ...listings, accepted: 0, rejected: 0, skippedUnchanged: true };
       }
-      const details = await adapter.crawlDetails();
+      const details = await this.crawlDetailsPreservingFailure(adapter);
       const parsed = await adapter.parse();
       const normalized = await adapter.normalize();
       const issues = await adapter.validate();
@@ -316,7 +319,7 @@ export class ProductionScheduler {
     }
 
     const listings = await adapter.crawlListings();
-    const details = await adapter.crawlDetails();
+    const details = await this.crawlDetailsPreservingFailure(adapter);
     const parsed = await adapter.parse();
     const normalized = await adapter.normalize();
     const issues = await adapter.validate();
@@ -334,6 +337,15 @@ export class ProductionScheduler {
       accepted: normalized.length,
       rejected: (combined.rejected ?? 0) + issues.length,
     };
+  }
+
+  private async crawlDetailsPreservingFailure(adapter: import('./types').SourceAdapter): Promise<import('./types').CrawlResult> {
+    try {
+      return await adapter.crawlDetails();
+    } catch {
+      console.error(JSON.stringify({ event: 'crawler_detail_stage_failed', source: adapter.id }));
+      return { source: adapter.id, pages: 0, itemsFound: 0, newItems: 0, updatedItems: 0, duplicates: 0, failed: 1, durationMs: 0, requests: 0, averageResponseTimeMs: 0 };
+    }
   }
 
   private async runIncrementalUpdates(): Promise<ProductionCrawlResult[]> {
@@ -467,7 +479,7 @@ export class ProductionScheduler {
         sourceHealth.set(m.source, { healthy: 0, degraded: 0, unhealthy: 0, lastCrawl: null });
       }
       const h = sourceHealth.get(m.source)!;
-      if (m.success) h.healthy++; else h.unhealthy++;
+      if (m.success) h.healthy++; else if (m.errorMessage?.startsWith('partial_success:')) h.degraded++; else h.unhealthy++;
       if (!h.lastCrawl || m.startedAt > h.lastCrawl) h.lastCrawl = m.startedAt;
     }
 
