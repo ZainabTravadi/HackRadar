@@ -139,8 +139,13 @@ const Hackathons = ({
     sort: "closing",
   };
 
-  const { data: hackathons = [], isLoading, error, refetch } = useHackathons(apiFilters);
+  const { data, isLoading, error, refetch } = useHackathons(apiFilters);
+  const hackathons = useMemo(() => data ?? [], [data]);
   const displayedHackathons = useMemo(() => sortHackathons(hackathons, sort), [hackathons, sort]);
+  const filtersMatchQuery = query === (searchParams.get("q") ?? "") &&
+    mode === apiFilters.mode && theme === apiFilters.theme &&
+    status === apiFilters.status && country === apiFilters.country;
+  const showResultCount = data !== undefined && !isLoading && !error && filtersMatchQuery;
 
   useEffect(() => {
     const qp = searchParams.get("q") ?? "";
@@ -240,6 +245,7 @@ const Hackathons = ({
               <div className="relative min-w-0">
                 <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  aria-label="Search hackathons"
                   placeholder="Search by title, theme, organizer, or keyword..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -283,13 +289,15 @@ const Hackathons = ({
               ))}
             </div>
 
-            <div className="mt-4 flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Showing</span>
-              <span className="inline-flex items-center rounded-full border border-border/70 bg-card/80 px-3 py-1.5 text-sm font-semibold backdrop-blur">
-                {hackathons.length} hackathons
-              </span>
-              {activeFilters > 0 ? <span className="text-sm text-muted-foreground">({activeFilters} active filters)</span> : null}
-            </div>
+            {showResultCount ? (
+              <div className="mt-4 flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">Showing</span>
+                <span className="inline-flex items-center rounded-full border border-border/70 bg-card/80 px-3 py-1.5 text-sm font-semibold backdrop-blur">
+                  {hackathons.length} hackathons
+                </span>
+                {activeFilters > 0 ? <span className="text-sm text-muted-foreground">({activeFilters} active filters)</span> : null}
+              </div>
+            ) : null}
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <Button
@@ -376,7 +384,7 @@ const Hackathons = ({
                   <div className="mt-5 space-y-4">
                     <FilterGroup label="Mode">
                       <Select value={tempMode} onValueChange={setTempMode}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Mode" className="w-full rounded-full">
                           <SelectValue placeholder="Mode" />
                         </SelectTrigger>
                         <SelectContent>
@@ -390,7 +398,7 @@ const Hackathons = ({
 
                     <FilterGroup label="Theme">
                       <Select value={tempTheme} onValueChange={setTempTheme}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Theme" className="w-full rounded-full">
                           <SelectValue placeholder="Theme" />
                         </SelectTrigger>
                         <SelectContent>
@@ -406,7 +414,7 @@ const Hackathons = ({
 
                     <FilterGroup label="Status">
                       <Select value={tempStatus} onValueChange={setTempStatus}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Status" className="w-full rounded-full">
                           <SelectValue placeholder="Status" />
                         </SelectTrigger>
                         <SelectContent>
@@ -420,7 +428,7 @@ const Hackathons = ({
 
                     <FilterGroup label="Country">
                       <Select value={tempCountry} onValueChange={setTempCountry}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Country" className="w-full rounded-full">
                           <SelectValue placeholder="Country" />
                         </SelectTrigger>
                         <SelectContent>
@@ -500,11 +508,13 @@ const Hackathons = ({
           </div>
 
           <div className="mt-8">
-            <p className="mb-5 text-sm text-muted-foreground">
-              Showing <span className="font-semibold text-foreground">{hackathons.length}</span> hackathons
-            </p>
+            {showResultCount ? (
+              <p className="mb-5 text-sm text-muted-foreground">
+                Showing <span className="font-semibold text-foreground">{hackathons.length}</span> hackathons
+              </p>
+            ) : null}
 
-            {isLoading ? (
+            {isLoading || (data === undefined && !error) ? (
               <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center text-muted-foreground">
                 Loading live hackathons...
               </div>
