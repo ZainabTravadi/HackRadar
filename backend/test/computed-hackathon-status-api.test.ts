@@ -30,16 +30,39 @@ async function run() {
   const dbModule = await import('../src/db');
   const rateLimit = await import('../src/middleware/publicRateLimit');
   Object.defineProperty(rateLimit, 'consumePublicRateLimit', { value: async () => ({ limit: 100, remaining: 99, resetAt: 0, limited: false }) });
+  let fullTableReads = 0;
+  let slugQueries = 0;
+  let failSlugQuery = false;
+  const slugLimits: number[] = [];
   const fakeDb = { select: () => ({ from: () => ({
-    then: (resolve: (items: Hackathon[]) => void) => resolve([...rows]),
-    where: async (condition: Parameters<PgDialect['sqlToQuery']>[0]) => {
+    then: (resolve: (items: Hackathon[]) => void) => {
+      fullTableReads += 1;
+      resolve([...rows]);
+    },
+    where: (condition: Parameters<PgDialect['sqlToQuery']>[0]) => {
       const query = dialect.sqlToQuery(condition);
-      return rows.filter((item) => {
-        const mode = query.params.find((p) => ['online', 'hybrid', 'in_person', 'unknown'].includes(String(p)));
-        if (mode && item.mode !== mode) return false;
-        const search = query.params.find((p) => typeof p === 'string' && p.startsWith('%'));
-        return !search || item.title.toLowerCase().includes(String(search).slice(1, -1).toLowerCase());
-      });
+      const execute = async () => {
+        if (query.sql.includes('"slug"') && query.params.length === 1) {
+          assert.equal(query.sql, '"hackathons"."slug" = $1');
+          slugQueries += 1;
+          if (failSlugQuery) throw new Error('Simulated database failure');
+          return rows.filter((item) => item.slug === String(query.params[0]));
+        }
+        return rows.filter((item) => {
+          const mode = query.params.find((p) => ['online', 'hybrid', 'in_person', 'unknown'].includes(String(p)));
+          if (mode && item.mode !== mode) return false;
+          const search = query.params.find((p) => typeof p === 'string' && p.startsWith('%'));
+          return !search || item.title.toLowerCase().includes(String(search).slice(1, -1).toLowerCase());
+        });
+      };
+      return {
+        then: (resolve: (items: Hackathon[]) => void, reject?: (err: unknown) => void) =>
+          execute().then(resolve, reject),
+        limit: async (count: number) => {
+          if (query.sql.includes('"slug"')) slugLimits.push(count);
+          return (await execute()).slice(0, count);
+        },
+      };
     },
   }) }) };
   Object.defineProperty(dbModule, 'db', { value: fakeDb });
@@ -51,6 +74,7 @@ async function run() {
     let result = await request('/api/hackathons');
     assert.equal(result.code, 200);
     assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['no-dates', 'closing', 'active', 'hybrid-active']);
+    const closingFromList = result.body.find((r: { slug: string }) => r.slug === 'closing');
     const expected: Record<string, string[]> = {
       closing: ['no-dates', 'closing', 'active', 'hybrid-active'],
       newest: ['hybrid-active', 'no-dates', 'closing', 'active'],
@@ -86,7 +110,37 @@ async function run() {
     result = await request('/api/hackathons?status=all'); assert.ok(!result.body.some((r: { slug: string }) => r.slug === 'past'));
     for (const value of ['nonsense', 'constructor', 'open,ended']) { result = await request(`/api/hackathons?status=${value}`); assert.equal(result.code, 400); }
     result = await request('/api/hackathons?status=open&sort=bad'); assert.equal(result.code, 400);
-    result = await request('/api/hackathons/closing'); assert.equal(result.body.status, 'closing-soon');
+    const fullTableReadsBeforeDetail = fullTableReads;
+    const slugQueriesBeforeDetail = slugQueries;
+    result = await request('/api/hackathons/closing');
+    assert.equal(result.code, 200);
+    assert.equal(result.body.slug, 'closing');
+    assert.equal(result.body.status, 'closing-soon');
+    const { updatedHoursAgo: detailAge, ...detailFields } = result.body;
+    const { updatedHoursAgo: listAge, ...listFields } = closingFromList;
+    assert.deepEqual(detailFields, listFields);
+    assert.ok(detailAge === listAge || detailAge === listAge + 1);
+    const missing = await request('/api/hackathons/does-not-exist');
+    assert.equal(missing.code, 404);
+    assert.deepEqual(missing.body, { error: 'Not found' });
+    assert.equal(fullTableReads, fullTableReadsBeforeDetail);
+    assert.equal(slugQueries, slugQueriesBeforeDetail + 2);
+    assert.deepEqual(slugLimits, [1, 1]);
+    rows.push(row('special &% slug', days(5), 'open'));
+    result = await request('/api/hackathons/special%20%26%25%20slug');
+    assert.equal(result.code, 200);
+    assert.equal(result.body.slug, 'special &% slug');
+    assert.equal(fullTableReads, fullTableReadsBeforeDetail);
+    assert.equal(slugQueries, slugQueriesBeforeDetail + 3);
+    assert.deepEqual(slugLimits, [1, 1, 1]);
+    failSlugQuery = true;
+    result = await request('/api/hackathons/closing');
+    assert.equal(result.code, 503);
+    assert.deepEqual(result.body, { error: 'Service temporarily unavailable.' });
+    failSlugQuery = false;
+    result = await request('/api/hackathons/%');
+    assert.equal(result.code, 503);
+    assert.deepEqual(result.body, { error: 'Service temporarily unavailable.' });
     rows.push(row('invalid-date', new Date('invalid'), 'open'));
     result = await request('/api/hackathons?status=upcoming');
     const invalid = result.body.find((r: { slug: string }) => r.slug === 'invalid-date');

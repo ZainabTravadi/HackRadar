@@ -208,7 +208,16 @@ const HackathonDetail = () => {
                   <Button asChild size="sm" variant="outline" className="rounded-full border-border/70">
                     <a
                       href={`https://github.com/ZainabTravadi/HackRadar/issues/new?title=${encodeURIComponent(`[Data Issue] ${h.title}`)}&body=${encodeURIComponent(
-                        `I found a possible data issue with the following listing:\n\n- Title: ${h.title}\n- Source: ${h.platform}\n- Source URL: ${h.url}\n- Site slug: ${h.slug || ""}\n\nPlease describe the problem and any supporting links or screenshots here.`,
+                        [
+                          "I found a possible data issue with the following listing:",
+                          "",
+                          `- Title: ${h.title}`,
+                          `- Source: ${h.platform}`,
+                          `- Source URL: ${h.url}`,
+                          `- Site slug: ${h.slug || ""}`,
+                          "",
+                          "Please describe the problem and any supporting links or screenshots here.",
+                        ].join("\n"),
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
