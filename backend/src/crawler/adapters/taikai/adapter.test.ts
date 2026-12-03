@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
+
+import { TaikaiAdapter } from './adapter';
+import type { RawResponseSnapshot } from '../../core/types';
+import type { NewHackathon } from '../../../db/schema';
+
+const challenge = {
+  id: 'challenge-1',
+  slug: 'test-hackathon',
+  name: 'Test Hackathon',
+  shortDescription: 'A test hackathon',
+  organization: {
+    name: 'Test Organization',
+    slug: 'test-org',
+  },
+};
+
+function response(status: number, data: unknown): AxiosResponse {
+  return {
+    status,
+    statusText: String(status),
+    data,
+    headers: {},
+    config: { url: 'https://api.taikai.network/api/graphql' } as AxiosRequestConfig,
+  } as AxiosResponse;
+}
+
+class TestTaikaiAdapter extends TaikaiAdapter {
+  protected override async saveRawCrawl(_snapshot: RawResponseSnapshot): Promise<void> {}
+
+  protected override async delay(_ms: number): Promise<void> {}
+
+  protected override async persistListing(_item: NewHackathon): Promise<'new' | 'updated'> {
+    return 'new';
+  }
+}
+
+test('HTTP failures are counted as crawl failures', async (t) => {
+  t.mock.method(axios, 'request', async () => response(500, {
+    errors: [{ message: 'Sensitive server detail' }],
+  }));
+
+  const result = await new TestTaikaiAdapter().crawlListings();
+
+  assert.equal(result.failed, 1);
+  assert.equal(result.invalidPages, 1);
+  assert.equal(result.requests, 1);
+  assert.equal(result.pages, 1);
+  assert.equal(result.itemsFound, 0);
+});
+
+test('GraphQL errors without data are counted as failures', async (t) => {
+  t.mock.method(axios, 'request', async () => response(200, {
+    errors: [{ message: 'Sensitive GraphQL detail' }],
+  }));
+
+  const result = await new TestTaikaiAdapter().crawlListings();
+
+  assert.equal(result.failed, 1);
+  assert.equal(result.invalidPages, 1);
+  assert.equal(result.parserErrors, 1);
+  assert.equal(result.itemsFound, 0);
+});
+
+test('GraphQL errors with usable data process records as partial failures', async (t) => {
+  t.mock.method(axios, 'request', async () => response(200, {
+    data: {
+      challenges: [challenge],
+      challengesPageInfo: { pageCount: 1 },
+    },
+    errors: [{ message: 'Sensitive partial error detail' }],
+  }));
+
+  const result = await new TestTaikaiAdapter().crawlListings();
+
+  assert.equal(result.failed, 1);
+  assert.equal(result.itemsFound, 1);
+});
+
+test('valid empty GraphQL data is a successful empty crawl', async (t) => {
+  t.mock.method(axios, 'request', async () => response(200, {
+    data: {
+      challenges: [],
+      challengesPageInfo: { pageCount: 1 },
+    },
+  }));
+
+  const result = await new TestTaikaiAdapter().crawlListings();
+
+  assert.equal(result.failed, 0);
+  assert.equal(result.itemsFound, 0);
+  assert.equal(result.requests, 1);
+  assert.equal(result.invalidPages, 0);
+});
+
+test('valid GraphQL records continue through parsing and persistence', async (t) => {
+  t.mock.method(axios, 'request', async () => response(200, {
+    data: {
+      challenges: [challenge],
+      challengesPageInfo: { pageCount: 1 },
+    },
+  }));
+
+  const result = await new TestTaikaiAdapter().crawlListings();
+
+  assert.equal(result.failed, 0);
+  assert.equal(result.itemsFound, 1);
+  assert.equal(result.newItems, 1);
+});
+
+test('malformed GraphQL data is not treated as a valid empty result', async (t) => {
+  t.mock.method(axios, 'request', async () => response(200, {
+    data: {},
+  }));
+
+  const result = await new TestTaikaiAdapter().crawlListings();
+
+  assert.equal(result.failed, 1);
+  assert.equal(result.invalidPages, 1);
+  assert.equal(result.parserErrors, 1);
+  assert.equal(result.itemsFound, 0);
+});

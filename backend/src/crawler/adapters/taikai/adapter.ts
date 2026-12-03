@@ -3,7 +3,7 @@ import axios from 'axios';
 import { normalize } from '../../../pipeline/normalizer';
 import { BaseAdapter } from '../baseAdapter';
 import { storeRawCrawl } from '../../core/rawCrawlStore';
-import type { CrawlResult } from '../../core/types';
+import type { CrawlResult, RawResponseSnapshot } from '../../core/types';
 import { taikaiConfig } from './config';
 import { parseTaikaiPayload } from './parser';
 
@@ -49,17 +49,51 @@ export class TaikaiAdapter extends BaseAdapter {
     let updatedItems = 0;
     let duplicates = 0;
     let failed = 0;
+    let invalidPages = 0;
+    let parserErrors = 0;
     let totalResponseTime = 0;
     const seen = new Set<string>();
 
-    const firstPage = await this.fetchPage(0);
-    const firstPayload = firstPage.rawJson ? JSON.parse(firstPage.rawJson) : null;
-    const pageCount = Math.max(1, Number(firstPayload?.data?.challengesPageInfo?.pageCount ?? 1));
+    const snapshots: RawResponseSnapshot[] = [];
+
+    try {
+      snapshots.push(await this.fetchPage(0));
+    } catch {
+      console.error(JSON.stringify({
+        event: 'taikai_graphql_request_failed',
+        source: this.id,
+        page: 0,
+      }));
+      failed += 1;
+      invalidPages += 1;
+      requests += 1;
+      pages += 1;
+    }
+
+    const firstPayload = snapshots[0]?.rawJson
+      ? this.parseResponseJson(snapshots[0].rawJson)
+      : null;
+    const firstData = this.getGraphqlData(firstPayload);
+    const pageInfo = firstData?.challengesPageInfo as
+      | { pageCount?: number }
+      | undefined;
+    const pageCount = Math.max(1, Number(pageInfo?.pageCount ?? 1));
     const pagesToProcess = Math.min(pageCount, this.config.maxPages ?? pageCount);
-    const snapshots = [firstPage];
 
     for (let page = 1; page < pagesToProcess; page += 1) {
-      snapshots.push(await this.fetchPage(page));
+      try {
+        snapshots.push(await this.fetchPage(page));
+      } catch {
+        console.error(JSON.stringify({
+          event: 'taikai_graphql_request_failed',
+          source: this.id,
+          page,
+        }));
+        failed += 1;
+        invalidPages += 1;
+        requests += 1;
+        pages += 1;
+      }
     }
 
     for (const snapshot of snapshots) {
@@ -68,18 +102,46 @@ export class TaikaiAdapter extends BaseAdapter {
       totalResponseTime += snapshot.responseTimeMs;
       this.rawResponses.push(snapshot);
 
-      await storeRawCrawl({
-        source: this.id,
-        url: snapshot.url,
-        html: snapshot.rawHtml ?? null,
-        json: snapshot.rawJson ?? null,
-        headers: snapshot.headers,
-        statusCode: snapshot.statusCode,
-        responseTimeMs: snapshot.responseTimeMs,
-        timestamp: snapshot.timestamp,
-      });
+      await this.saveRawCrawl(snapshot);
 
-      const payload = snapshot.rawJson ? JSON.parse(snapshot.rawJson) : snapshot.rawHtml ?? '';
+      if (snapshot.statusCode < 200 || snapshot.statusCode >= 300) {
+        failed += 1;
+        invalidPages += 1;
+        console.error(JSON.stringify({
+          event: 'taikai_graphql_http_failure',
+          source: this.id,
+          statusCode: snapshot.statusCode,
+        }));
+        continue;
+      }
+
+      const payload = snapshot.rawJson
+        ? this.parseResponseJson(snapshot.rawJson)
+        : null;
+      const data = this.getGraphqlData(payload);
+      const hasGraphqlErrors = this.hasGraphqlErrors(payload);
+
+      if (!data) {
+        failed += 1;
+        invalidPages += 1;
+        parserErrors += 1;
+        console.error(JSON.stringify({
+          event: 'taikai_graphql_invalid_response',
+          source: this.id,
+          statusCode: snapshot.statusCode,
+        }));
+        continue;
+      }
+
+      if (hasGraphqlErrors) {
+        failed += 1;
+        console.error(JSON.stringify({
+          event: 'taikai_graphql_partial_failure',
+          source: this.id,
+          statusCode: snapshot.statusCode,
+        }));
+      }
+
       const parsed = this.createRawHackathons(payload);
       this.parsedItems.push(...parsed);
       itemsFound += parsed.length;
@@ -110,7 +172,7 @@ export class TaikaiAdapter extends BaseAdapter {
     const rejected = failed;
     const qualityScore = itemsFound > 0 ? Math.round((accepted / Math.max(1, itemsFound)) * 100) : 0;
 
-    console.info(`[${this.name}] quality accepted=${accepted} rejected=${rejected} duplicates=${duplicates} invalidPages=0 parserErrors=0 score=${qualityScore}%`);
+    console.info(`[${this.name}] quality accepted=${accepted} rejected=${rejected} duplicates=${duplicates} invalidPages=${invalidPages} parserErrors=${parserErrors} score=${qualityScore}%`);
 
     return {
       source: this.id,
@@ -125,22 +187,49 @@ export class TaikaiAdapter extends BaseAdapter {
       averageResponseTimeMs: requests > 0 ? Math.round(totalResponseTime / requests) : 0,
       accepted,
       rejected,
-      invalidPages: 0,
-      parserErrors: 0,
+      invalidPages,
+      parserErrors,
       qualityScore,
     };
   }
 
-  private async fetchPage(page: number): Promise<{
-    url: string;
-    method: string;
-    statusCode: number;
-    responseTimeMs: number;
-    timestamp: string;
-    headers: Record<string, string>;
-    rawHtml?: string;
-    rawJson?: string;
-  }> {
+  protected async saveRawCrawl(snapshot: RawResponseSnapshot): Promise<void> {
+    await storeRawCrawl({
+      source: this.id,
+      url: snapshot.url,
+      html: snapshot.rawHtml ?? null,
+      json: snapshot.rawJson ?? null,
+      headers: snapshot.headers,
+      statusCode: snapshot.statusCode,
+      responseTimeMs: snapshot.responseTimeMs,
+      timestamp: snapshot.timestamp,
+    });
+  }
+
+  private parseResponseJson(rawJson: string): Record<string, unknown> | null {
+    try {
+      const parsed: unknown = JSON.parse(rawJson);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? parsed as Record<string, unknown>
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private getGraphqlData(payload: Record<string, unknown> | null): Record<string, unknown> | null {
+    const data = payload?.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+
+    const graphqlData = data as Record<string, unknown>;
+    return Array.isArray(graphqlData.challenges) ? graphqlData : null;
+  }
+
+  private hasGraphqlErrors(payload: Record<string, unknown> | null): boolean {
+    return Array.isArray(payload?.errors) && payload.errors.length > 0;
+  }
+
+  private async fetchPage(page: number): Promise<RawResponseSnapshot> {
     const startedAt = Date.now();
     const response = await axios.request({
       method: 'POST',
@@ -173,7 +262,11 @@ export class TaikaiAdapter extends BaseAdapter {
       responseTimeMs: elapsed,
       timestamp: new Date().toISOString(),
       headers,
-      rawJson: typeof response.data === 'object' ? JSON.stringify(response.data) : undefined,
+      rawJson: typeof response.data === 'string'
+        ? response.data
+        : typeof response.data === 'object'
+          ? JSON.stringify(response.data)
+          : undefined,
       rawHtml: typeof response.data === 'string' ? response.data : undefined,
     };
   }
