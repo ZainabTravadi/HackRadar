@@ -158,3 +158,35 @@ test('existing validate admission behavior is independent of advisory evidence',
   assert.deepEqual(validator.validate(raw), []);
   assert.ok(validator.validate({ ...raw, title: '' }).length > 0);
 });
+
+
+test('accepts legitimate event titles containing navigation keywords', () => {
+  const validator = new Validator();
+  for (const title of [
+    'Community Security Hackathon',
+    'Global Community Security Hackathon',
+    'Developer Community Hackathon',
+    'Cybersecurity Innovation Challenge',
+    'Community Events Security Innovation Hackathon',
+  ]) {
+    assert.deepEqual(validator.validate(createRaw({ title })), [], title);
+  }
+});
+
+test('rejects exact generic navigation titles', () => {
+  const validator = new Validator();
+  for (const title of [
+    'community', 'security', 'login', 'pricing',
+    'dashboard', 'community events', 'hackathon directory',
+  ]) {
+    const issues = validator.validate(createRaw({ title }));
+    assert.ok(issues.length > 0, title);
+  }
+});
+
+test('matches exact navigation titles without case sensitivity', () => {
+  const validator = new Validator();
+  for (const title of ['CoMmUnItY', 'SeCuRiTy', 'LoGiN', 'CoMmUnItY EvEnTs']) {
+    assert.ok(validator.validate(createRaw({ title })).length > 0, title);
+  }
+});

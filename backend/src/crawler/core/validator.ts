@@ -324,15 +324,15 @@ export class Validator {
   }
 
   private isBlockedTitle(title: string): boolean {
-    const normalized = title.toLowerCase();
-    return this.blockedTitleTerms.some((term) => normalized === term || normalized.includes(term));
+    const normalized = title.toLowerCase().replace(/\s+/g, ' ').trim();
+    return this.blockedTitleTerms.some((term) => normalized === term);
   }
 
   private isNavigationPage(title: string, url: string): boolean {
-    const normalizedTitle = title.toLowerCase();
+    const normalizedTitle = title.toLowerCase().replace(/\s+/g, ' ').trim();
     const normalizedUrl = url.toLowerCase();
     return this.navigationPagePatterns.some(
-      (pattern) => normalizedTitle.includes(pattern) || normalizedUrl.includes(pattern)
+      (pattern) => normalizedTitle === pattern || normalizedUrl.includes(pattern)
     );
   }
 
