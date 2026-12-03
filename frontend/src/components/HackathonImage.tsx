@@ -11,9 +11,9 @@ type HackathonImageProps = {
 };
 
 export function HackathonImage({ src, alt, className, fallbackClassName }: HackathonImageProps) {
-  const [hasError, setHasError] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const hasSrc = typeof src === "string" && src.trim().length > 0;
-  const shouldRenderFallback = !hasSrc || hasError;
+  const shouldRenderFallback = !hasSrc || failedSrc === src;
 
   if (shouldRenderFallback) {
     return (
@@ -36,9 +36,10 @@ export function HackathonImage({ src, alt, className, fallbackClassName }: Hacka
 
   return (
     <img
-      src={src ?? undefined}
+      key={src}
+      src={src}
       alt={alt}
-      onError={() => setHasError(true)}
+      onError={() => setFailedSrc(src)}
       className={cn("aspect-[16/9] w-full rounded-[1.25rem] border border-border/70 object-cover", className)}
     />
   );
