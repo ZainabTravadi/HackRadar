@@ -29,7 +29,7 @@ import { logPrivacySafeFailure } from './utils/safeLog';
 import {
   getFellowshipContributor,
   getFellowshipLeaderboard,
-  getPublicContributors,
+  getPublicContributorsResult,
   recordMergedContribution,
   type RecordContributionInput,
 } from './services/fellowship';
@@ -493,13 +493,20 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (url.pathname === '/api/contributors' && req.method === 'GET') {
-    const contributors = await getPublicContributors();
-    sendJson(res, 200, {
-      updatedAt: new Date().toISOString(),
-      contributors,
-    }, origin);
-    return;
-  }
+      const result = await getPublicContributorsResult();
+      sendJson(
+        res,
+        200,
+        {
+          updatedAt: new Date().toISOString(),
+          contributors: result.contributors,
+          partial: result.partial,
+        },
+        origin,
+      );
+      return;
+
+    }
 
   if (url.pathname === '/api/fellowship/leaderboard' && req.method === 'GET') {
     const leaderboard = await getFellowshipLeaderboard();

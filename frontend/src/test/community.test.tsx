@@ -5,14 +5,31 @@ import type { ReactElement } from "react";
 
 import Leaderboard from "@/pages/Leaderboard";
 import Contributors from "@/pages/Contributors";
-import type { FellowshipLeaderboardEntry, PublicContributor } from "@/data/community";
+import type {
+  FellowshipLeaderboardEntry,
+  PublicContributor,
+} from "@/data/community";
 
-const leaderboardState = vi.hoisted(() => ({ data: [] as FellowshipLeaderboardEntry[], isLoading: false, isError: false, refetch: vi.fn() }));
-const contributorsState = vi.hoisted(() => ({ data: [] as PublicContributor[], isLoading: false, isError: false, refetch: vi.fn() }));
+const leaderboardState = vi.hoisted(() => ({
+  data: [] as FellowshipLeaderboardEntry[],
+  isLoading: false,
+  isError: false,
+  refetch: vi.fn(),
+}));
+const contributorsState = vi.hoisted(() => ({
+  data: [] as PublicContributor[],
+  partial: false,
+  isLoading: false,
+  isError: false,
+  refetch: vi.fn(),
+}));
 
 vi.mock("@/data/community", () => ({
   useLeaderboard: () => leaderboardState,
-  useContributors: () => contributorsState,
+  useContributors: () => ({
+    ...contributorsState,
+    data: { contributors: contributorsState.data, partial: contributorsState.partial },
+  }),
 }));
 
 function renderWithRouter(node: ReactElement) {
@@ -26,6 +43,7 @@ describe("community pages", () => {
     leaderboardState.isError = false;
     leaderboardState.refetch = vi.fn();
     contributorsState.data = [];
+    contributorsState.partial = false;
     contributorsState.isLoading = false;
     contributorsState.isError = false;
     contributorsState.refetch = vi.fn();
@@ -95,10 +113,16 @@ describe("community pages", () => {
     renderWithRouter(<Leaderboard />);
 
     expect(screen.getByText(/Fellowship leaderboard/i)).toBeInTheDocument();
-    expect(screen.getAllByText("#1", { exact: true }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: /@alpha/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("#1", { exact: true }).length).toBeGreaterThan(
+      0,
+    );
+    expect(
+      screen.getAllByRole("link", { name: /@alpha/i }).length,
+    ).toBeGreaterThan(0);
     expect(screen.getByText("+5", { selector: "div" })).toBeInTheDocument();
-    expect(screen.getByText(/Points are awarded for merged, difficulty-rated work/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Points are awarded for merged, difficulty-rated work/i),
+    ).toBeInTheDocument();
   });
 
   it("renders empty leaderboard state", () => {
@@ -149,11 +173,42 @@ describe("community pages", () => {
 
     renderWithRouter(<Contributors />);
 
-    expect(screen.getByRole("heading", { name: /The HackRadar contributor directory/i })).toBeInTheDocument();
-    expect(screen.getAllByText("HackRadar Contributor", { exact: true }).length).toBeGreaterThan(0);
-    expect(screen.getByText("HackRadar Fellowship", { selector: "div" })).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: /@alpha/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: /@bob/i }).length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("heading", {
+        name: /The HackRadar contributor directory/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText("HackRadar Contributor", { exact: true }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText("HackRadar Fellowship", { selector: "div" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: /@alpha/i }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole("link", { name: /@bob/i }).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("shows a warning when contributor results are partial", () => {
+    contributorsState.data = [{
+      githubUsername: "alpha",
+      displayName: "Alpha Example",
+      avatarUrl: "https://example.com/a.png",
+      profileUrl: "https://github.com/alpha",
+      contributions: 4,
+      mergedPrs: 1,
+      isFellowshipMember: false,
+      contributionAreas: [],
+    }];
+    contributorsState.partial = true;
+
+    renderWithRouter(<Contributors />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(/Some contributor pages could not be loaded/i);
+    expect(screen.getByRole("link", { name: /@alpha/i })).toBeInTheDocument();
   });
 
   it("renders contributor empty and error states", () => {
