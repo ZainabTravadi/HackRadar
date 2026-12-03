@@ -54,7 +54,6 @@ const ONLINE_KEYWORDS = [
   'live stream',
   'google meet',
   'microsoft teams',
-  'teams',
   'slack',
   'twitch',
   'youtube live',
@@ -221,21 +220,27 @@ export function classifyThemes(text: string): string[] {
   return matchedThemes.length > 0 ? matchedThemes : ['open'];
 }
 
+// Match complete words or phrases, not incidental substrings.
+function matchesModeKeyword(text: string, keyword: string): boolean {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(text);
+}
+
 // Detects participation mode from location/description language.
 export function detectMode(text: string): Mode {
   const normalizedText = text.toLowerCase();
 
-  const hasHybrid = HYBRID_KEYWORDS.some((keyword) => normalizedText.includes(keyword)) ||
+  const hasHybrid = HYBRID_KEYWORDS.some((keyword) => matchesModeKeyword(normalizedText, keyword)) ||
     /(online|virtual|remote).*(in[- ]person|onsite|venue|location|campus|city|address|room|hall|hotel|office|studio)/i.test(normalizedText) ||
     /(in[- ]person|onsite|venue|location|campus|city|address|room|hall|hotel|office|studio).*(online|virtual|remote)/i.test(normalizedText);
   if (hasHybrid) {
     return 'hybrid';
   }
 
-  const hasOnline = ONLINE_KEYWORDS.some((keyword) => normalizedText.includes(keyword)) ||
-    /(remote|virtual|online|zoom|discord|teams|livestream|stream|youtube live|twitch|airmeet|hopin|gather)/i.test(normalizedText);
-  const hasInPerson = IN_PERSON_KEYWORDS.some((keyword) => normalizedText.includes(keyword)) ||
-    /(venue|address|location|city|campus|room|hall|building|hotel|office|studio|lab|center|centre|university|college|arena|stadium|museum|coworking)/i.test(normalizedText);
+  const hasOnline = ONLINE_KEYWORDS.some((keyword) => matchesModeKeyword(normalizedText, keyword)) ||
+    /\b(remote|virtual|online|zoom|discord|livestream|stream|youtube live|twitch|airmeet|hopin|gather)\b/i.test(normalizedText);
+  const hasInPerson = IN_PERSON_KEYWORDS.some((keyword) => matchesModeKeyword(normalizedText, keyword)) ||
+    /\b(venue|address|location|city|campus|room|hall|building|hotel|office|studio|lab|center|centre|university|college|arena|stadium|museum|coworking)\b/i.test(normalizedText);
 
   if (hasOnline && hasInPerson) {
     return 'hybrid';
