@@ -212,7 +212,14 @@ export function classifyThemes(text: string): string[] {
       continue;
     }
 
-    const hasMatch = keywords.some((keyword) => normalizedText.includes(keyword));
+    const hasMatch = keywords.some((keyword) => {
+      if (keyword.length <= 3) {
+        const words = normalizedText.split(/[^a-z0-9]+/);
+        return words.includes(keyword);
+      }
+
+      return normalizedText.includes(keyword);
+    });
     if (hasMatch) {
       matchedThemes.push(theme);
     }
