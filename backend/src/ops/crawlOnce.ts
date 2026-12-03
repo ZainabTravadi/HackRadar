@@ -1,4 +1,5 @@
 import { closeDatabasePool } from '../db';
+import { summarizeCrawlResults } from './crawlJobSummary';
 import { completeCrawlJobRun, markTimedOutCrawlJobRuns, startCrawlJobRun } from '../services/crawlJobRuns';
 import { randomUUID } from 'node:crypto';
 
@@ -26,13 +27,10 @@ async function main(): Promise<void> {
   try {
     const results = await productionScheduler.runFullCycle();
     const summary = {
-      success: results.filter((result) => result.success).length,
-      failed: results.filter((result) => !result.success).length,
-      skipped: results.filter((result) => result.skipped).length,
-      totalSources: results.length,
+      ...summarizeCrawlResults(results),
       timestamp: new Date().toISOString(),
     };
-    const status = summary.failed > 0 ? 'failed' : summary.skipped > 0 ? 'skipped' : 'succeeded';
+    const status = summary.status;
     await completeCrawlJobRun(jobId, status, {
       total: summary.totalSources,
       succeeded: summary.success,
