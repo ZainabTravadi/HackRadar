@@ -65,3 +65,107 @@ export function writeSavedSearches(searches: SavedSearch[]): boolean {
     return false;
   }
 }
+
+
+function sameSearch(a: SavedSearch | undefined, b: SavedSearch | undefined): boolean {
+  if (!a || !b) return a === b;
+
+  return (
+    a.id === b.id &&
+    a.name === b.name &&
+    a.createdAt === b.createdAt &&
+    a.filters.query === b.filters.query &&
+    a.filters.mode === b.filters.mode &&
+    a.filters.theme === b.filters.theme &&
+    a.filters.status === b.filters.status &&
+    a.filters.country === b.filters.country &&
+    a.filters.sort === b.filters.sort
+  );
+}
+
+export function reconcileSavedSearches(
+  base: SavedSearch[],
+  proposed: SavedSearch[],
+  latest: SavedSearch[],
+): { searches: SavedSearch[]; conflict: boolean } {
+  const baseMap = new Map(base.map((item) => [item.id, item]));
+  const proposedMap = new Map(proposed.map((item) => [item.id, item]));
+  const latestMap = new Map(latest.map((item) => [item.id, item]));
+  const ids = new Set([...baseMap.keys(), ...proposedMap.keys(), ...latestMap.keys()]);
+  const merged = new Map<string, SavedSearch>();
+  let conflict = false;
+
+  for (const id of ids) {
+    const original = baseMap.get(id);
+    const local = proposedMap.get(id);
+    const remote = latestMap.get(id);
+
+    if (!original) {
+      if (local && remote && !sameSearch(local, remote)) {
+        merged.set(id, remote);
+        conflict = true;
+      } else if (local || remote) {
+        merged.set(id, remote ?? local!);
+      }
+      continue;
+    }
+
+    if (!local && !remote) continue;
+
+    if (!local) {
+      if (!sameSearch(remote, original)) {
+        merged.set(id, remote!);
+        conflict = true;
+      }
+      continue;
+    }
+
+    if (!remote) {
+      if (!sameSearch(local, original)) conflict = true;
+      continue;
+    }
+
+    if (sameSearch(local, original)) {
+      merged.set(id, remote);
+    } else if (sameSearch(remote, original) || sameSearch(local, remote)) {
+      merged.set(id, local);
+    } else {
+      merged.set(id, remote);
+      conflict = true;
+    }
+  }
+
+  const orderedIds = [
+    ...latest.map((item) => item.id),
+    ...proposed.map((item) => item.id),
+  ];
+  const seen = new Set<string>();
+  const searches: SavedSearch[] = [];
+
+  for (const id of orderedIds) {
+    const item = merged.get(id);
+    if (item && !seen.has(id)) {
+      searches.push(item);
+      seen.add(id);
+    }
+  }
+
+  return { searches, conflict };
+}
+
+export function commitSavedSearches(
+  base: SavedSearch[],
+  proposed: SavedSearch[],
+): { searches: SavedSearch[]; conflict: boolean; error: boolean } {
+  const latest = readSavedSearches();
+  if (latest.error) {
+    return { searches: latest.searches, conflict: false, error: true };
+  }
+
+  const result = reconcileSavedSearches(base, proposed, latest.searches);
+  if (!writeSavedSearches(result.searches)) {
+    return { searches: latest.searches, conflict: false, error: true };
+  }
+
+  return { ...result, error: false };
+}
