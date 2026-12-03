@@ -66,8 +66,8 @@ export function sortHackathons<T extends HackathonSortFields>(
     const bDeadline = validTime(resolveHackathonDeadline(b));
 
     if (sort === 'closing') {
-      const aDate = aDeadline ?? validTime(a.updatedAt);
-      const bDate = bDeadline ?? validTime(b.updatedAt);
+      const aDate = aDeadline;
+      const bDate = bDeadline;
       const comparison = compareTimes(aDate, bDate);
       return comparison !== 0 ? comparison : compareSlug(a, b);
     }

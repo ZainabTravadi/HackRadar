@@ -72,6 +72,26 @@ assert.deepEqual(
   ['delta', 'alpha', 'beta', 'gamma'],
 );
 
+const missingDeadlineWithRecentUpdate: HackathonSortFields = {
+  ...rows[0],
+  slug: 'undated-recent',
+  updatedAt: date('2026-01-10'),
+  registrationDeadline: null,
+  submissionDeadline: null,
+  endDate: null,
+};
+
+const datedWithOlderUpdate: HackathonSortFields = {
+  ...rows[0],
+  slug: 'dated',
+  updatedAt: date('2026-01-01'),
+  registrationDeadline: date('2026-02-01'),
+};
+
+assert.deepEqual(
+  sortHackathons([missingDeadlineWithRecentUpdate, datedWithOlderUpdate], 'closing').map((row) => row.slug),
+  ['dated', 'undated-recent'],
+);
 const reversed = [...rows].reverse();
 assert.deepEqual(
   sortHackathons(rows, 'name-asc').map((row) => row.slug),
@@ -95,5 +115,4 @@ assert.deepEqual(sortHackathons(equalTimes, 'newest').map((row) => row.slug), ['
 const missingTime = { ...rows[0], slug: 'missing', updatedAt: null as unknown as Date, registrationDeadline: null, submissionDeadline: null, endDate: null };
 assert.equal(sortHackathons([missingTime, rows[0]], 'closing')[1].slug, 'missing');
 assert.equal(sortHackathons([missingTime, rows[0]], 'newest')[1].slug, 'missing');
-
 console.log('Hackathon sorting tests passed');
