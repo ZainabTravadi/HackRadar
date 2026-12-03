@@ -232,7 +232,7 @@ const Hackathons = ({
   };
 
   const quickModes = ["all", "Online", "In-person", "Hybrid"];
-  const quickStatuses = ["all", "Open", "Closing Soon", "Ended"];
+  const quickStatuses = ["all", "Open", "Closing Soon", "Ended", "Upcoming"];
 
   return (
     <Layout>
@@ -437,6 +437,7 @@ const Hackathons = ({
                           <SelectItem value="Open">Open</SelectItem>
                           <SelectItem value="Closing Soon">Closing Soon</SelectItem>
                           <SelectItem value="Ended">Ended</SelectItem>
+                          <SelectItem value="Upcoming">Upcoming</SelectItem>
                         </SelectContent>
                       </Select>
                     </FilterGroup>

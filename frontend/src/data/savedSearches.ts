@@ -17,7 +17,7 @@ export type SavedSearch = {
 const STORAGE_KEY = "hackradar:saved-searches";
 const defaults: SavedSearchFilters = { query: "", mode: "all", theme: "all", status: "all", country: "all", sort: "closing" };
 const modes = ["all", "Online", "In-person", "Hybrid"];
-const statuses = ["all", "Open", "Closing Soon", "Ended"];
+const statuses = ["all", "Open", "Closing Soon", "Ended", "Upcoming"];
 const sorts = ["closing", "newest", "deadline-latest", "name-asc", "name-desc"];
 
 // Invalid records are never silently overwritten: valid records remain readable,

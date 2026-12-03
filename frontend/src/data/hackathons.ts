@@ -6,7 +6,7 @@ import { computeHackathonStatus, resolveHackathonDeadline } from "@/lib/hackatho
 
 export type Platform = string;
 export type Mode = "Online" | "In-person" | "Hybrid" | "Unknown";
-export type Status = "Open" | "Closing Soon" | "Ended";
+export type Status = "Open" | "Closing Soon" | "Ended" | "Upcoming";
 
 export interface Hackathon {
   slug: string;
@@ -245,5 +245,6 @@ function computeDisplayStatus(dates: DeadlineFields): Status {
 
   if (status === "ended") return "Ended";
   if (status === "closing_soon") return "Closing Soon";
+  if (status === "upcoming") return "Upcoming";
   return "Open";
 }

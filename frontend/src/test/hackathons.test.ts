@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { HackathonCard } from "../components/HackathonCard";
 import { HackathonImage } from "../components/HackathonImage";
-import { filterHackathons, sortHackathons, type Hackathon } from "../data/hackathons";
+import { filterHackathons, sortHackathons, getStatus, getDeadlineInfo, type Hackathon } from "../data/hackathons";
 import { formatHackathonDate } from "@/lib/date";
 
 const sampleHackathons: Hackathon[] = [
