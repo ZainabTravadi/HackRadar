@@ -69,7 +69,6 @@ function mapChallengeToRawHackathon(challenge: Record<string, unknown>): RawHack
   const orgSlug = String(organization?.slug ?? '').trim();
   const orgName = String(organization?.name ?? '').trim();
   const shortDescription = String(challenge.shortDescription ?? '').trim();
-  const prize = formatPrize(challenge.prize, challenge.prizeCurrency);
   const imageUrl = extractImageUrl(challenge);
   const sourceUrl = buildSourceUrl(orgSlug, slug);
   const steps = Array.isArray(challenge.steps) ? challenge.steps : [];
@@ -138,8 +137,18 @@ function formatPrize(prize: unknown, currency: unknown): string | undefined {
     return undefined;
   }
 
-  const currencyName = String((currency as Record<string, unknown> | null)?.name ?? '').trim();
-  return currencyName ? `$${amount.toLocaleString()} ${currencyName}` : `$${amount.toLocaleString()}`;
+  const currencyName = currency && typeof currency === 'object' && !Array.isArray(currency)
+    ? String((currency as Record<string, unknown>).name ?? '').trim()
+    : '';
+  const formattedAmount = amount.toLocaleString();
+
+  if (/^(USD|US DOLLARS?)$/i.test(currencyName)) {
+    return `$${formattedAmount} USD`;
+  }
+
+  return currencyName
+    ? `${formattedAmount} ${currencyName}`
+    : formattedAmount;
 }
 
 function formatPrizeText(prize: unknown, currency: unknown): string | undefined {
@@ -156,13 +165,19 @@ function parseDate(value: string): Date | undefined {
 }
 
 function toIntegerOrUndefined(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return Math.trunc(value);
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
   }
 
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Number(value.replace(/,/g, '').trim());
-    return Number.isNaN(parsed) ? undefined : Math.trunc(parsed);
+  if (typeof value === 'string') {
+    const normalized = value.trim();
+
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(normalized)) {
+      return undefined;
+    }
+
+    const parsed = Number(normalized.replace(/,/g, ''));
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.trunc(parsed) : undefined;
   }
 
   return undefined;
