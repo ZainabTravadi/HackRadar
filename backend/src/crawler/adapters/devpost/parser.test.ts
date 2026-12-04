@@ -8,7 +8,7 @@ const validHackathon = {
   title: 'AI Buildathon',
   url: 'https://devpost.com/hackathons/ai-buildathon',
   tagline: 'Build useful AI tools',
-  submission_period_dates: 'Jan 1, 2027 - Jan 31, 2027',
+  submission_period_dates: '2027-01-01T00:00:00Z - 2027-01-31T00:00:00Z',
   prize_amount: '$5,000',
   registrations_count: '1,200',
   location: 'Online',
@@ -41,6 +41,10 @@ test('Devpost parser skips null and malformed records while preserving valid rec
   assert.equal(parsed[0]?.sourceUrl, validHackathon.url);
   assert.equal(parsed[0]?.description, 'Build useful AI tools');
   assert.equal(parsed[0]?.organizerName, 'Example Org');
+  assert.equal(parsed[0]?.locationText, 'Online');
+  assert.equal(parsed[0]?.prizeText, '$5,000');
+  assert.equal(parsed[0]?.startDate?.toISOString(), '2027-01-01T00:00:00.000Z');
+  assert.equal(parsed[0]?.submissionDeadline?.toISOString(), '2027-01-31T00:00:00.000Z');
   assert.equal(parsed[0]?.participantCount, 1200);
 });
 
@@ -62,12 +66,43 @@ test('Devpost parser returns an empty list for invalid payload shapes', () => {
   }
 });
 
+test('Devpost parser skips unusable event URLs and registration counts', () => {
+  const parsed = parseDevpostPayload({
+    hackathons: [
+      validHackathon,
+      { ...validHackathon, id: 124, url: 'not a URL' },
+      { ...validHackathon, id: 125, url: 'mailto:team@example.com' },
+      { ...validHackathon, id: 126, registrations_count: 'Infinity' },
+      { ...validHackathon, id: 127, registrations_count: '12,00' },
+      { ...validHackathon, id: 128, registrations_count: -10 },
+      { ...validHackathon, id: 129, registrations_count: '2,147,483,648' },
+      { ...validHackathon, id: 130, registrations_count: '12' },
+    ],
+  });
+
+  assert.deepEqual(parsed.map(({ sourceId, participantCount }) => [sourceId, participantCount]), [
+    ['123', 1200],
+    ['130', 12],
+  ]);
+});
+
+test('Devpost parser keeps listings with blank optional fields', () => {
+  const [item] = parseDevpostPayload({
+    hackathons: [{ ...validHackathon, tagline: null, prize_amount: ' ', registrations_count: ' ' }],
+  });
+
+  assert.equal(item?.sourceId, '123');
+  assert.equal(item?.description, validHackathon.title);
+  assert.equal(item?.prizeText, '');
+  assert.equal(item?.participantCount, undefined);
+});
+
 test('Devpost parser keeps valid records surrounding malformed entries', () => {
   const secondHackathon = {
     ...validHackathon,
     id: 'second-event',
     title: 'Second Buildathon',
-    url: 'https://devpost.com/hackathons/second-buildathon',
+    url: 'https://second-buildathon.devpost.com/',
   };
 
   const parsed = parseDevpostPayload({
@@ -76,4 +111,5 @@ test('Devpost parser keeps valid records surrounding malformed entries', () => {
 
   assert.equal(parsed.length, 2);
   assert.deepEqual(parsed.map((item) => item.sourceId), ['123', 'second-event']);
+  assert.equal(parsed[1]?.sourceUrl, secondHackathon.url);
 });
