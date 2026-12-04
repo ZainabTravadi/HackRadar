@@ -76,9 +76,17 @@ export abstract class BaseAdapter implements SourceAdapter {
     };
   }
 
-  async crawlListings(signal?: AbortSignal): Promise<CrawlResult> {
-    const startedAt = Date.now();
+  protected resetCrawlState(): void {
+    this.rawResponses = [];
+    this.parsedItems = [];
+    this.normalizedItems = [];
     this.qualityMetrics = this.initQualityMetrics();
+  }
+
+  async crawlListings(signal?: AbortSignal): Promise<CrawlResult> {
+    signal?.throwIfAborted();
+    this.resetCrawlState();
+    const startedAt = Date.now();
     let requests = 0;
     let pages = 0;
     let itemsFound = 0;
@@ -109,7 +117,8 @@ export abstract class BaseAdapter implements SourceAdapter {
           statusCode: response.statusCode,
           responseTimeMs: response.responseTimeMs,
           timestamp: response.timestamp,
-        });
+        }, signal);
+        signal?.throwIfAborted();
 
         const parsed = this.parseResponse(response);
         this.parsedItems.push(...parsed);
@@ -141,7 +150,7 @@ export abstract class BaseAdapter implements SourceAdapter {
             continue;
           }
           if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
-          const outcome = await this.persistListing(normalized);
+          const outcome = await this.persistListing(normalized, signal);
           seen.add(identity);
           if (outcome === 'new') newItems += 1;
           else updatedItems += 1;
@@ -204,10 +213,13 @@ export abstract class BaseAdapter implements SourceAdapter {
 
   // Insert against the database identity first so concurrent crawls cannot both
   // count the same listing as new. Preserve unrelated fields on existing listings.
-  protected async persistListing(item: NewHackathon): Promise<'new' | 'updated'> {
-    const insert = (value: NewHackathon) => db.insert(hackathons).values(value).onConflictDoNothing({
-      target: [hackathons.source, hackathons.sourceId],
-    }).returning({ id: hackathons.id });
+  protected async persistListing(item: NewHackathon, signal?: AbortSignal): Promise<'new' | 'updated'> {
+    const insert = (value: NewHackathon) => {
+      signal?.throwIfAborted();
+      return db.insert(hackathons).values(value).onConflictDoNothing({
+        target: [hackathons.source, hackathons.sourceId],
+      }).returning({ id: hackathons.id });
+    };
     let inserted: { id: string }[];
     try {
       inserted = await insert(item);
@@ -223,6 +235,7 @@ export abstract class BaseAdapter implements SourceAdapter {
     }
     if (inserted.length) return 'new';
 
+    signal?.throwIfAborted();
     await db.update(hackathons)
       .set({
         updatedAt: new Date(),
@@ -262,12 +275,13 @@ export abstract class BaseAdapter implements SourceAdapter {
   }
 
   async crawlListingsIncremental(signal?: AbortSignal): Promise<CrawlResult> {
+    signal?.throwIfAborted();
+    this.resetCrawlState();
     const state = await crawlStateService.getState(this.id);
     if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
     const conditionalHeaders = state ? { etag: state.etag, lastModified: state.lastModified?.toISOString() } : undefined;
 
     const startedAt = Date.now();
-    this.qualityMetrics = this.initQualityMetrics();
     let requests = 0;
     let pages = 0;
     let itemsFound = 0;
@@ -299,7 +313,8 @@ export abstract class BaseAdapter implements SourceAdapter {
           statusCode: response.statusCode,
           responseTimeMs: response.responseTimeMs,
           timestamp: response.timestamp,
-        });
+        }, signal);
+        signal?.throwIfAborted();
 
         if (response.statusCode === 304) {
           skippedUnchanged += 1;
@@ -334,7 +349,7 @@ export abstract class BaseAdapter implements SourceAdapter {
             continue;
           }
           if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
-          const outcome = await this.persistListing(normalized);
+          const outcome = await this.persistListing(normalized, signal);
           seen.add(identity);
           if (outcome === 'new') newItems += 1;
           else updatedItems += 1;
@@ -452,9 +467,10 @@ export abstract class BaseAdapter implements SourceAdapter {
     return this.parsedItems;
   }
 
-  async normalize(): Promise<NewHackathon[]> {
+  async normalize(signal?: AbortSignal): Promise<NewHackathon[]> {
     this.normalizedItems = [];
     for (const item of this.parsedItems) {
+      signal?.throwIfAborted();
       const isDuplicate = await this.deduplicator.isDuplicate(this.id, item.sourceId, item.sourceUrl);
       if (isDuplicate) {
         continue;

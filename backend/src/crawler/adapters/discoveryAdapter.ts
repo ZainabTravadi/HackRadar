@@ -83,11 +83,11 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
           statusCode: response.statusCode,
           responseTimeMs: response.responseTimeMs,
           timestamp: response.timestamp,
-        });
+        }, signal);
 
         // Discovery sources only discover URLs, they don't parse events
         if (response.rawHtml) {
-          this.discoveryMetrics = await collectDiscoveryMetrics(response.rawHtml, response.url, this.id);
+          this.discoveryMetrics = await collectDiscoveryMetrics(response.rawHtml, response.url, this.id, signal);
         }
       } catch (error: unknown) {
         if (signal?.aborted) throw error;

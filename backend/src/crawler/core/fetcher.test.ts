@@ -8,6 +8,8 @@ import { DiscoveryAdapter } from '../adapters/discoveryAdapter';
 import { ProductionScheduler } from './productionScheduler';
 import { sourceIntervalService } from './sourceIntervals';
 import { crawlStateService } from './crawlState';
+import { distributedLockService } from './distributedLock';
+import type { CrawlResult } from './types';
 
 function response(status: number, headers: Record<string, string> = {}): AxiosResponse {
   return {
@@ -205,6 +207,8 @@ test('both adapter paths stop after shared fetcher exhaustion and propagate fail
 });
 
 test('scheduler records success after a retry and failure after exhaustion', async (t) => {
+  t.mock.method(distributedLockService, 'acquire', async () => ({ acquired: true, lockId: 'test-lease' }));
+  t.mock.method(distributedLockService, 'release', async () => true);
   t.mock.method(sourceIntervalService, 'getConfig', async () => ({ retryMaxAttempts: 1, requestTimeoutMs: 1000 } as Awaited<ReturnType<typeof sourceIntervalService.getConfig>>));
   t.mock.method(crawlStateService, 'recordCrawlStart', async () => undefined);
   t.mock.method(crawlStateService, 'recordCrawlSuccess', async () => undefined);
@@ -228,55 +232,98 @@ test('scheduler records success after a retry and failure after exhaustion', asy
   assert.equal(failure.getCalls(), 3);
 });
 
-test('scheduler waits for an aborted crawl to settle before completing timeout', async () => {
-  const scheduler = new ProductionScheduler();
-  const internal = scheduler as unknown as {
-    withTimeout: <T>(
-      operation: (signal: AbortSignal) => Promise<T>,
-      timeoutMs: number,
-      source: string,
-    ) => Promise<T>;
-  };
+for (const settlesBeforeRetry of [true, false]) {
+  test(`scheduler contains late crawl work (settles before retry: ${settlesBeforeRetry})`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    t.mock.method(sourceIntervalService, 'getConfig', async () => ({
+      requestTimeoutMs: 1, retryMaxAttempts: 2, retryBaseBackoffMs: 20,
+    } as Awaited<ReturnType<typeof sourceIntervalService.getConfig>>));
+    t.mock.method(crawlStateService, 'recordCrawlStart', async () => undefined);
+    t.mock.method(crawlStateService, 'recordCrawlSuccess', async () => undefined);
+    const failure = t.mock.method(crawlStateService, 'recordCrawlFailure', async () => undefined);
 
-  let aborted = false;
-  let settled = false;
-  let rejected = false;
-  let releaseOperation!: () => void;
+    let leased = false;
+    t.mock.method(distributedLockService, 'acquire', async () => {
+      if (leased) return { acquired: false, error: 'Source lease already held' };
+      leased = true;
+      return { acquired: true, lockId: 'test-lease' };
+    });
+    t.mock.method(distributedLockService, 'release', async () => {
+      leased = false;
+      return true;
+    });
 
-  const operationGate = new Promise<void>((resolve) => {
-    releaseOperation = resolve;
+    let finishFirstAttempt!: () => void;
+    const firstAttempt = new Promise<void>((resolve) => { finishFirstAttempt = resolve; });
+    let firstSignal: AbortSignal | undefined;
+    let listingCalls = 0;
+    let detailCalls = 0;
+    const result: CrawlResult = {
+      source: 'test', pages: 1, itemsFound: 0, newItems: 0, updatedItems: 0,
+      duplicates: 0, failed: 0, durationMs: 0, requests: 1, averageResponseTimeMs: 0,
+    };
+    const adapter = {
+      id: 'test',
+      crawlListings: async (signal: AbortSignal) => {
+        if (++listingCalls === 1) {
+          firstSignal = signal;
+          await firstAttempt;
+        }
+        return result;
+      },
+      crawlDetails: async () => {
+        detailCalls++;
+        return { ...result, pages: 0, requests: 0 };
+      },
+      parse: async () => [], normalize: async () => [], validate: async () => [],
+    };
+    function makeScheduler() {
+      const scheduler = new ProductionScheduler() as unknown as {
+        scheduler: { getAdapters: () => unknown[] };
+        runSource: (source: string, kind: 'primary') => Promise<{
+          success: boolean; retryCount: number; skipped: boolean; errorMessage?: string;
+        }>;
+        recordMetrics: () => Promise<void>;
+      };
+      scheduler.scheduler = { getAdapters: () => [adapter] };
+      scheduler.recordMetrics = async () => {};
+      return scheduler;
+    }
+    const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+    const scheduler = makeScheduler();
+    const crawl = scheduler.runSource('test', 'primary');
+    await flush();
+    t.mock.timers.tick(120_000);
+    await flush();
+    assert.match(String(firstSignal?.reason), /timed out/i);
+    assert.equal(listingCalls, 1);
+
+    if (settlesBeforeRetry) {
+      finishFirstAttempt();
+      await flush();
+      t.mock.timers.tick(20);
+      const retried = await crawl;
+      assert.equal(retried.success, true);
+      assert.equal(retried.retryCount, 1);
+    } else {
+      t.mock.timers.tick(20);
+      const timedOut = await crawl;
+      assert.equal(timedOut.success, false);
+      assert.equal(timedOut.retryCount, 0);
+      assert.match(timedOut.errorMessage ?? '', /timed out/i);
+      assert.equal(failure.mock.callCount(), 1);
+      const otherScheduler = makeScheduler();
+      assert.equal((await otherScheduler.runSource('test', 'primary')).skipped, true);
+      assert.equal(listingCalls, 1);
+      assert.equal(detailCalls, 0);
+
+      finishFirstAttempt();
+      await flush();
+      assert.equal(detailCalls, 0);
+      assert.equal((await otherScheduler.runSource('test', 'primary')).success, true);
+    }
+    assert.equal(listingCalls, 2);
+    assert.equal(detailCalls, 1);
+    assert.equal(leased, false);
   });
-
-  const timeoutPromise = internal.withTimeout(
-    async (signal) => {
-      await new Promise<void>((resolve) => {
-        signal.addEventListener('abort', () => {
-          aborted = true;
-          resolve();
-        }, { once: true });
-      });
-
-      await operationGate;
-      settled = true;
-      return 'unexpected success';
-    },
-    10,
-    'test',
-  );
-
-  const rejection = assert.rejects(timeoutPromise, /timed out/i).then(() => {
-    rejected = true;
-  });
-
-  await new Promise((resolve) => setTimeout(resolve, 30));
-
-  assert.equal(aborted, true);
-  assert.equal(settled, false);
-  assert.equal(rejected, false);
-
-  releaseOperation();
-  await rejection;
-
-  assert.equal(settled, true);
-  assert.equal(rejected, true);
-});
+}

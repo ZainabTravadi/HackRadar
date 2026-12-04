@@ -79,7 +79,14 @@ export class LablabAdapter extends BaseAdapter {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
       let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
-      const closeBrowser = () => { if (browser) void browser.close().catch(() => undefined); };
+      let closing: Promise<void> | undefined;
+      const closeBrowser = () => {
+        if (!browser) return;
+        closing ??= browser.close().catch(() => {
+          console.warn(JSON.stringify({ event: 'crawler_browser_close_failed', source: this.id }));
+        });
+        return closing;
+      };
       signal?.addEventListener('abort', closeBrowser, { once: true });
       try {
         const startedAt = Date.now();
@@ -114,16 +121,12 @@ export class LablabAdapter extends BaseAdapter {
       } catch (error) {
         if (signal?.aborted) throw signal.reason ?? error;
         lastError = error;
-        if (attempt < 3) {
-          await this.delay(this.config.retryAfterMs * attempt, signal);
-        }
       } finally {
         signal?.removeEventListener('abort', closeBrowser);
-        if (browser) {
-          await browser.close().catch(() => {
-            console.warn(JSON.stringify({ event: 'crawler_browser_close_failed', source: this.id }));
-          });
-        }
+        await closeBrowser();
+      }
+      if (attempt < 3) {
+        await this.delay(this.config.retryAfterMs * attempt, signal);
       }
     }
 

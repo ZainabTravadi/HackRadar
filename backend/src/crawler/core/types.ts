@@ -62,7 +62,7 @@ export interface SourceAdapter {
   crawlListings(signal?: AbortSignal): Promise<CrawlResult>;
   crawlDetails(signal?: AbortSignal): Promise<CrawlResult>;
   parse(): Promise<unknown[]>;
-  normalize(): Promise<NewHackathon[]>;
+  normalize(signal?: AbortSignal): Promise<NewHackathon[]>;
   validate(): Promise<unknown[]>;
 }
 

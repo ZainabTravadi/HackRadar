@@ -50,6 +50,7 @@ export class ProductionScheduler {
   private maxConcurrentSources = Number(process.env.MAX_CONCURRENT_SOURCES) || 3;
   private enableDiscovery = process.env.ENABLE_DISCOVERY !== 'false';
   private enableIncremental = process.env.ENABLE_INCREMENTAL !== 'false';
+  private readonly activeSourceAttempts = new Map<string, Promise<void>>();
 
   async runFullCycle(): Promise<ProductionCrawlResult[]> {
     const lockResult = await distributedLockService.acquire('scheduler_run', 'scheduler', this.lockTtlMs);
@@ -159,6 +160,49 @@ export class ProductionScheduler {
   }
 
   private async runSource(source: string, crawlType: 'discovery' | 'primary' | 'incremental'): Promise<ProductionCrawlResult> {
+    const lockKey = `source_crawl:${source}`;
+    const lease = this.activeSourceAttempts.has(source)
+      ? { acquired: false, error: 'Previous source attempt is still stopping' }
+      : await distributedLockService.acquire(lockKey, 'crawl', this.lockTtlMs);
+    if (!lease.acquired) {
+      console.info(JSON.stringify({ event: 'crawl_source_lock_not_acquired', source }));
+      return {
+        source, crawlType, startedAt: new Date(), requests: 0,
+        itemsFound: 0, itemsNew: 0, itemsUpdated: 0, duplicates: 0,
+        rejected: 0, validationFailures: 0, retryCount: 0, failureCount: 0,
+        success: false, skipped: true, skipReason: lease.error ?? 'Source lock not acquired',
+      };
+    }
+
+    const heartbeatInterval = Math.max(1_000, Math.min(Math.floor(this.lockTtlMs / 3), 60_000));
+    const heartbeat = setInterval(() => {
+      void distributedLockService.extend(lockKey, 'crawl', this.lockTtlMs, lease.lockId).then((extended) => {
+        if (!extended) {
+          console.error(JSON.stringify({ event: 'crawl_source_lock_renewal_failed', source }));
+        }
+      });
+    }, heartbeatInterval);
+    heartbeat.unref();
+
+    const release = async () => {
+      clearInterval(heartbeat);
+      await distributedLockService.release(lockKey, 'crawl', lease.lockId);
+    };
+
+    try {
+      return await this.runSourceAttempts(source, crawlType);
+    } finally {
+      const pending = this.activeSourceAttempts.get(source);
+      // Keep this source leased while its aborted work drains, even across scheduler instances.
+      if (pending) {
+        void pending.then(release);
+      } else {
+        await release();
+      }
+    }
+  }
+
+  private async runSourceAttempts(source: string, crawlType: 'discovery' | 'primary' | 'incremental'): Promise<ProductionCrawlResult> {
     const config = await sourceIntervalService.getConfig(source);
     const startedAt = new Date();
     let retryCount = 0;
@@ -167,10 +211,11 @@ export class ProductionScheduler {
 
     for (let attempt = 0; attempt < (config?.retryMaxAttempts || 3); attempt++) {
       if (attempt > 0) {
-        retryCount++;
         const backoffMs = Math.min((config?.retryBaseBackoffMs || 5000) * Math.pow(2, attempt - 1), 300000);
-        console.info(`[Scheduler] Retry ${attempt}/${config?.retryMaxAttempts} for ${source} after ${backoffMs}ms`);
         await new Promise(r => setTimeout(r, backoffMs));
+        if (this.activeSourceAttempts.has(source)) break;
+        retryCount++;
+        console.info(`[Scheduler] Retry ${attempt}/${config?.retryMaxAttempts} for ${source}`);
       }
 
       try {
@@ -286,27 +331,23 @@ export class ProductionScheduler {
   ): Promise<T> {
     const controller = new AbortController();
     let timer: NodeJS.Timeout | undefined;
-    let timedOut = false;
     const timeoutError = new CrawlTimeoutError(source, timeoutMs);
     const operationPromise = Promise.resolve().then(() => operation(controller.signal));
+    const drained = operationPromise.then(() => undefined, () => undefined).then(() => {
+      this.activeSourceAttempts.delete(source);
+    });
+    this.activeSourceAttempts.set(source, drained);
 
     try {
       return await Promise.race([
         operationPromise,
         new Promise<T>((_, reject) => {
           timer = setTimeout(() => {
-            timedOut = true;
-            controller.abort(timeoutError);
             reject(timeoutError);
+            controller.abort(timeoutError);
           }, timeoutMs);
         }),
       ]);
-    } catch (error) {
-      if (timedOut) {
-        await operationPromise.catch(() => undefined);
-        throw timeoutError;
-      }
-      throw error;
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -336,7 +377,7 @@ export class ProductionScheduler {
       throwIfAborted(signal);
       const parsed = await adapter.parse();
       throwIfAborted(signal);
-      const normalized = await adapter.normalize();
+      const normalized = await adapter.normalize(signal);
       throwIfAborted(signal);
       const issues = await adapter.validate();
       throwIfAborted(signal);
@@ -363,7 +404,7 @@ export class ProductionScheduler {
     throwIfAborted(signal);
     const parsed = await adapter.parse();
     throwIfAborted(signal);
-    const normalized = await adapter.normalize();
+    const normalized = await adapter.normalize(signal);
     throwIfAborted(signal);
     const issues = await adapter.validate();
     throwIfAborted(signal);

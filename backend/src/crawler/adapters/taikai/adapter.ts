@@ -41,6 +41,7 @@ export class TaikaiAdapter extends BaseAdapter {
   }
 
   public override async crawlListings(signal?: AbortSignal): Promise<CrawlResult> {
+    this.resetCrawlState();
     const startedAt = Date.now();
     let requests = 0;
     let pages = 0;
@@ -80,7 +81,8 @@ export class TaikaiAdapter extends BaseAdapter {
         statusCode: snapshot.statusCode,
         responseTimeMs: snapshot.responseTimeMs,
         timestamp: snapshot.timestamp,
-      });
+      }, signal);
+      signal?.throwIfAborted();
 
       const payload = snapshot.rawJson ? JSON.parse(snapshot.rawJson) : snapshot.rawHtml ?? '';
       const parsed = this.createRawHackathons(payload);
@@ -101,7 +103,7 @@ export class TaikaiAdapter extends BaseAdapter {
           continue;
         }
         if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
-        const outcome = await this.persistListing(normalized);
+        const outcome = await this.persistListing(normalized, signal);
         seen.add(identity);
         if (outcome === 'new') newItems += 1;
         else updatedItems += 1;
