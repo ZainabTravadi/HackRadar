@@ -1,6 +1,6 @@
 import { db } from '../../db';
 import { distributedLock } from '../../db/schema';
-import { eq, and, lt, gte } from 'drizzle-orm';
+import { eq, and, gt, lte, sql } from 'drizzle-orm';
 import crypto from 'crypto';
 
 export interface LockResult {
@@ -8,6 +8,12 @@ export interface LockResult {
   lockId?: string;
   expiresAt?: Date;
   error?: string;
+}
+
+const databaseTime = sql<Date>`clock_timestamp()`;
+
+function leaseExpiration(ttlMs: number) {
+  return sql<Date>`${databaseTime} + ${ttlMs} * interval '1 millisecond'`;
 }
 
 export class DistributedLockService {
@@ -20,38 +26,34 @@ export class DistributedLockService {
   }
 
   async acquire(lockKey: string, lockType: 'scheduler' | 'crawl' = 'scheduler', ttlMs?: number): Promise<LockResult> {
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + (ttlMs || this.defaultTtlMs));
-    const lockId = crypto.randomUUID();
+    const duration = ttlMs ?? this.defaultTtlMs;
+    if (!Number.isFinite(duration) || duration <= 0) {
+      return { acquired: false, error: 'Invalid lock TTL' };
+    }
+
+    const lease = {
+      id: crypto.randomUUID(),
+      lockType,
+      ownerId: this.ownerId,
+      acquiredAt: databaseTime,
+      expiresAt: leaseExpiration(duration),
+      metadata: sql<string>`json_build_object('acquiredAt', ${databaseTime}, 'pid', ${process.pid}::integer)::text`,
+    };
 
     try {
-      const acquired = await db.insert(distributedLock).values({
-        id: lockId,
-        lockType,
-        lockKey,
-        ownerId: this.ownerId,
-        expiresAt,
-        metadata: JSON.stringify({ acquiredAt: now.toISOString(), pid: process.pid }),
-      }).onConflictDoUpdate({
+      // Use the database clock after waiting for the conflicting row.
+      const [acquired] = await db.insert(distributedLock).values({ lockKey, ...lease }).onConflictDoUpdate({
         target: distributedLock.lockKey,
-        set: {
-          id: lockId,
-          lockType,
-          ownerId: this.ownerId,
-          expiresAt,
-          metadata: JSON.stringify({ acquiredAt: now.toISOString(), pid: process.pid }),
-        },
-        setWhere: lt(distributedLock.expiresAt, now),
-      }).returning({ id: distributedLock.id });
+        set: lease,
+        setWhere: and(eq(distributedLock.lockType, lockType), lte(distributedLock.expiresAt, databaseTime)),
+      }).returning({ id: distributedLock.id, expiresAt: distributedLock.expiresAt });
 
-      if (acquired.length > 0) {
-        return { acquired: true, lockId, expiresAt };
+      if (acquired) {
+        return { acquired: true, lockId: acquired.id, expiresAt: acquired.expiresAt };
       }
 
-      const existing = await db.select().from(distributedLock).where(and(
-        eq(distributedLock.lockType, lockType),
-        eq(distributedLock.lockKey, lockKey)
-      )).limit(1);
+      const existing = await db.select().from(distributedLock)
+        .where(eq(distributedLock.lockKey, lockKey)).limit(1);
 
       if (existing.length > 0) {
         const lock = existing[0];
@@ -62,8 +64,8 @@ export class DistributedLockService {
       }
 
       return { acquired: false, error: 'Lock conflict' };
-    } catch (error: any) {
-      return { acquired: false, error: error.message || 'Lock acquisition failed' };
+    } catch (error: unknown) {
+      return { acquired: false, error: error instanceof Error && error.message ? error.message : 'Lock acquisition failed' };
     }
   }
 
@@ -95,16 +97,22 @@ export class DistributedLockService {
     }
   }
 
-  async extend(lockKey: string, lockType: 'scheduler' | 'crawl' = 'scheduler', additionalTtlMs?: number): Promise<boolean> {
+  async extend(lockKey: string, lockType: 'scheduler' | 'crawl' = 'scheduler', additionalTtlMs?: number, lockId?: string): Promise<boolean> {
+    const duration = additionalTtlMs ?? this.defaultTtlMs;
+    if (!Number.isFinite(duration) || duration <= 0) return false;
+
     try {
-      const newExpiresAt = new Date(Date.now() + (additionalTtlMs || this.defaultTtlMs));
+      const conditions = [
+        eq(distributedLock.lockType, lockType),
+        eq(distributedLock.lockKey, lockKey),
+        eq(distributedLock.ownerId, this.ownerId),
+        gt(distributedLock.expiresAt, databaseTime),
+      ];
+      if (lockId) conditions.push(eq(distributedLock.id, lockId));
+
       const result = await db.update(distributedLock)
-        .set({ expiresAt: newExpiresAt })
-        .where(and(
-          eq(distributedLock.lockType, lockType),
-          eq(distributedLock.lockKey, lockKey),
-          eq(distributedLock.ownerId, this.ownerId)
-        ));
+        .set({ expiresAt: leaseExpiration(duration) })
+        .where(and(...conditions));
       return (result.rowCount ?? 0) > 0;
     } catch {
       return false;
@@ -115,7 +123,7 @@ export class DistributedLockService {
     const result = await db.select().from(distributedLock).where(and(
       eq(distributedLock.lockType, lockType),
       eq(distributedLock.lockKey, lockKey),
-      gte(distributedLock.expiresAt, new Date())
+      gt(distributedLock.expiresAt, databaseTime)
     )).limit(1);
 
     if (result.length === 0) return { locked: false };
@@ -124,7 +132,7 @@ export class DistributedLockService {
 
   async cleanupExpired(): Promise<number> {
     try {
-      const result = await db.delete(distributedLock).where(lt(distributedLock.expiresAt, new Date()));
+      const result = await db.delete(distributedLock).where(lte(distributedLock.expiresAt, databaseTime));
       return result.rowCount ?? 0;
     } catch {
       return 0;
