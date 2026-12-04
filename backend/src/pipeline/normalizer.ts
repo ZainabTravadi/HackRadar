@@ -205,6 +205,7 @@ export interface RawHackathon {
 // Returns all matching themes from text; falls back to 'open' when no match is found.
 export function classifyThemes(text: string): string[] {
   const normalizedText = text.toLowerCase();
+  const words = new Set(normalizedText.split(/[^\p{L}\p{M}\p{N}_]+/u));
   const matchedThemes: Theme[] = [];
 
   for (const [theme, keywords] of Object.entries(THEME_KEYWORDS) as [Theme, string[]][]) {
@@ -212,7 +213,13 @@ export function classifyThemes(text: string): string[] {
       continue;
     }
 
-    const hasMatch = keywords.some((keyword) => normalizedText.includes(keyword));
+    const hasMatch = keywords.some((keyword) => {
+      if (keyword.length <= 3) {
+        return words.has(keyword);
+      }
+
+      return normalizedText.includes(keyword);
+    });
     if (hasMatch) {
       matchedThemes.push(theme);
     }
