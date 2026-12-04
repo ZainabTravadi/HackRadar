@@ -316,8 +316,6 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
-  if (await handleNotificationRoute(req, res, url, origin)) return;
-
   if (url.pathname === '/internal/crawl' && req.method === 'POST') {
     if (!checkInternalAuth(req)) {
       sendJson(res, 401, { error: 'Unauthorized' }, origin);
@@ -425,7 +423,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     }
   }
 
-  if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;\n\n  if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;\n\n  if (url.pathname === '/crawler/status' && req.method === 'GET') {
+  if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;\n\n  if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;\n\n  if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;
+
+  if (url.pathname === '/crawler/status' && req.method === 'GET') {
     const productionScheduler = await getProductionScheduler();
     const health = await productionScheduler.getHealthStatus();
     sendJson(res, 200, health, origin);
