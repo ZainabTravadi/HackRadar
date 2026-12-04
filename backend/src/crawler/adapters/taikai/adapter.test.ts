@@ -77,6 +77,7 @@ test('GraphQL errors with usable data process records as partial failures', asyn
 
   assert.equal(result.failed, 1);
   assert.equal(result.itemsFound, 1);
+  assert.equal(result.newItems, 1);
 });
 
 test('valid empty GraphQL data is a successful empty crawl', async (t) => {
