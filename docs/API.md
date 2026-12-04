@@ -18,6 +18,8 @@ Base URL: the deployed backend origin. The browser base URL is configured with `
 
 `GET /api/contributors` returns `{ "updatedAt": "...", "contributors": [...], "partial": false }`. A successful empty result has an empty `contributors` array and `partial: false`. If later GitHub pages fail after earlier pages were retrieved, the response includes those contributors with `partial: true`. If contributor data cannot be retrieved at all, the API returns a generic HTTP 503 so clients can distinguish an outage from an empty directory and retry safely.
 
+Both hackathon endpoints return `location` as stored location text or `null` when unavailable. The optional `country` field comes from the stored country code.
+
 For `GET /api/hackathons`, sort values are case-sensitive:
 
 - `closing`: earliest resolved deadline first; if none exists, use the last update time.

@@ -330,9 +330,9 @@ export class Validator {
 
   private isNavigationPage(title: string, url: string): boolean {
     const normalizedTitle = title.toLowerCase();
-    const normalizedUrl = url.toLowerCase();
+    const normalizedPath = new URL(url).pathname.toLowerCase();
     return this.navigationPagePatterns.some(
-      (pattern) => normalizedTitle.includes(pattern) || normalizedUrl.includes(pattern)
+      (pattern) => normalizedTitle.includes(pattern) || normalizedPath.includes(pattern)
     );
   }
 

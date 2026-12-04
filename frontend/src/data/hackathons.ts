@@ -20,6 +20,7 @@ export interface Hackathon {
   mode: Mode;
   status: Status;
   country?: string;
+  location: string | null;
   prize?: string;
   tags: string[];
   organizer: string;
@@ -39,6 +40,7 @@ type ApiHackathon = {
   mode: Mode;
   status: "open" | "closing-soon" | "ended" | "upcoming";
   country?: string;
+  location: string | null;
   prize?: string;
   tags: string[];
   organizer: string;
@@ -228,6 +230,7 @@ function toHackathon(row: ApiHackathon): Hackathon {
     mode: row.mode,
     status,
     country: row.country,
+    location: row.location ?? null,
     prize: row.prize,
     tags: row.tags ?? [],
     organizer: row.organizer,

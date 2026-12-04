@@ -24,7 +24,7 @@ export function parseUnstopPayload(payload: unknown): RawHackathon[] {
     sourceId: String(entry?.id ?? entry?.public_url ?? index),
     source: 'unstop',
     organizerName: entry?.organisation?.name ? String(entry.organisation.name) : undefined,
-    registrationDeadline: parseDate(entry?.registration_deadline ?? entry?.updated_at),
+    registrationDeadline: parseDate(entry?.registration_deadline),
     prizeText: extractPrizeText(entry?.prizes),
     locationText: entry?.region ? String(entry.region) : undefined,
     rawData: { entry, payload },
