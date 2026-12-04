@@ -57,7 +57,7 @@ export class ProductionScheduler {
     console.info('[Scheduler] Lock acquired, starting production crawl cycle');
     const heartbeatInterval = Math.max(1_000, Math.min(Math.floor(this.lockTtlMs / 3), 60_000));
     const lockHeartbeat = setInterval(() => {
-      void distributedLockService.extend('scheduler_run', 'scheduler', this.lockTtlMs).then((extended) => {
+      void distributedLockService.extend('scheduler_run', 'scheduler', this.lockTtlMs, lockResult.lockId).then((extended) => {
         if (!extended) {
           console.error(JSON.stringify({ event: 'crawl_lock_renewal_failed' }));
         }
@@ -138,7 +138,7 @@ export class ProductionScheduler {
       });
     } finally {
       clearInterval(lockHeartbeat);
-      await distributedLockService.release('scheduler_run', 'scheduler');
+      await distributedLockService.release('scheduler_run', 'scheduler', lockResult.lockId);
       console.info('[Scheduler] Lock released, cycle complete');
     }
 

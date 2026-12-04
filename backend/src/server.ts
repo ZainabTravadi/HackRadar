@@ -662,9 +662,9 @@ if (process.env.LOCAL_SCHEDULER === 'true' && process.env.NODE_ENV !== 'producti
   }, intervalMs);
 }
 
-process.on('SIGTERM', async () => {
+process.on('SIGTERM', () => {
   console.info('SIGTERM received, shutting down...');
   if (localSchedulerInterval) clearInterval(localSchedulerInterval);
-  await distributedLockService.forceRelease('scheduler_run', 'scheduler');
+  // The active crawl releases its own lease. Otherwise the lease expires.
   server.close(() => process.exit(0));
 });
