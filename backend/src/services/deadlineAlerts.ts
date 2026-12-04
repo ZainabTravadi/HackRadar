@@ -90,8 +90,9 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
            AND ($4::text = '' OR $4::text = 'all' OR h.title ILIKE '%' || $4 || '%' OR h.description ILIKE '%' || $4 || '%' OR h.organizer_name ILIKE '%' || $4 || '%' OR array_to_string(h.themes, ' ') ILIKE '%' || $4 || '%')
            AND ($5::text = 'all' OR $5::text = '' OR array_to_string(h.themes, ' ') ILIKE '%' || $5 || '%')
            AND ($6::text = 'all' OR $6::text = '' OR h.country_code ILIKE '%' || $6 || '%' OR h.location ILIKE '%' || $6 || '%')
+           AND ($7::text IS NULL OR h.status::text = $7)
          ORDER BY deadline_at ASC LIMIT 100`,
-        [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all'],
+        [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status],
       );
       for (const item of matches.rows) {
         const claim = await client.query<{ id: string }>(
