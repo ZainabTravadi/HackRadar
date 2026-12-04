@@ -96,7 +96,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
         const claim = await client.query<{ id: string }>(
           `INSERT INTO notification_deliveries (subscription_id, hackathon_id, deadline_at, status, attempted_at)
            VALUES ($1, $2, $3, 'pending', now())
-           ON CONFLICT (subscription_id, hackathon_id, deadline_at) DO NOTHING RETURNING id`,
+           ON CONFLICT (subscription_id, hackathon_id, deadline_at) DO UPDATE\n             SET status = 'pending', attempted_at = now()\n             WHERE notification_deliveries.status = 'failed'\n                OR (notification_deliveries.status = 'pending' AND notification_deliveries.attempted_at < now() - interval '30 minutes')\n           RETURNING id`,
           [sub.id, item.id, item.deadline_at],
         );
         if (!claim.rowCount) { summary.skipped++; continue; }
@@ -109,7 +109,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
           await client.query("UPDATE notification_deliveries SET status = 'sent', sent_at = now() WHERE id = $1", [claim.rows[0].id]);
           summary.sent++;
         } catch {
-          await client.query("UPDATE notification_deliveries SET status = 'failed' WHERE id = $1", [claim.rows[0].id]);
+          await client.query("UPDATE notification_deliveries SET status = 'failed', attempted_at = now() WHERE id = $1", [claim.rows[0].id]);
           summary.failed++;
         }
       }
