@@ -27,6 +27,7 @@ import { InitiativeSubmissionError, submitInitiativeApplication } from './servic
 import { completeCrawlJobRun, startCrawlJobRun } from './services/crawlJobRuns';
 import { isMaintainerBearer } from './utils/maintainerAuth';
 import { logPrivacySafeFailure } from './utils/safeLog';
+import { handleNotificationRoute } from './notificationRoutes';
 import {
   getFellowshipContributor,
   getFellowshipLeaderboard,
@@ -419,6 +420,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       return;
     }
   }
+
+  if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;
 
   if (url.pathname === '/crawler/status' && req.method === 'GET') {
     const productionScheduler = await getProductionScheduler();
