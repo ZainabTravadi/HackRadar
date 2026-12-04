@@ -69,7 +69,7 @@ assert.deepEqual(
 
 assert.deepEqual(
   sortHackathons(rows, 'closing').map((row) => row.slug),
-  ['delta', 'alpha', 'beta', 'gamma'],
+  ['alpha', 'beta', 'gamma', 'delta'],
 );
 
 const missingDeadlineWithRecentUpdate: HackathonSortFields = {

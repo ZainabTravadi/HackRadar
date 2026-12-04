@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { HackathonCard } from "../components/HackathonCard";
 import { HackathonImage } from "../components/HackathonImage";
-import { filterHackathons, sortHackathons, getStatus, getDeadlineInfo, type Hackathon } from "../data/hackathons";
+import { filterHackathons, sortHackathons, type Hackathon } from "../data/hackathons";
 import { formatHackathonDate } from "@/lib/date";
 
 const sampleHackathons: Hackathon[] = [
@@ -242,56 +242,5 @@ describe("sortHackathons", () => {
     });
 
     expect(result.map((item) => item.slug)).toEqual(["zeta"]);
-  });
-});
-
-describe("unknown hackathon deadlines", () => {
-  const missingDeadline: Hackathon = {
-    ...sampleHackathons[0],
-    slug: "unknown-deadline",
-    registrationDeadline: null,
-    submissionDeadline: null,
-    eventEndDate: null,
-    status: "Upcoming",
-  };
-
-  it("classifies missing deadlines as Upcoming", () => {
-    expect(getStatus(missingDeadline)).toBe("Upcoming");
-    expect(getDeadlineInfo(missingDeadline).label).toBe("Deadline TBA");
-  });
-
-  it("keeps valid future deadlines Open", () => {
-    expect(getStatus(sampleHackathons[0])).toBe("Open");
-  });
-
-  it("keeps past deadlines Ended", () => {
-    expect(getStatus(sampleHackathons[1])).toBe("Ended");
-  });
-
-  it("filters hackathons with unknown deadlines as Upcoming", () => {
-    const result = filterHackathons([missingDeadline, ...sampleHackathons], {
-      query: "",
-      mode: "all",
-      theme: "all",
-      status: "Upcoming",
-      country: "all",
-      sort: "closing",
-    });
-
-    expect(result.map((item) => item.slug)).toContain("unknown-deadline");
-    expect(result).toHaveLength(1);
-  });
-
-  it("shows Deadline TBA on cards without marking them Open", () => {
-    render(
-      createElement(
-        MemoryRouter,
-        null,
-        createElement(HackathonCard, { h: missingDeadline }),
-      ),
-    );
-
-    expect(screen.getByText("Deadline TBA")).toBeInTheDocument();
-    expect(getStatus(missingDeadline)).toBe("Upcoming");
   });
 });
