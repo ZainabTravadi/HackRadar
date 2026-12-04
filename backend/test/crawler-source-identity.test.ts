@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { RawHackathon } from '../src/pipeline/normalizer';
 import type { NewHackathon } from '../src/db/schema';
+import { classifyCrawlResult } from '../src/crawler/core/crawlResultAggregation';
 
 // Isolate the fake database from the other asynchronous backend unit tests.
 if (!process.env.HACKRADAR_IDENTITY_TEST_CHILD) {
@@ -140,8 +141,10 @@ async function run() {
 
   rows.clear();
   const taikai = new TaikaiAdapter();
-  const internals = taikai as unknown as { validator: { validate: () => unknown[] }; fetchPage: () => Promise<typeof snapshot>; delay: () => Promise<void> };
-  internals.validator.validate = () => [];
+  const internals = taikai as unknown as {
+    fetchPage: (page: number, signal?: AbortSignal) => Promise<typeof snapshot>;
+    delay: () => Promise<void>;
+  };
   internals.delay = async () => {};
   let payload = { data: { challengesPageInfo: { pageCount: 1 }, challenges: [
     { id: 'one', slug: 'first', name: 'Same event title', organization: { slug: 'org', name: 'Org' } },
@@ -160,5 +163,123 @@ async function run() {
   payload.data.challenges = [{ id: 'two', slug: 'second', name: 'Second changed title', organization: { slug: 'org', name: 'Org' } }];
   taikaiResult = await taikai.crawlListings(); assert.equal(taikaiResult.updatedItems, 1);
   assert.notEqual(rows.get(JSON.stringify(['taikai', 'two'])), secondTaikaiBefore);
+  // A later page failure must not discard listings processed from earlier pages.
+  rows.clear();
+  let pageCalls = 0;
+  let firstPageWasSaved = false;
+  const partialPayload = {
+    data: {
+      challengesPageInfo: { pageCount: 2 },
+      challenges: [{ id: 'partial-first', slug: 'partial-first', name: 'First page event', organization: { slug: 'org', name: 'Org' } }],
+    },
+  };
+  internals.fetchPage = async () => {
+    pageCalls += 1;
+    if (pageCalls === 1) return { ...snapshot, rawJson: JSON.stringify(partialPayload) };
+    firstPageWasSaved = rows.has(JSON.stringify(['taikai', 'partial-first']));
+    throw new Error('Second page unavailable');
+  };
+
+  taikaiResult = await taikai.crawlListings();
+  assert.equal(pageCalls, 2);
+  assert.equal(firstPageWasSaved, true);
+  assert.equal(rows.has(JSON.stringify(['taikai', 'partial-first'])), true);
+  assert.equal(taikaiResult.newItems, 1);
+  assert.equal(taikaiResult.pages, 1);
+  assert.equal(taikaiResult.requests, 2);
+  assert.equal(taikaiResult.failed, 1);
+  assert.equal(taikaiResult.invalidPages, 1);
+  assert.equal(taikaiResult.parserErrors, 0);
+  assert.equal(classifyCrawlResult(taikaiResult).status, 'partial_success');
+
+  // Both successful pages are processed and reported.
+  rows.clear();
+  pageCalls = 0;
+  internals.fetchPage = async () => {
+    pageCalls += 1;
+    const id = pageCalls === 1 ? 'success-first' : 'success-second';
+    return {
+      ...snapshot,
+      rawJson: JSON.stringify({
+        data: {
+          challengesPageInfo: { pageCount: 5 },
+          challenges: [{ id, slug: id, name: id, organization: { slug: 'org', name: 'Org' } }],
+        },
+      }),
+    };
+  };
+
+  taikaiResult = await taikai.crawlListings();
+  assert.equal(pageCalls, 2);
+  assert.equal(taikaiResult.pages, 2);
+  assert.equal(taikaiResult.requests, 2);
+  assert.equal(taikaiResult.newItems, 2);
+  assert.equal(taikaiResult.failed, 0);
+  assert.equal(taikaiResult.parserErrors, 0);
+  assert.equal(rows.size, 2);
+  assert.equal(classifyCrawlResult(taikaiResult).status, 'success');
+
+  // A first-page failure is reported distinctly and does not throw.
+  rows.clear();
+  pageCalls = 0;
+  internals.fetchPage = async () => {
+    pageCalls += 1;
+    throw new Error('First page unavailable');
+  };
+
+  taikaiResult = await taikai.crawlListings();
+  assert.equal(pageCalls, 1);
+  assert.equal(taikaiResult.pages, 0);
+  assert.equal(taikaiResult.requests, 1);
+  assert.equal(taikaiResult.newItems, 0);
+  assert.equal(taikaiResult.failed, 1);
+  assert.equal(taikaiResult.invalidPages, 1);
+  assert.equal(taikaiResult.parserErrors, 0);
+  assert.equal(rows.size, 0);
+  assert.equal(classifyCrawlResult(taikaiResult).status, 'failure');
+
+  const emptyPage = {
+    ...snapshot,
+    rawJson: JSON.stringify({ data: { challengesPageInfo: { pageCount: 2 }, challenges: [] } }),
+  };
+  for (const response of [
+    { statusCode: 503, rawJson: JSON.stringify(partialPayload), parserErrors: 0 },
+    { statusCode: 200, rawJson: JSON.stringify({ errors: [{ message: 'Source error' }] }), parserErrors: 1 },
+    { statusCode: 200, rawJson: '{', parserErrors: 1 },
+  ]) {
+    internals.fetchPage = async (page) => page === 0 ? emptyPage : { ...snapshot, ...response };
+    taikaiResult = await taikai.crawlListings();
+    assert.equal(taikaiResult.requests, 2);
+    assert.equal(taikaiResult.failed, 1);
+    assert.equal(taikaiResult.invalidPages, 1);
+    assert.equal(taikaiResult.parserErrors, response.parserErrors);
+    assert.equal(rows.size, 0);
+    assert.equal(classifyCrawlResult(taikaiResult).status, 'partial_success');
+  }
+
+  internals.fetchPage = async () => ({
+    ...snapshot,
+    rawJson: JSON.stringify({
+      data: { ...partialPayload.data, challengesPageInfo: { pageCount: 1 } },
+      errors: [{ message: 'Source error with usable data' }],
+    }),
+  });
+  taikaiResult = await taikai.crawlListings();
+  assert.equal(taikaiResult.failed, 1);
+  assert.equal(taikaiResult.newItems, 1);
+  assert.equal(classifyCrawlResult(taikaiResult).status, 'partial_success');
+
+  rows.clear();
+  const pageController = new AbortController();
+  const pageTimeout = new Error('TAIKAI crawl timed out');
+  internals.fetchPage = async (page, signal) => {
+    assert.strictEqual(signal, pageController.signal);
+    if (page === 0) return { ...snapshot, rawJson: JSON.stringify(partialPayload) };
+    pageController.abort(pageTimeout);
+    return { ...snapshot, rawJson: JSON.stringify(payload) };
+  };
+  await assert.rejects(taikai.crawlListings(pageController.signal), pageTimeout);
+  assert.deepEqual([...rows.keys()], [JSON.stringify(['taikai', 'partial-first'])]);
+
   console.log('Crawler source identity behavior tests passed');
 }

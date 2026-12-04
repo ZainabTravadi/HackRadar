@@ -32,6 +32,7 @@ export interface CrawlResult {
   rejected?: number;
   invalidPages?: number;
   parserErrors?: number;
+  successfulStage?: boolean;
   qualityScore?: number;
   qualityMetrics?: QualityMetrics;
   acceptanceRate?: number;
