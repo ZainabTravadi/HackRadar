@@ -16,6 +16,7 @@ const mockHackathon = {
   mode: "Online" as const,
   status: "Open" as const,
   country: "India",
+  location: "Jaipur",
   prize: "$500",
   tags: ["AI"],
   organizer: "Devpost",
@@ -129,6 +130,8 @@ describe("HackathonDetail copy link action", () => {
     );
 
     expect(screen.getByRole("link", { name: /Visit Official Site/i })).toHaveAttribute("href", mockHackathon.url);
+    expect(screen.getByText("Jaipur")).toBeInTheDocument();
+    expect(screen.getByText("India")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy Link" })).toHaveAttribute("aria-describedby", "copy-link-status");
   });
 
