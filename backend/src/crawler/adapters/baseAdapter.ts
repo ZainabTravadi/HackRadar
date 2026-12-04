@@ -212,6 +212,37 @@ export abstract class BaseAdapter implements SourceAdapter {
   }
 
   // Insert against the database identity first so concurrent crawls cannot both
+  /**
+   * Builds the update payload for source-owned normalized fields on recrawl.
+   * Protected identity and curation fields (id, slug, source, sourceId, canonicalId,
+   * isDuplicate, scrapedAt) are intentionally excluded.
+   */
+  private buildSourceOwnedRefreshUpdate(item: NewHackathon) {
+    return {
+      title: item.title,
+      sourceUrl: item.sourceUrl,
+      status: item.status,
+      mode: item.mode,
+      eligibility: item.eligibility,
+      prizeType: item.prizeType,
+      description: item.description ?? null,
+      imageUrl: item.imageUrl ?? null,
+      location: item.location ?? null,
+      countryCode: item.countryCode ?? null,
+      organizerName: item.organizerName ?? null,
+      prizeDescription: item.prizeDescription ?? null,
+      prizePool: item.prizePool ?? null,
+      themes: item.themes ?? [],
+      participantCount: item.participantCount ?? null,
+      startDate: item.startDate ?? null,
+      endDate: item.endDate ?? null,
+      registrationDeadline: item.registrationDeadline ?? null,
+      submissionDeadline: item.submissionDeadline ?? null,
+      rawData: item.rawData ?? null,
+      updatedAt: new Date(),
+    };
+  }
+
   // count the same listing as new. Preserve unrelated fields on existing listings.
   protected async persistListing(item: NewHackathon, signal?: AbortSignal): Promise<'new' | 'updated'> {
     const insert = (value: NewHackathon) => {
@@ -237,12 +268,7 @@ export abstract class BaseAdapter implements SourceAdapter {
 
     signal?.throwIfAborted();
     await db.update(hackathons)
-      .set({
-        updatedAt: new Date(),
-        rawData: item.rawData ?? null,
-        // Clear deadlines previously inferred from Unstop's update timestamp.
-        ...(item.source === 'unstop' && { registrationDeadline: item.registrationDeadline ?? null }),
-      })
+      .set(this.buildSourceOwnedRefreshUpdate(item))
       .where(and(eq(hackathons.source, item.source), eq(hackathons.sourceId, item.sourceId)));
     return 'updated';
   }
