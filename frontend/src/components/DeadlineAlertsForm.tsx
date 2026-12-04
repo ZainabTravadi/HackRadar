@@ -26,7 +26,7 @@ export function DeadlineAlertsForm({ filters }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, daysBefore: Number(daysBefore), filters }),
       });
-      setMessage(result.message || "Check your inbox to confirm deadline alerts.");
+      setMessage(result.message || "If confirmation is needed, check your inbox for instructions.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not enable alerts. Please try again.");
     } finally {
@@ -40,7 +40,9 @@ export function DeadlineAlertsForm({ filters }: Props) {
         <BellRing className="h-4 w-4 text-primary" />
         <h2 id="deadline-alerts-heading" className="font-semibold">Get deadline alerts for this search</h2>
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">Opt in by email. We’ll send a confirmation link first; alerts start only after you confirm.</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Opt in by email. Alerts start only after you confirm. To change an existing verified subscription, use an unsubscribe link from an alert email, then sign up again.
+      </p>
       <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
         <Input
           type="email"

@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS notification_subscriptions (
   verification_token_hash text UNIQUE,
   verified_at timestamptz,
   enabled boolean NOT NULL DEFAULT true,
+  unsubscribe_token_version integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -13,6 +14,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS notification_subscriptions_email_unique_idx ON
 CREATE INDEX IF NOT EXISTS notification_subscriptions_active_idx
   ON notification_subscriptions (verified_at, enabled)
   WHERE verified_at IS NOT NULL AND enabled = true;
+CREATE INDEX IF NOT EXISTS notification_subscriptions_pending_updated_idx
+  ON notification_subscriptions (updated_at)
+  WHERE verified_at IS NULL AND enabled = true;
 
 CREATE TABLE IF NOT EXISTS notification_deliveries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
