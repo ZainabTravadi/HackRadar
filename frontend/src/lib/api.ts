@@ -4,11 +4,9 @@ const API_TIMEOUT_MS = 15_000;
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number) {
     super(message);
-    this.name = "ApiError";
+    this.name = 'ApiError';
   }
 }
-
-
 
 export function getConfiguredApiBaseUrl(): string | undefined {
   const configured = import.meta.env.VITE_API_BASE_URL as string | undefined;

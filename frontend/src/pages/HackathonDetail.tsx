@@ -37,9 +37,20 @@ const HackathonDetail = () => {
     };
     const canonical = h && slug ? `${SITE_URL}/h/${encodeURIComponent(h.slug)}` : `${SITE_URL}/h/${encodeURIComponent(slug || "")}`;
     if (isLoading || !h || error) {
-      document.title = "Hackathon not found | HackRadar";
+      const isNotFound = (error instanceof ApiError && error.status === 404) || (!h && !error && !isLoading);
+      document.title = isLoading
+        ? "Loading hackathon | HackRadar"
+        : isNotFound
+          ? "Hackathon not found | HackRadar"
+          : "Unable to load hackathon | HackRadar";
       upsert("name", "robots", "noindex,follow");
-      upsert("name", "description", "This event listing is not available. Browse current HackRadar listings instead.");
+      upsert(
+        "name",
+        "description",
+        isNotFound
+          ? "This event listing is not available. Browse current HackRadar listings instead."
+          : "This event listing could not be loaded. Please try again.",
+      );
       return;
     }
 

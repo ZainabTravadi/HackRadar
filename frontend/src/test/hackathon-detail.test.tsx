@@ -229,6 +229,39 @@ describe("HackathonDetail request error handling", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a retryable state for server errors and avoids a not-found page title", () => {
+    mockUseHackathon.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isFetching: true,
+      error: new ApiError("Service unavailable", 503),
+      refetch: vi.fn(),
+    });
+
+    render(<MemoryRouter initialEntries={["/h/ai-builders"]}><HackathonDetail /></MemoryRouter>);
+
+    expect(screen.getByText("Unable to load this hackathon")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Please try again.");
+    expect(screen.getByRole("button", { name: "Retrying..." })).toBeDisabled();
+    expect(document.title).toBe("Unable to load hackathon | HackRadar");
+  });
+
+  it("keeps the existing loading state before the first response", () => {
+    mockUseHackathon.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isFetching: true,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(<MemoryRouter initialEntries={["/h/ai-builders"]}><HackathonDetail /></MemoryRouter>);
+
+    expect(screen.getByText("Loading hackathon...")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(document.title).toBe("Loading hackathon | HackRadar");
+  });
+
   it("displays the hackathon after a successful retry", () => {
     const refetch = vi.fn();
 
