@@ -10,10 +10,11 @@ import StatusBadge from "@/components/ui/StatusBadge";
 import { HackathonImage } from "@/components/HackathonImage";
 import { formatDate, getDeadlineInfo, getStatus, useHackathon } from "@/data/hackathons";
 import { SITE_URL } from "@/lib/site";
+import { ApiError } from "@/lib/api";
 
 const HackathonDetail = () => {
   const { slug } = useParams();
-  const { data: h, isLoading, error } = useHackathon(slug);
+  const { data: h, isLoading, isFetching, error, refetch } = useHackathon(slug);
   const [copyState, setCopyState] = useState<"idle" | "success" | "error">("idle");
 
   const copyTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -36,9 +37,20 @@ const HackathonDetail = () => {
     };
     const canonical = h && slug ? `${SITE_URL}/h/${encodeURIComponent(h.slug)}` : `${SITE_URL}/h/${encodeURIComponent(slug || "")}`;
     if (isLoading || !h || error) {
-      document.title = "Hackathon not found | HackRadar";
+      const isNotFound = (error instanceof ApiError && error.status === 404) || (!h && !error && !isLoading);
+      document.title = isLoading
+        ? "Loading hackathon | HackRadar"
+        : isNotFound
+          ? "Hackathon not found | HackRadar"
+          : "Unable to load hackathon | HackRadar";
       upsert("name", "robots", "noindex,follow");
-      upsert("name", "description", "This event listing is not available. Browse current HackRadar listings instead.");
+      upsert(
+        "name",
+        "description",
+        isNotFound
+          ? "This event listing is not available. Browse current HackRadar listings instead."
+          : "This event listing could not be loaded. Please try again.",
+      );
       return;
     }
 
@@ -87,7 +99,7 @@ const HackathonDetail = () => {
     );
   }
 
-  if (error || !h) {
+  if ((error instanceof ApiError && error.status === 404) || (!h && !error)) {
     return (
       <Layout>
         <div className="container py-24 text-center">
@@ -95,6 +107,27 @@ const HackathonDetail = () => {
           <Button asChild variant="link">
             <Link to="/hackathons">Back to all hackathons</Link>
           </Button>
+        </div>
+      </Layout>
+    );
+  }
+
+  if (error || !h) {
+    return (
+      <Layout>
+        <div className="container py-24 text-center">
+          <h1 className="font-display text-2xl font-bold">Unable to load this hackathon</h1>
+          <p className="mt-3 text-muted-foreground" role="alert">
+            Something went wrong while loading this event. Please try again.
+          </p>
+          <div className="mt-5 flex justify-center gap-3">
+            <Button type="button" onClick={() => void refetch()} disabled={isFetching}>
+              {isFetching ? "Retrying..." : "Retry"}
+            </Button>
+            <Button asChild variant="link">
+              <Link to="/hackathons">Back to all hackathons</Link>
+            </Button>
+          </div>
         </div>
       </Layout>
     );
