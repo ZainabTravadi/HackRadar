@@ -18,7 +18,8 @@ export interface DiscoveryMetrics {
   ignored: number;
 }
 
-export async function ensureDiscoveryQueueTable(): Promise<void> {
+export async function ensureDiscoveryQueueTable(signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS discovery_queue (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -32,6 +33,7 @@ export async function ensureDiscoveryQueueTable(): Promise<void> {
     )
   `);
 
+  signal?.throwIfAborted();
   await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS discovery_queue_canonical_url_idx ON discovery_queue (canonical_url)`);
 }
 
@@ -40,8 +42,9 @@ export async function hasDiscoveryQueueEntry(canonicalUrl: string): Promise<bool
   return existing.length > 0;
 }
 
-export async function enqueueDiscoveryCandidate(source: string, discoveredUrl: string, canonicalUrl: string, ownerAdapter: string): Promise<void> {
-  await ensureDiscoveryQueueTable();
+export async function enqueueDiscoveryCandidate(source: string, discoveredUrl: string, canonicalUrl: string, ownerAdapter: string, signal?: AbortSignal): Promise<void> {
+  await ensureDiscoveryQueueTable(signal);
+  signal?.throwIfAborted();
   await db.insert(discoveryQueue).values({
     source,
     discoveredUrl,
@@ -51,7 +54,8 @@ export async function enqueueDiscoveryCandidate(source: string, discoveredUrl: s
   }).onConflictDoNothing();
 }
 
-export async function collectDiscoveryMetrics(html: string, sourceUrl: string, source: string): Promise<DiscoveryMetrics> {
+export async function collectDiscoveryMetrics(html: string, sourceUrl: string, source: string, signal?: AbortSignal): Promise<DiscoveryMetrics> {
+  signal?.throwIfAborted();
   const $ = cheerio.load(html);
   const anchors = $('a[href]').toArray();
   const metrics: DiscoveryMetrics = {
@@ -63,6 +67,7 @@ export async function collectDiscoveryMetrics(html: string, sourceUrl: string, s
   };
 
   for (const element of anchors) {
+    signal?.throwIfAborted();
     const href = $(element).attr('href');
     if (!href) {
       metrics.ignored += 1;
@@ -87,7 +92,7 @@ export async function collectDiscoveryMetrics(html: string, sourceUrl: string, s
       continue;
     }
 
-    await enqueueDiscoveryCandidate(source, normalized, owner.canonicalUrl, owner.ownerAdapter);
+    await enqueueDiscoveryCandidate(source, normalized, owner.canonicalUrl, owner.ownerAdapter, signal);
     metrics.queued += 1;
   }
 

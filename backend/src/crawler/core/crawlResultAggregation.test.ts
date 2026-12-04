@@ -8,6 +8,7 @@ import type { CrawlResult } from "./types";
 import { ProductionScheduler, type ProductionCrawlResult } from './productionScheduler';
 import { sourceIntervalService } from './sourceIntervals';
 import { crawlStateService } from './crawlState';
+import { distributedLockService } from './distributedLock';
 
 const createResult = (overrides: Partial<CrawlResult> = {}): CrawlResult => ({
   source: "devpost",
@@ -113,6 +114,8 @@ test('handles optional counters and rejects missing or invalid failure metadata'
 });
 
 test('scheduler preserves counters and classifies stages independently', async (t) => {
+  t.mock.method(distributedLockService, 'acquire', async () => ({ acquired: true, lockId: 'test-lease' }));
+  t.mock.method(distributedLockService, 'release', async () => true);
   t.mock.method(sourceIntervalService, 'getConfig', async () => ({ retryMaxAttempts: 1, requestTimeoutMs: 1000 } as Awaited<ReturnType<typeof sourceIntervalService.getConfig>>));
   t.mock.method(crawlStateService, 'recordCrawlStart', async () => undefined);
   const success = t.mock.method(crawlStateService, 'recordCrawlSuccess', async () => undefined);
