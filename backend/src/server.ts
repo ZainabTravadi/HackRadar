@@ -493,20 +493,19 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (url.pathname === '/api/contributors' && req.method === 'GET') {
-      const result = await getPublicContributorsResult();
-      sendJson(
-        res,
-        200,
-        {
-          updatedAt: new Date().toISOString(),
-          contributors: result.contributors,
-          partial: result.partial,
-        },
-        origin,
-      );
-      return;
-
-    }
+    const result = await getPublicContributorsResult();
+    sendJson(
+      res,
+      200,
+      {
+        updatedAt: new Date().toISOString(),
+        contributors: result.contributors,
+        partial: result.partial,
+      },
+      origin,
+    );
+    return;
+  }
 
   if (url.pathname === '/api/fellowship/leaderboard' && req.method === 'GET') {
     const leaderboard = await getFellowshipLeaderboard();

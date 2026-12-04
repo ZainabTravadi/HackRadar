@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 
 import Leaderboard from "@/pages/Leaderboard";
@@ -219,5 +219,36 @@ describe("community pages", () => {
     contributorsState.isError = true;
     renderWithRouter(<Contributors />);
     expect(screen.getByText(/could not be loaded/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No contributors found yet/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Try again/i })).toBeInTheDocument();
+  });
+
+  it("retries contributor fetches and renders data after recovery", () => {
+    contributorsState.isError = true;
+    const refetch = vi.fn();
+    contributorsState.refetch = refetch;
+    const view = renderWithRouter(<Contributors />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Try again/i }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+
+    contributorsState.isError = false;
+    contributorsState.data = [{
+      githubUsername: "recovered",
+      displayName: "Recovered Contributor",
+      avatarUrl: "https://example.com/recovered.png",
+      profileUrl: "https://github.com/recovered",
+      contributions: 1,
+      mergedPrs: 1,
+      isFellowshipMember: false,
+      contributionAreas: [],
+    }];
+    view.rerender(
+      <MemoryRouter>
+        <Contributors />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("link", { name: /@recovered/i })).toBeInTheDocument();
   });
 });
