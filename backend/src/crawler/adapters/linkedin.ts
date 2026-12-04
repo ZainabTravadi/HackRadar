@@ -37,10 +37,10 @@ export class LinkedInAdapter extends BaseAdapter {
     return [];
   }
 
-  protected override async fetchWithRetry(url: string): Promise<any> {
-    const response = await super.fetchWithRetry(url);
+  protected override async fetchWithRetry(url: string, _conditionalHeaders?: { etag?: string; lastModified?: string }, signal?: AbortSignal): Promise<any> {
+    const response = await super.fetchWithRetry(url, undefined, signal);
     if (typeof response.rawHtml === 'string') {
-      this.discoveryMetrics = await collectDiscoveryMetrics(response.rawHtml, response.url, this.id);
+      this.discoveryMetrics = await collectDiscoveryMetrics(response.rawHtml, response.url, this.id, signal);
     }
     return response;
   }

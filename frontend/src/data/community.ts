@@ -61,6 +61,7 @@ type ApiCollection<T> = {
   updatedAt: string;
   contributors?: T[];
   leaderboard?: T[];
+  partial?: boolean;
 };
 
 type ApiContributorProfile = {
@@ -68,18 +69,35 @@ type ApiContributorProfile = {
   contributor: ContributorProfile | null;
 };
 
-export async function fetchContributors(): Promise<PublicContributor[]> {
-  const response = await apiFetchJson<ApiCollection<PublicContributor>>("/api/contributors");
-  return response.contributors ?? [];
+export type ContributorsResponse = {
+  contributors: PublicContributor[];
+  partial: boolean;
+};
+
+export async function fetchContributors(): Promise<ContributorsResponse> {
+  const response =
+    await apiFetchJson<ApiCollection<PublicContributor>>("/api/contributors");
+  return {
+    contributors: response.contributors ?? [],
+    partial: response.partial === true,
+  };
 }
 
-export async function fetchLeaderboard(): Promise<FellowshipLeaderboardEntry[]> {
-  const response = await apiFetchJson<ApiCollection<FellowshipLeaderboardEntry>>("/api/fellowship/leaderboard");
+export async function fetchLeaderboard(): Promise<
+  FellowshipLeaderboardEntry[]
+> {
+  const response = await apiFetchJson<
+    ApiCollection<FellowshipLeaderboardEntry>
+  >("/api/fellowship/leaderboard");
   return response.leaderboard ?? [];
 }
 
-export async function fetchContributorProfile(username: string): Promise<ContributorProfile | null> {
-  const response = await apiFetchJson<ApiContributorProfile>(`/api/fellowship/contributors/${encodeURIComponent(username)}`);
+export async function fetchContributorProfile(
+  username: string,
+): Promise<ContributorProfile | null> {
+  const response = await apiFetchJson<ApiContributorProfile>(
+    `/api/fellowship/contributors/${encodeURIComponent(username)}`,
+  );
   return response.contributor ?? null;
 }
 
@@ -102,7 +120,8 @@ export function useLeaderboard() {
 export function useContributorProfile(username?: string) {
   return useQuery({
     queryKey: ["community", "contributor", username],
-    queryFn: () => (username ? fetchContributorProfile(username) : Promise.resolve(null)),
+    queryFn: () =>
+      username ? fetchContributorProfile(username) : Promise.resolve(null),
     enabled: Boolean(username),
     staleTime: 5 * 60 * 1000,
   });

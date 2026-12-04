@@ -6,7 +6,7 @@ import { computeHackathonStatus, resolveHackathonDeadline } from "@/lib/hackatho
 
 export type Platform = string;
 export type Mode = "Online" | "In-person" | "Hybrid" | "Unknown";
-export type Status = "Open" | "Closing Soon" | "Ended";
+export type Status = "Open" | "Closing Soon" | "Ended" | "Upcoming";
 
 export interface Hackathon {
   slug: string;
@@ -20,6 +20,7 @@ export interface Hackathon {
   mode: Mode;
   status: Status;
   country?: string;
+  location: string | null;
   prize?: string;
   tags: string[];
   organizer: string;
@@ -39,6 +40,7 @@ type ApiHackathon = {
   mode: Mode;
   status: "open" | "closing-soon" | "ended" | "upcoming";
   country?: string;
+  location: string | null;
   prize?: string;
   tags: string[];
   organizer: string;
@@ -228,6 +230,7 @@ function toHackathon(row: ApiHackathon): Hackathon {
     mode: row.mode,
     status,
     country: row.country,
+    location: row.location ?? null,
     prize: row.prize,
     tags: row.tags ?? [],
     organizer: row.organizer,
@@ -245,5 +248,6 @@ function computeDisplayStatus(dates: DeadlineFields): Status {
 
   if (status === "ended") return "Ended";
   if (status === "closing_soon") return "Closing Soon";
+  if (status === "upcoming") return "Upcoming";
   return "Open";
 }
