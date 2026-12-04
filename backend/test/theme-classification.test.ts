@@ -43,6 +43,21 @@ const cases: Array<{ input: string; expected: string[]; description: string }> =
     description: 'ML or AI must not match inside longer words',
   },
   {
+    input: 'Build_ai challenge',
+    expected: ['open'],
+    description: 'AI adjacent to an underscore is not a standalone keyword',
+  },
+  {
+    input: 'βAI hackathon',
+    expected: ['open'],
+    description: 'AI adjacent to a Unicode letter is not a standalone keyword',
+  },
+  {
+    input: 'AI\u0301 hackathon',
+    expected: ['open'],
+    description: 'AI adjacent to a Unicode combining mark is not standalone',
+  },
+  {
     input: 'Build an API for developers',
     expected: ['devtools'],
     description: 'standalone API matches',

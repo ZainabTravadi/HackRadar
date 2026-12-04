@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { RawHackathon } from '../src/pipeline/normalizer';
 import type { NewHackathon } from '../src/db/schema';
+import { classifyCrawlResult } from '../src/crawler/core/crawlResultAggregation';
 
 // Isolate the fake database from the other asynchronous backend unit tests.
 if (!process.env.HACKRADAR_IDENTITY_TEST_CHILD) {
@@ -17,13 +18,17 @@ async function run() {
   const database = await import('../src/db');
   const rows = new Map<string, NewHackathon>();
   const dialect = new PgDialect();
+  let onListingConflict: (() => void) | undefined;
   const fakeDb = {
     execute: async () => [],
     select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     insert: () => ({ values: (value: NewHackathon) => ({
       onConflictDoNothing: () => ({ returning: async () => {
         const key = JSON.stringify([value.source, value.sourceId]);
-        if (rows.has(key)) return [];
+        if (rows.has(key)) {
+          onListingConflict?.();
+          return [];
+        }
         if ([...rows.values()].some((row) => row.slug === value.slug)) {
           throw { cause: { code: '23505', constraint: 'hackathons_slug_unique' } };
         }
@@ -42,6 +47,7 @@ async function run() {
   Object.defineProperty(database, 'db', { value: fakeDb, configurable: true });
   const { BaseAdapter } = await import('../src/crawler/adapters/baseAdapter');
   const { TaikaiAdapter } = await import('../src/crawler/adapters/taikai/adapter');
+  const { UnstopAdapter } = await import('../src/crawler/adapters/unstop/adapter');
   const { Validator } = await import('../src/crawler/core/validator');
   const config = { id: 'devpost', name: 'test', baseUrl: 'https://example.com', delayMs: 0, concurrency: 1, retryAfterMs: 0, timeoutMs: 1, enableProxy: false, userAgent: 'test' };
   const snapshot = { url: 'https://example.com', method: 'GET', statusCode: 200, responseTimeMs: 1, timestamp: new Date().toISOString(), headers: {}, rawJson: '{}' };
@@ -58,7 +64,20 @@ async function run() {
     protected override parseResponse() { return this.items; }
     protected override async delay() { /* no network delay */ }
     allowFixtures() { this.validator.validate = (item) => item.sourceId?.trim() ? [] : [{ sourceId: '', reason: 'missing source id' }]; }
+    persistFixture(item: NewHackathon, signal?: AbortSignal) { return this.persistListing(item, signal); }
   }
+  const cancelledInsert = new TestAdapter('devpost');
+  const { normalize } = await import('../src/pipeline/normalizer');
+  const existingItem = normalize(raw('cancelled-update'));
+  await cancelledInsert.persistFixture(existingItem);
+  const controller = new AbortController();
+  const timeout = new Error('Crawl timed out');
+  onListingConflict = () => controller.abort(timeout);
+  const existingRow = rows.get(JSON.stringify(['devpost', 'cancelled-update']));
+  await assert.rejects(cancelledInsert.persistFixture(existingItem, controller.signal), timeout);
+  assert.strictEqual(rows.get(JSON.stringify(['devpost', 'cancelled-update'])), existingRow);
+  onListingConflict = undefined;
+
   for (const sourceId of [undefined, null, '', '  ']) {
     assert.ok(new Validator().validate({ ...raw(''), sourceId: sourceId as string }).some((v) => v.reason === 'missing source id'));
   }
@@ -85,10 +104,47 @@ async function run() {
     assert.equal((await adapter[path]()).newItems, 2);
     assert.notEqual(rows.get(JSON.stringify(['devpost', 'first-123456']))?.slug, rows.get(JSON.stringify(['devpost', 'second-123456']))?.slug);
   }
+  class TestUnstopAdapter extends UnstopAdapter {
+    registrationDeadline: string | undefined;
+
+    protected override async fetchWithRetry() {
+      return {
+        ...snapshot,
+        rawJson: JSON.stringify({ data: [{
+          id: 'campus-buildathon',
+          title: 'Campus Buildathon',
+          public_url: 'hackathons/campus-buildathon',
+          registration_deadline: this.registrationDeadline,
+          updated_at: '2027-01-15T10:00:00Z',
+        }] }),
+      };
+    }
+
+    protected override async delay() { /* no network delay */ }
+  }
+
+  for (const path of ['crawlListings', 'crawlListingsIncremental'] as const) {
+    rows.clear();
+    const unstop = new TestUnstopAdapter();
+    const key = JSON.stringify(['unstop', 'campus-buildathon']);
+    unstop.registrationDeadline = '2027-01-15T10:00:00Z';
+    assert.equal((await unstop[path]()).newItems, 1);
+
+    unstop.registrationDeadline = undefined;
+    assert.equal((await unstop[path]()).updatedItems, 1);
+    assert.equal(rows.get(key)?.registrationDeadline, null);
+
+    unstop.registrationDeadline = '2027-02-01T10:00:00Z';
+    assert.equal((await unstop[path]()).updatedItems, 1);
+    assert.equal(rows.get(key)?.registrationDeadline?.toISOString(), '2027-02-01T10:00:00.000Z');
+  }
+
   rows.clear();
   const taikai = new TaikaiAdapter();
-  const internals = taikai as unknown as { validator: { validate: () => unknown[] }; fetchPage: () => Promise<typeof snapshot>; delay: () => Promise<void> };
-  internals.validator.validate = () => [];
+  const internals = taikai as unknown as {
+    fetchPage: (page: number, signal?: AbortSignal) => Promise<typeof snapshot>;
+    delay: () => Promise<void>;
+  };
   internals.delay = async () => {};
   let payload = { data: { challengesPageInfo: { pageCount: 1 }, challenges: [
     { id: 'one', slug: 'first', name: 'Same event title', organization: { slug: 'org', name: 'Org' } },
@@ -107,5 +163,123 @@ async function run() {
   payload.data.challenges = [{ id: 'two', slug: 'second', name: 'Second changed title', organization: { slug: 'org', name: 'Org' } }];
   taikaiResult = await taikai.crawlListings(); assert.equal(taikaiResult.updatedItems, 1);
   assert.notEqual(rows.get(JSON.stringify(['taikai', 'two'])), secondTaikaiBefore);
+  // A later page failure must not discard listings processed from earlier pages.
+  rows.clear();
+  let pageCalls = 0;
+  let firstPageWasSaved = false;
+  const partialPayload = {
+    data: {
+      challengesPageInfo: { pageCount: 2 },
+      challenges: [{ id: 'partial-first', slug: 'partial-first', name: 'First page event', organization: { slug: 'org', name: 'Org' } }],
+    },
+  };
+  internals.fetchPage = async () => {
+    pageCalls += 1;
+    if (pageCalls === 1) return { ...snapshot, rawJson: JSON.stringify(partialPayload) };
+    firstPageWasSaved = rows.has(JSON.stringify(['taikai', 'partial-first']));
+    throw new Error('Second page unavailable');
+  };
+
+  taikaiResult = await taikai.crawlListings();
+  assert.equal(pageCalls, 2);
+  assert.equal(firstPageWasSaved, true);
+  assert.equal(rows.has(JSON.stringify(['taikai', 'partial-first'])), true);
+  assert.equal(taikaiResult.newItems, 1);
+  assert.equal(taikaiResult.pages, 1);
+  assert.equal(taikaiResult.requests, 2);
+  assert.equal(taikaiResult.failed, 1);
+  assert.equal(taikaiResult.invalidPages, 1);
+  assert.equal(taikaiResult.parserErrors, 0);
+  assert.equal(classifyCrawlResult(taikaiResult).status, 'partial_success');
+
+  // Both successful pages are processed and reported.
+  rows.clear();
+  pageCalls = 0;
+  internals.fetchPage = async () => {
+    pageCalls += 1;
+    const id = pageCalls === 1 ? 'success-first' : 'success-second';
+    return {
+      ...snapshot,
+      rawJson: JSON.stringify({
+        data: {
+          challengesPageInfo: { pageCount: 5 },
+          challenges: [{ id, slug: id, name: id, organization: { slug: 'org', name: 'Org' } }],
+        },
+      }),
+    };
+  };
+
+  taikaiResult = await taikai.crawlListings();
+  assert.equal(pageCalls, 2);
+  assert.equal(taikaiResult.pages, 2);
+  assert.equal(taikaiResult.requests, 2);
+  assert.equal(taikaiResult.newItems, 2);
+  assert.equal(taikaiResult.failed, 0);
+  assert.equal(taikaiResult.parserErrors, 0);
+  assert.equal(rows.size, 2);
+  assert.equal(classifyCrawlResult(taikaiResult).status, 'success');
+
+  // A first-page failure is reported distinctly and does not throw.
+  rows.clear();
+  pageCalls = 0;
+  internals.fetchPage = async () => {
+    pageCalls += 1;
+    throw new Error('First page unavailable');
+  };
+
+  taikaiResult = await taikai.crawlListings();
+  assert.equal(pageCalls, 1);
+  assert.equal(taikaiResult.pages, 0);
+  assert.equal(taikaiResult.requests, 1);
+  assert.equal(taikaiResult.newItems, 0);
+  assert.equal(taikaiResult.failed, 1);
+  assert.equal(taikaiResult.invalidPages, 1);
+  assert.equal(taikaiResult.parserErrors, 0);
+  assert.equal(rows.size, 0);
+  assert.equal(classifyCrawlResult(taikaiResult).status, 'failure');
+
+  const emptyPage = {
+    ...snapshot,
+    rawJson: JSON.stringify({ data: { challengesPageInfo: { pageCount: 2 }, challenges: [] } }),
+  };
+  for (const response of [
+    { statusCode: 503, rawJson: JSON.stringify(partialPayload), parserErrors: 0 },
+    { statusCode: 200, rawJson: JSON.stringify({ errors: [{ message: 'Source error' }] }), parserErrors: 1 },
+    { statusCode: 200, rawJson: '{', parserErrors: 1 },
+  ]) {
+    internals.fetchPage = async (page) => page === 0 ? emptyPage : { ...snapshot, ...response };
+    taikaiResult = await taikai.crawlListings();
+    assert.equal(taikaiResult.requests, 2);
+    assert.equal(taikaiResult.failed, 1);
+    assert.equal(taikaiResult.invalidPages, 1);
+    assert.equal(taikaiResult.parserErrors, response.parserErrors);
+    assert.equal(rows.size, 0);
+    assert.equal(classifyCrawlResult(taikaiResult).status, 'partial_success');
+  }
+
+  internals.fetchPage = async () => ({
+    ...snapshot,
+    rawJson: JSON.stringify({
+      data: { ...partialPayload.data, challengesPageInfo: { pageCount: 1 } },
+      errors: [{ message: 'Source error with usable data' }],
+    }),
+  });
+  taikaiResult = await taikai.crawlListings();
+  assert.equal(taikaiResult.failed, 1);
+  assert.equal(taikaiResult.newItems, 1);
+  assert.equal(classifyCrawlResult(taikaiResult).status, 'partial_success');
+
+  rows.clear();
+  const pageController = new AbortController();
+  const pageTimeout = new Error('TAIKAI crawl timed out');
+  internals.fetchPage = async (page, signal) => {
+    assert.strictEqual(signal, pageController.signal);
+    if (page === 0) return { ...snapshot, rawJson: JSON.stringify(partialPayload) };
+    pageController.abort(pageTimeout);
+    return { ...snapshot, rawJson: JSON.stringify(payload) };
+  };
+  await assert.rejects(taikai.crawlListings(pageController.signal), pageTimeout);
+  assert.deepEqual([...rows.keys()], [JSON.stringify(['taikai', 'partial-first'])]);
+
   console.log('Crawler source identity behavior tests passed');
 }

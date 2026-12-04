@@ -205,6 +205,7 @@ export interface RawHackathon {
 // Returns all matching themes from text; falls back to 'open' when no match is found.
 export function classifyThemes(text: string): string[] {
   const normalizedText = text.toLowerCase();
+  const words = new Set(normalizedText.split(/[^\p{L}\p{M}\p{N}_]+/u));
   const matchedThemes: Theme[] = [];
 
   for (const [theme, keywords] of Object.entries(THEME_KEYWORDS) as [Theme, string[]][]) {
@@ -214,8 +215,7 @@ export function classifyThemes(text: string): string[] {
 
     const hasMatch = keywords.some((keyword) => {
       if (keyword.length <= 3) {
-        const words = normalizedText.split(/[^a-z0-9]+/);
-        return words.includes(keyword);
+        return words.has(keyword);
       }
 
       return normalizedText.includes(keyword);
@@ -527,7 +527,8 @@ function calculateStatus(raw: RawHackathon): NewHackathon['status'] {
 
 function extractDollarAmounts(text: string): number[] {
   const amounts: number[] = [];
-  const regex = /\$\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)(\s*[kK])?/g;
+  // A comma or period only continues the amount when followed by a digit.
+  const regex = /\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(\s*k\b)?(?!\d|[.,]\d)/gi;
 
   for (const match of text.matchAll(regex)) {
     const numericPart = match[1].replace(/,/g, '');

@@ -1,0 +1,115 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { parseDevpostPayload } from './parser';
+
+const validHackathon = {
+  id: 123,
+  title: 'AI Buildathon',
+  url: 'https://devpost.com/hackathons/ai-buildathon',
+  tagline: 'Build useful AI tools',
+  submission_period_dates: '2027-01-01T00:00:00Z - 2027-01-31T00:00:00Z',
+  prize_amount: '$5,000',
+  registrations_count: '1,200',
+  location: 'Online',
+  organization_name: 'Example Org',
+};
+
+test('Devpost parser skips null and malformed records while preserving valid records', () => {
+  const parsed = parseDevpostPayload({
+    hackathons: [
+      validHackathon,
+      null,
+      undefined,
+      'not a record',
+      42,
+      [],
+      {},
+      { ...validHackathon, title: 123 },
+      { ...validHackathon, url: null },
+      { ...validHackathon, id: {} },
+      { ...validHackathon, tagline: 123 },
+      { ...validHackathon, prize_amount: {} },
+      { ...validHackathon, registrations_count: [] },
+      { ...validHackathon, organization_name: false },
+    ],
+  });
+
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0]?.title, 'AI Buildathon');
+  assert.equal(parsed[0]?.sourceId, '123');
+  assert.equal(parsed[0]?.sourceUrl, validHackathon.url);
+  assert.equal(parsed[0]?.description, 'Build useful AI tools');
+  assert.equal(parsed[0]?.organizerName, 'Example Org');
+  assert.equal(parsed[0]?.locationText, 'Online');
+  assert.equal(parsed[0]?.prizeText, '$5,000');
+  assert.equal(parsed[0]?.startDate?.toISOString(), '2027-01-01T00:00:00.000Z');
+  assert.equal(parsed[0]?.submissionDeadline?.toISOString(), '2027-01-31T00:00:00.000Z');
+  assert.equal(parsed[0]?.participantCount, 1200);
+});
+
+test('Devpost parser skips malformed records without emitting partial records', () => {
+  const parsed = parseDevpostPayload({
+    hackathons: [
+      { id: 1, title: 'Missing URL' },
+      { id: 2, url: 'https://devpost.com/hackathons/missing-title' },
+      { id: 3, title: 'Invalid optional field', url: 'https://devpost.com/hackathons/invalid', location: 99 },
+    ],
+  });
+
+  assert.deepEqual(parsed, []);
+});
+
+test('Devpost parser returns an empty list for invalid payload shapes', () => {
+  for (const payload of [null, undefined, [], 'invalid', 42, {}, { hackathons: null }]) {
+    assert.deepEqual(parseDevpostPayload(payload), []);
+  }
+});
+
+test('Devpost parser skips unusable event URLs and registration counts', () => {
+  const parsed = parseDevpostPayload({
+    hackathons: [
+      validHackathon,
+      { ...validHackathon, id: 124, url: 'not a URL' },
+      { ...validHackathon, id: 125, url: 'mailto:team@example.com' },
+      { ...validHackathon, id: 126, registrations_count: 'Infinity' },
+      { ...validHackathon, id: 127, registrations_count: '12,00' },
+      { ...validHackathon, id: 128, registrations_count: -10 },
+      { ...validHackathon, id: 129, registrations_count: '2,147,483,648' },
+      { ...validHackathon, id: 130, registrations_count: '12' },
+    ],
+  });
+
+  assert.deepEqual(parsed.map(({ sourceId, participantCount }) => [sourceId, participantCount]), [
+    ['123', 1200],
+    ['130', 12],
+  ]);
+});
+
+test('Devpost parser keeps listings with blank optional fields', () => {
+  const [item] = parseDevpostPayload({
+    hackathons: [{ ...validHackathon, tagline: null, prize_amount: ' ', registrations_count: ' ' }],
+  });
+
+  assert.equal(item?.sourceId, '123');
+  assert.equal(item?.description, validHackathon.title);
+  assert.equal(item?.prizeText, '');
+  assert.equal(item?.participantCount, undefined);
+});
+
+test('Devpost parser keeps valid records surrounding malformed entries', () => {
+  const secondHackathon = {
+    ...validHackathon,
+    id: 'second-event',
+    title: 'Second Buildathon',
+    url: 'https://second-buildathon.devpost.com/',
+  };
+
+  const parsed = parseDevpostPayload({
+    hackathons: [validHackathon, null, { title: false }, secondHackathon],
+  });
+
+  assert.equal(parsed.length, 2);
+  assert.deepEqual(parsed.map((item) => item.sourceId), ['123', 'second-event']);
+  assert.equal(parsed[1]?.sourceUrl, secondHackathon.url);
+});
