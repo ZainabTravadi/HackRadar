@@ -26,7 +26,8 @@ export async function subscribeToDeadlineAlerts(input: unknown): Promise<void> {
     query: typeof filters.query === 'string' ? filters.query.slice(0, 120) : '',
     mode: ['all', 'Online', 'In-person', 'Hybrid'].includes(String(filters.mode)) ? String(filters.mode) : 'all',
     theme: typeof filters.theme === 'string' ? filters.theme.slice(0, 80) : 'all',
-    country: typeof filters.country === 'string' ? filters.country.slice(0, 80) : 'all',\n    status: ['all', 'Open', 'Closing Soon', 'Ended'].includes(String(filters.status)) ? String(filters.status) : 'all',
+    country: typeof filters.country === 'string' ? filters.country.slice(0, 80) : 'all',
+    status: ['all', 'Open', 'Closing Soon', 'Ended'].includes(String(filters.status)) ? String(filters.status) : 'all',
   };
   const token = randomBytes(32).toString('hex');
   await getPool().query(
