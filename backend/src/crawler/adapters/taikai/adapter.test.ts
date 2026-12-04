@@ -65,12 +65,17 @@ test('GraphQL errors without data are counted as failures', async (t) => {
 });
 
 test('GraphQL errors with usable data process records as partial failures', async (t) => {
+  const errorDetails = 'Sensitive partial error detail';
+  const errorLogs: string[] = [];
+  t.mock.method(console, 'error', (...args: Parameters<typeof console.error>) => {
+    errorLogs.push(args.map(String).join(' '));
+  });
   t.mock.method(axios, 'request', async () => response(200, {
     data: {
       challenges: [challenge],
       challengesPageInfo: { pageCount: 1 },
     },
-    errors: [{ message: 'Sensitive partial error detail' }],
+    errors: [{ message: errorDetails }],
   }));
 
   const result = await new TestTaikaiAdapter().crawlListings();
@@ -78,6 +83,8 @@ test('GraphQL errors with usable data process records as partial failures', asyn
   assert.equal(result.failed, 1);
   assert.equal(result.itemsFound, 1);
   assert.equal(result.newItems, 1);
+  assert.ok(errorLogs.length > 0);
+  assert.ok(errorLogs.every((message) => !message.includes(errorDetails)));
 });
 
 test('valid empty GraphQL data is a successful empty crawl', async (t) => {
@@ -103,6 +110,21 @@ test('valid GraphQL records continue through parsing and persistence', async (t)
       challengesPageInfo: { pageCount: 1 },
     },
   }));
+
+  const result = await new TestTaikaiAdapter().crawlListings();
+
+  assert.equal(result.failed, 0);
+  assert.equal(result.itemsFound, 1);
+  assert.equal(result.newItems, 1);
+});
+
+test('valid JSON text GraphQL responses continue through parsing', async (t) => {
+  t.mock.method(axios, 'request', async () => response(200, JSON.stringify({
+    data: {
+      challenges: [challenge],
+      challengesPageInfo: { pageCount: 1 },
+    },
+  })));
 
   const result = await new TestTaikaiAdapter().crawlListings();
 

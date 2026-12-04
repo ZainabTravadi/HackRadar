@@ -32,6 +32,7 @@ export interface CrawlResult {
   rejected?: number;
   invalidPages?: number;
   parserErrors?: number;
+  successfulStage?: boolean;
   qualityScore?: number;
   qualityMetrics?: QualityMetrics;
   acceptanceRate?: number;
@@ -59,10 +60,10 @@ export interface RawResponseSnapshot {
 export interface SourceAdapter {
   id: string;
   name: string;
-  crawlListings(): Promise<CrawlResult>;
-  crawlDetails(): Promise<CrawlResult>;
+  crawlListings(signal?: AbortSignal): Promise<CrawlResult>;
+  crawlDetails(signal?: AbortSignal): Promise<CrawlResult>;
   parse(): Promise<unknown[]>;
-  normalize(): Promise<NewHackathon[]>;
+  normalize(signal?: AbortSignal): Promise<NewHackathon[]>;
   validate(): Promise<unknown[]>;
 }
 
