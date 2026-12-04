@@ -25,6 +25,9 @@ async function run() {
     startDate: null, eligibility: 'unknown', location: null, prizeType: 'unknown', participantCount: null, canonicalId: null, isDuplicate: false, rawData: null,
   } as Hackathon);
   const rows = [row('active', days(10), 'ended'), row('closing', days(1), 'open'), row('past', days(-1), 'open'), row('no-dates', null, 'ended'), row('hybrid-active', days(20), 'ended', 'hybrid')];
+  rows[0].location = 'Jaipur';
+  rows[1].location = 'New York City';
+  rows[1].countryCode = 'US';
   rows[0].updatedAt = days(-5); rows[1].updatedAt = days(-2); rows[4].updatedAt = days(-1);
   const dialect = new PgDialect();
   const dbModule = await import('../src/db');
@@ -83,6 +86,13 @@ async function run() {
     assert.equal(result.code, 200);
     assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['no-dates', 'closing', 'active', 'hybrid-active']);
     const closingFromList = result.body.find((r: { slug: string }) => r.slug === 'closing');
+    const activeFromList = result.body.find((r: { slug: string }) => r.slug === 'active');
+    const noDatesFromList = result.body.find((r: { slug: string }) => r.slug === 'no-dates');
+    assert.equal(closingFromList.location, 'New York City');
+    assert.equal(closingFromList.country, 'US');
+    assert.equal(activeFromList.location, 'Jaipur');
+    assert.equal(activeFromList.country, undefined);
+    assert.equal(noDatesFromList.location, null);
     const expected: Record<string, string[]> = {
       closing: ['no-dates', 'closing', 'active', 'hybrid-active'],
       newest: ['hybrid-active', 'no-dates', 'closing', 'active'],
@@ -124,6 +134,8 @@ async function run() {
     assert.equal(result.code, 200);
     assert.equal(result.body.slug, 'closing');
     assert.equal(result.body.status, 'closing-soon');
+    assert.equal(result.body.location, 'New York City');
+    assert.equal(result.body.country, 'US');
     const { updatedHoursAgo: detailAge, ...detailFields } = result.body;
     const { updatedHoursAgo: listAge, ...listFields } = closingFromList;
     assert.deepEqual(detailFields, listFields);

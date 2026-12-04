@@ -12,7 +12,8 @@ export interface RawCrawlRecord {
   timestamp?: string | null;
 }
 
-export async function storeRawCrawl(record: RawCrawlRecord): Promise<void> {
+export async function storeRawCrawl(record: RawCrawlRecord, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS raw_crawls (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -27,6 +28,7 @@ export async function storeRawCrawl(record: RawCrawlRecord): Promise<void> {
     )
   `);
 
+  signal?.throwIfAborted();
   await db.execute(sql`
     INSERT INTO raw_crawls (source, url, html, json, headers, status_code, response_time_ms, timestamp)
     VALUES (${record.source}, ${record.url}, NULL, NULL, '{}'::jsonb, ${record.statusCode ?? null}, ${record.responseTimeMs ?? null}, ${record.timestamp ?? new Date().toISOString()})
