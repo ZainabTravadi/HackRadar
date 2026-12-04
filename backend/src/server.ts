@@ -26,6 +26,7 @@ import { InitiativeSubmissionError, submitInitiativeApplication } from './servic
 import { completeCrawlJobRun, startCrawlJobRun } from './services/crawlJobRuns';
 import { isMaintainerBearer } from './utils/maintainerAuth';
 import { logPrivacySafeFailure } from './utils/safeLog';
+import { handleNotificationRoute } from './notificationRoutes';
 import {
   getFellowshipContributor,
   getFellowshipLeaderboard,
@@ -314,6 +315,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     sendJson(res, 204, {}, origin);
     return;
   }
+
+  if (await handleNotificationRoute(req, res, url, origin)) return;
 
   if (url.pathname === '/internal/crawl' && req.method === 'POST') {
     if (!checkInternalAuth(req)) {
