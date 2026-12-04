@@ -203,7 +203,7 @@ export abstract class BaseAdapter implements SourceAdapter {
   }
 
   // Insert against the database identity first so concurrent crawls cannot both
-  // count the same listing as new. Only refresh the fields updated historically.
+  // count the same listing as new. Preserve unrelated fields on existing listings.
   protected async persistListing(item: NewHackathon): Promise<'new' | 'updated'> {
     const insert = (value: NewHackathon) => db.insert(hackathons).values(value).onConflictDoNothing({
       target: [hackathons.source, hackathons.sourceId],
@@ -224,7 +224,12 @@ export abstract class BaseAdapter implements SourceAdapter {
     if (inserted.length) return 'new';
 
     await db.update(hackathons)
-      .set({ updatedAt: new Date(), rawData: item.rawData ?? null })
+      .set({
+        updatedAt: new Date(),
+        rawData: item.rawData ?? null,
+        // Clear deadlines previously inferred from Unstop's update timestamp.
+        ...(item.source === 'unstop' && { registrationDeadline: item.registrationDeadline ?? null }),
+      })
       .where(and(eq(hackathons.source, item.source), eq(hackathons.sourceId, item.sourceId)));
     return 'updated';
   }
