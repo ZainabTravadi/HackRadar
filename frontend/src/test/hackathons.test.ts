@@ -4,7 +4,15 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { HackathonCard } from "../components/HackathonCard";
 import { HackathonImage } from "../components/HackathonImage";
-import { fetchHackathon, fetchHackathons, filterHackathons, sortHackathons, type Hackathon } from "../data/hackathons";
+import {
+  fetchHackathon,
+  fetchHackathons,
+  filterHackathons,
+  getDeadlineInfo,
+  getStatus,
+  sortHackathons,
+  type Hackathon,
+} from "../data/hackathons";
 import { apiFetchJson } from "@/lib/api";
 import { formatHackathonDate } from "@/lib/date";
 
@@ -198,6 +206,90 @@ describe("filterHackathons", () => {
     });
 
     expect(result[0].slug).toBe("beta");
+  });
+
+  it("filters listings without usable deadlines as Upcoming", () => {
+    const unknownDeadline = {
+      ...sampleHackathons[0],
+      slug: "unknown-deadline",
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: null,
+      status: "Upcoming" as const,
+    };
+
+    const result = filterHackathons([unknownDeadline, ...sampleHackathons], {
+      query: "",
+      mode: "all",
+      theme: "all",
+      status: "Upcoming",
+      country: "all",
+      sort: "closing",
+    });
+
+    expect(result.map((hackathon) => hackathon.slug)).toEqual(["unknown-deadline"]);
+  });
+});
+
+describe("hackathon deadline status", () => {
+  const statusForDeadline = (registrationDeadline: string | null) => getDeadlineInfo({
+    registrationDeadline,
+    submissionDeadline: null,
+    eventEndDate: null,
+  });
+
+  it.each([
+    ["missing", null],
+    ["invalid", "not-a-date"],
+  ])("labels %s deadline data as Upcoming", (_description, registrationDeadline) => {
+    expect(statusForDeadline(registrationDeadline)).toMatchObject({
+      deadline: null,
+      status: "Upcoming",
+      label: "Deadline TBA",
+    });
+  });
+
+  it("exposes missing deadlines as Upcoming through the status helper", () => {
+    expect(getStatus({
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: null,
+    })).toBe("Upcoming");
+  });
+
+  it("preserves open, closing-soon, and ended deadline statuses", () => {
+    const day = 24 * 60 * 60 * 1000;
+    const open = statusForDeadline(new Date(Date.now() + 10 * day).toISOString());
+    const closingSoon = statusForDeadline(new Date(Date.now() + day).toISOString());
+    const ended = statusForDeadline(new Date(Date.now() - day).toISOString());
+
+    expect(open.status).toBe("Open");
+    expect(closingSoon.status).toBe("Closing Soon");
+    expect(ended.status).toBe("Ended");
+    expect(ended.label).toBe("Ended");
+  });
+});
+
+describe("hackathon card status", () => {
+  it("shows Upcoming instead of Open for listings without usable deadlines", () => {
+    render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(HackathonCard, {
+          h: {
+            ...sampleHackathons[0],
+            registrationDeadline: null,
+            submissionDeadline: null,
+            eventEndDate: null,
+            status: "Upcoming",
+          },
+        }),
+      ),
+    );
+
+    expect(screen.getByText("Upcoming")).toBeInTheDocument();
+    expect(screen.queryByText("Deadline TBA")).not.toBeInTheDocument();
   });
 });
 

@@ -20,6 +20,8 @@ Base URL: the deployed backend origin. The browser base URL is configured with `
 
 Both hackathon endpoints return `location` as stored location text or `null` when unavailable. The optional `country` field comes from the stored country code.
 
+The hackathon `status` filter accepts `open`, `closing-soon`, `ended`, and `upcoming` (the API normalizes supported aliases and casing). `upcoming` includes listings without a usable deadline; missing date data does not confirm that registration is open. The frontend displays this as **Upcoming** and supports it in status filters and saved searches.
+
 For `GET /api/hackathons`, sort values are case-sensitive:
 
 - `closing`: earliest resolved deadline first; if none exists, use the last update time.
