@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { getPool } from '../db';
 import { sendSmtpMail } from './smtp';
 
-type Filters = { query?: string; mode?: string; theme?: string; country?: string };
+type Filters = { query?: string; mode?: string; theme?: string; country?: string; status?: string };
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 function signUnsubscribe(id: string): string {
   const secret = process.env.NOTIFICATION_TOKEN_SECRET;
@@ -26,7 +26,7 @@ export async function subscribeToDeadlineAlerts(input: unknown): Promise<void> {
     query: typeof filters.query === 'string' ? filters.query.slice(0, 120) : '',
     mode: ['all', 'Online', 'In-person', 'Hybrid'].includes(String(filters.mode)) ? String(filters.mode) : 'all',
     theme: typeof filters.theme === 'string' ? filters.theme.slice(0, 80) : 'all',
-    country: typeof filters.country === 'string' ? filters.country.slice(0, 80) : 'all',
+    country: typeof filters.country === 'string' ? filters.country.slice(0, 80) : 'all',\n    status: ['all', 'Open', 'Closing Soon', 'Ended'].includes(String(filters.status)) ? String(filters.status) : 'all',
   };
   const token = randomBytes(32).toString('hex');
   await getPool().query(
@@ -78,7 +78,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
     const apiBase = process.env.API_PUBLIC_URL?.trim().replace(/\/$/, '');
     for (const sub of subscriptions.rows) {
       const f = sub.filters || {};
-      const mode = f.mode === 'Online' ? 'online' : f.mode === 'In-person' ? 'in_person' : f.mode === 'Hybrid' ? 'hybrid' : null;
+      const mode = f.mode === 'Online' ? 'online' : f.mode === 'In-person' ? 'in_person' : f.mode === 'Hybrid' ? 'hybrid' : null;\n      const status = f.status === 'Open' ? 'open' : f.status === 'Closing Soon' ? 'closing_soon' : f.status === 'Ended' ? 'ended' : null;
       const matches = await client.query<{ id: string; title: string; source_url: string; deadline_at: Date }>(
         `SELECT h.id, h.title, h.source_url,
            CASE WHEN h.registration_deadline > $1 THEN h.registration_deadline ELSE h.submission_deadline END AS deadline_at
