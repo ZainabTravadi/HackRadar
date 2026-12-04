@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS notification_subscriptions (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS notification_subscriptions_active_idx
+CREATE UNIQUE INDEX IF NOT EXISTS notification_subscriptions_email_unique_idx ON notification_subscriptions (email);\nCREATE INDEX IF NOT EXISTS notification_subscriptions_active_idx
   ON notification_subscriptions (verified_at, enabled)
   WHERE verified_at IS NOT NULL AND enabled = true;
 

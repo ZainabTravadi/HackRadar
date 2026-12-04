@@ -425,7 +425,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     }
   }
 
-  if (url.pathname === '/crawler/status' && req.method === 'GET') {
+  if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;\n\n  if (url.pathname === '/crawler/status' && req.method === 'GET') {
     const productionScheduler = await getProductionScheduler();
     const health = await productionScheduler.getHealthStatus();
     sendJson(res, 200, health, origin);

@@ -1,9 +1,15 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { getPool } from '../db';
 import { sendSmtpMail } from './smtp';
 
 type Filters = { query?: string; mode?: string; theme?: string; country?: string; status?: string };
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+function unsubscribeToken(id: string): string {
+  const secret = process.env.NOTIFICATION_TOKEN_SECRET;
+  if (!secret || secret.length < 32) throw new Error('NOTIFICATION_TOKEN_SECRET must contain at least 32 characters.');
+  const signature = createHmac('sha256', secret).update(id).digest('hex');
+  return `${id}.${signature}`;
+}
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function subscribeToDeadlineAlerts(input: unknown): Promise<void> {
@@ -34,7 +40,7 @@ export async function subscribeToDeadlineAlerts(input: unknown): Promise<void> {
        verification_token_hash = EXCLUDED.verification_token_hash,
        unsubscribe_token_hash = EXCLUDED.unsubscribe_token_hash,
        verified_at = NULL, enabled = true, updated_at = now()`,
-    [email, JSON.stringify(safeFilters), daysBefore, hash(verificationToken), hash(unsubscribeToken)],
+    [email, JSON.stringify(safeFilters), daysBefore, hash(verificationToken)],
   );
   const apiBase = process.env.API_PUBLIC_URL?.trim().replace(/\/$/, '');
   if (!apiBase) throw new Error('Email alerts are not configured yet.');
@@ -75,8 +81,8 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
     locked = lock.rows[0]?.locked === true;
     if (!locked) return summary;
     const subscriptions = await client.query<{
-      id: string; email: string; filters: Filters; days_before: number; unsubscribe_token_hash: string;
-    }>(`SELECT id, email, filters, days_before, unsubscribe_token_hash
+      id: string; email: string; filters: Filters; days_before: number;
+    }>(`SELECT id, email, filters, days_before
          FROM notification_subscriptions WHERE enabled = true AND verified_at IS NOT NULL`);
     for (const subscription of subscriptions.rows) {
       const f = subscription.filters || {};
@@ -108,7 +114,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
         if (!claim.rowCount) { summary.skipped++; continue; }
         try {
           const apiBase = process.env.API_PUBLIC_URL?.trim().replace(/\/$/, '');
-          const unsubscribe = apiBase ? `${apiBase}/api/notifications/unsubscribe?token=${subscription.unsubscribe_token_hash}` : '';
+          const unsubscribe = apiBase ? `${apiBase}/api/notifications/unsubscribe?token=${unsubscribeToken(subscription.id)}` : '';
           await sendSmtpMail({
             from: subscription.email, to: subscription.email,
             subject: `Hackathon deadline approaching: ${item.title}`,
