@@ -25,3 +25,4 @@ import '../src/crawler/adapters/devfolio/parser.test';
 import '../src/crawler/adapters/devpost/parser.test';
 import '../src/crawler/adapters/unstop/parser.test';
 import './crawl-job-summary-api.test';
+import '../src/crawler/adapters/taikai/adapter.test';

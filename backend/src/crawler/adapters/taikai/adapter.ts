@@ -96,16 +96,7 @@ export class TaikaiAdapter extends BaseAdapter {
       this.rawResponses.push(snapshot);
 
       try {
-        await storeRawCrawl({
-          source: this.id,
-          url: snapshot.url,
-          html: snapshot.rawHtml ?? null,
-          json: snapshot.rawJson ?? null,
-          headers: snapshot.headers,
-          statusCode: snapshot.statusCode,
-          responseTimeMs: snapshot.responseTimeMs,
-          timestamp: snapshot.timestamp,
-        }, signal);
+        await this.saveRawCrawl(snapshot, signal);
         signal?.throwIfAborted();
 
         if (snapshot.statusCode < 200 || snapshot.statusCode >= 300) {
@@ -199,6 +190,18 @@ export class TaikaiAdapter extends BaseAdapter {
     };
   }
 
+  protected async saveRawCrawl(snapshot: RawResponseSnapshot, signal?: AbortSignal): Promise<void> {
+    await storeRawCrawl({
+      source: this.id,
+      url: snapshot.url,
+      html: snapshot.rawHtml ?? null,
+      json: snapshot.rawJson ?? null,
+      headers: snapshot.headers,
+      statusCode: snapshot.statusCode,
+      responseTimeMs: snapshot.responseTimeMs,
+      timestamp: snapshot.timestamp,
+    }, signal);
+  }
 
   private async fetchPage(page: number, signal?: AbortSignal): Promise<RawResponseSnapshot> {
     const startedAt = Date.now();
@@ -234,7 +237,11 @@ export class TaikaiAdapter extends BaseAdapter {
       responseTimeMs: elapsed,
       timestamp: new Date().toISOString(),
       headers,
-      rawJson: typeof response.data === 'object' ? JSON.stringify(response.data) : undefined,
+      rawJson: typeof response.data === 'string'
+        ? response.data
+        : typeof response.data === 'object'
+          ? JSON.stringify(response.data)
+          : undefined,
       rawHtml: typeof response.data === 'string' ? response.data : undefined,
     };
   }
