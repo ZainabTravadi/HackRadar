@@ -95,7 +95,7 @@ async function run() {
   try {
     let result = await request('/api/hackathons');
     assert.equal(result.code, 200);
-    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['no-dates', 'closing', 'active', 'hybrid-active']);
+    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['closing', 'active', 'hybrid-active', 'no-dates']);
     const closingFromList = result.body.find((r: { slug: string }) => r.slug === 'closing');
     const activeFromList = result.body.find((r: { slug: string }) => r.slug === 'active');
     const noDatesFromList = result.body.find((r: { slug: string }) => r.slug === 'no-dates');
@@ -105,7 +105,7 @@ async function run() {
     assert.equal(activeFromList.country, undefined);
     assert.equal(noDatesFromList.location, null);
     const expected: Record<string, string[]> = {
-      closing: ['no-dates', 'closing', 'active', 'hybrid-active'],
+      closing: ['closing', 'active', 'hybrid-active', 'no-dates'],
       newest: ['hybrid-active', 'no-dates', 'closing', 'active'],
       'deadline-latest': ['hybrid-active', 'active', 'closing', 'no-dates'],
       'name-asc': ['active', 'closing', 'hybrid-active', 'no-dates'],

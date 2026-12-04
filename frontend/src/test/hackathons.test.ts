@@ -304,6 +304,45 @@ describe("sortHackathons", () => {
     expect(sortHackathons(items, "closing").map((item) => item.slug)).toEqual(["alpha", "zeta", "missing"]);
   });
 
+  it("matches the API order for equal, later, and missing deadlines", () => {
+    const matchingRows = [
+      { ...sampleHackathons[0], slug: "beta", title: "Beta", registrationDeadline: "2026-02-01T00:00:00.000Z", submissionDeadline: null, updatedHoursAgo: 48 },
+      { ...sampleHackathons[0], slug: "alpha", title: "Alpha", registrationDeadline: "2026-02-01T00:00:00.000Z", submissionDeadline: null, updatedHoursAgo: 72 },
+      { ...sampleHackathons[0], slug: "gamma", title: "Gamma", registrationDeadline: null, submissionDeadline: "2026-03-01T00:00:00.000Z", updatedHoursAgo: 24 },
+      { ...sampleHackathons[0], slug: "delta", title: "Delta", registrationDeadline: null, submissionDeadline: null, updatedHoursAgo: 120 },
+    ];
+    const expected = ["alpha", "beta", "gamma", "delta"];
+
+    expect(sortHackathons(matchingRows, "closing").map((item) => item.slug)).toEqual(expected);
+    expect(sortHackathons([...matchingRows].reverse(), "closing").map((item) => item.slug)).toEqual(expected);
+  });
+
+  it("keeps missing deadlines last even when recently updated", () => {
+    const recentlyUpdatedWithoutDeadline = {
+      ...sampleHackathons[0],
+      slug: "undated-recent",
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: null,
+      updatedHoursAgo: 0,
+    };
+
+    const olderUpdatedWithDeadline = {
+      ...sampleHackathons[0],
+      slug: "dated",
+      registrationDeadline: "2030-02-01T00:00:00.000Z",
+      submissionDeadline: null,
+      eventEndDate: null,
+      updatedHoursAgo: 100,
+    };
+
+    expect(
+      sortHackathons(
+        [recentlyUpdatedWithoutDeadline, olderUpdatedWithDeadline],
+        "closing",
+      ).map((item) => item.slug),
+    ).toEqual(["dated", "undated-recent"]);
+  });
   it("sorts deadlines latest first", () => {
     expect(sortHackathons(items, "deadline-latest").map((item) => item.slug)).toEqual(["zeta", "alpha", "missing"]);
   });

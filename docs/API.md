@@ -24,7 +24,7 @@ The hackathon `status` filter accepts `open`, `closing-soon`, `ended`, and `upco
 
 For `GET /api/hackathons`, sort values are case-sensitive:
 
-- `closing`: earliest resolved deadline first; if none exists, use the last update time.
+- `closing`: earliest resolved deadline first; listings without a valid resolved deadline last. The frontend uses the same ordering.
 - `newest`: most recently updated first.
 - `deadline-latest`: latest resolved deadline first; entries without a deadline are last.
 - `name-asc` and `name-desc`: title in ascending or descending order, ignoring case.
