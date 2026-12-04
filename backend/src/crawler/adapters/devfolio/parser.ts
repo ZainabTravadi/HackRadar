@@ -23,7 +23,8 @@ export function normalizeDevfolioEventUrl(href: string | undefined): string | nu
 
     const canonicalPath = url.pathname.replace(/\/+$/, '');
 
-    return `https://devfolio.co${canonicalPath}`;
+    // The full URL is stored as the source ID, including its original protocol.
+    return `${url.protocol}//devfolio.co${canonicalPath}`;
   } catch {
     return null;
   }

@@ -31,6 +31,18 @@ test('normalizes the www host and trailing slash', () => {
   );
 });
 
+test('preserves the stored identity of HTTP events with tracked URLs', () => {
+  const sourceUrl = 'http://devfolio.co/hackathons/ai-buildathon';
+  const items = parseDevfolioPayload(`
+    <a href="${sourceUrl}/?utm_source=one#details">AI Buildathon</a>
+    <a href="${sourceUrl}">AI Buildathon duplicate</a>
+  `);
+
+  assert.equal(items.length, 1);
+  assert.equal(items[0]?.sourceUrl, sourceUrl);
+  assert.equal(items[0]?.sourceId, sourceUrl);
+});
+
 test('rejects unrelated hosts and invalid Devfolio paths', () => {
   for (const url of [
     'https://example.com/hackathons/ai-buildathon',
