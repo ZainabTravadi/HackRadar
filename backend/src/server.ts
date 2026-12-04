@@ -46,6 +46,7 @@ type ApiHackathon = {
   mode: string;
   status: 'open' | 'closing-soon' | 'ended' | 'upcoming';
   country?: string;
+  location: string | null;
   prize?: string;
   tags: string[];
   organizer: string;
@@ -85,6 +86,7 @@ function toApiHackathon(
     mode: toModeLabel(row.mode),
     status: computedStatus,
     country: row.countryCode ?? undefined,
+    location: row.location ?? null,
     prize: row.prizeDescription?.trim() || formatPrize(row.prizePool),
     tags: Array.isArray(row.themes) ? row.themes.filter(Boolean) : [],
     organizer: row.organizerName?.trim() || toPlatformLabel(row.source),
@@ -660,9 +662,9 @@ if (process.env.LOCAL_SCHEDULER === 'true' && process.env.NODE_ENV !== 'producti
   }, intervalMs);
 }
 
-process.on('SIGTERM', async () => {
+process.on('SIGTERM', () => {
   console.info('SIGTERM received, shutting down...');
   if (localSchedulerInterval) clearInterval(localSchedulerInterval);
-  await distributedLockService.forceRelease('scheduler_run', 'scheduler');
+  // The active crawl releases its own lease. Otherwise the lease expires.
   server.close(() => process.exit(0));
 });

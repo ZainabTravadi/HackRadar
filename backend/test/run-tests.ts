@@ -16,3 +16,8 @@ import './computed-hackathon-status-api.test';
 import './hackathon-sorting.test';
 import '../src/crawler/core/crawlResultAggregation.test';
 import '../src/crawler/core/fetcher.test';
+
+import '../src/crawler/core/distributedLock.test';
+import '../src/crawler/adapters/devfolio/parser.test';
+import '../src/crawler/adapters/devpost/parser.test';
+import '../src/crawler/adapters/unstop/parser.test';
