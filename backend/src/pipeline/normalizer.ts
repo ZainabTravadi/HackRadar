@@ -520,7 +520,8 @@ function calculateStatus(raw: RawHackathon): NewHackathon['status'] {
 
 function extractDollarAmounts(text: string): number[] {
   const amounts: number[] = [];
-  const regex = /\$\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)(\s*[kK])?/g;
+  // A comma or period only continues the amount when followed by a digit.
+  const regex = /\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(\s*k\b)?(?!\d|[.,]\d)/gi;
 
   for (const match of text.matchAll(regex)) {
     const numericPart = match[1].replace(/,/g, '');
