@@ -4,7 +4,7 @@ Deadline alerts are opt-in and scoped to the filters active when a visitor submi
 
 ## Backend configuration
 
-Apply the backend migrations with `npm run db:migrate`, then configure these GitHub Actions repository secrets for the scheduled worker:
+Apply the backend migrations with `npm run db:migrate`. Configure `API_PUBLIC_URL` and `NOTIFICATION_TOKEN_SECRET` in the running backend service as well as the GitHub Actions environment. Then configure these GitHub Actions repository secrets for the scheduled worker:
 
 - `DATABASE_URL`: PostgreSQL connection string.
 - `API_PUBLIC_URL`: public base URL of the backend API, without a trailing slash.

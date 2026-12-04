@@ -19,6 +19,7 @@ export async function subscribeToDeadlineAlerts(input: unknown): Promise<void> {
   const filters = body.filters && typeof body.filters === 'object' && !Array.isArray(body.filters) ? body.filters as Filters : {};
   if (!emailPattern.test(email) || email.length > 254) throw new Error('Enter a valid email address.');
   if (![1, 3, 7].includes(daysBefore)) throw new Error('Choose an alert window of 1, 3, or 7 days.');
+  signUnsubscribe('00000000-0000-0000-0000-000000000000');
   const apiBase = process.env.API_PUBLIC_URL?.trim().replace(/\/$/, '');
   if (!apiBase) throw new Error('Email alerts are not configured yet.');
   const safeFilters: Filters = {
