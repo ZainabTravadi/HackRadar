@@ -220,8 +220,37 @@ export abstract class BaseAdapter implements SourceAdapter {
     }
     if (inserted.length) return 'new';
 
+    // Refresh only fields owned by the upstream source. An explicit null clears
+    // nullable source data, while undefined means the partial scrape omitted it.
+    // Keep identity, locally curated, deduplication, and crawl metadata untouched.
+    const sourceOwnedFields: (keyof NewHackathon)[] = [
+      'sourceUrl',
+      'title',
+      'description',
+      'imageUrl',
+      'organizerName',
+      'registrationDeadline',
+      'submissionDeadline',
+      'startDate',
+      'endDate',
+      'mode',
+      'status',
+      'themes',
+      'location',
+      'prizePool',
+      'prizeType',
+      'prizeDescription',
+      'participantCount',
+    ];
+    const refresh: Partial<NewHackathon> = {};
+    for (const field of sourceOwnedFields) {
+      if (item[field] !== undefined) {
+        (refresh as Record<string, unknown>)[field] = item[field];
+      }
+    }
+
     await db.update(hackathons)
-      .set({ updatedAt: new Date(), rawData: item.rawData ?? null })
+      .set({ ...refresh, updatedAt: new Date(), rawData: item.rawData ?? null })
       .where(and(eq(hackathons.source, item.source), eq(hackathons.sourceId, item.sourceId)));
     return 'updated';
   }
