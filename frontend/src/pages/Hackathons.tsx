@@ -92,7 +92,7 @@ const Hackathons = ({
     setSavedSearches(result.searches);
     setSavedSearchError(
       result.conflict
-        ? "Another tab changed this saved search. The latest stored version was preserved; review your saved searches before editing again."
+        ? "Another tab changed this saved search. Independent changes were combined and the latest value was kept for conflicting fields; review your saved searches."
         : "",
     );
   };

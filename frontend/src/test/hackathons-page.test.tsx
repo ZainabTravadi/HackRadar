@@ -72,6 +72,17 @@ describe("Hackathons sorting control", () => {
     expect(result.searches).toEqual([remote]);
   });
 
+  it("merges independent rename and filter edits to the same search", () => {
+    const original = makeSavedSearch("shared", "Original");
+    const local = { ...original, name: "Local rename" };
+    const remote = { ...original, filters: { ...original.filters, query: "Rust" } };
+    const result = reconcileSavedSearches([original], [local], [remote]);
+    expect(result.conflict).toBe(false);
+    expect(result.searches).toEqual([
+      { ...remote, name: "Local rename" },
+    ]);
+  });
+
   it("preserves a remote edit when a stale tab tries to delete it", () => {
     const original = makeSavedSearch("shared", "Original");
     const remote = { ...original, name: "Renamed elsewhere" };
@@ -118,6 +129,21 @@ describe("Hackathons sorting control", () => {
 
     firstView.unmount();
     secondView.unmount();
+  });
+
+  it("reports a conflict and preserves the latest value when a stale tab renames a search", () => {
+    const original = makeSavedSearch("shared", "Original");
+    const remote = { ...original, name: "Remote rename" };
+    localStorage.setItem("hackradar:saved-searches", JSON.stringify([original]));
+    vi.spyOn(window, "prompt").mockReturnValueOnce("Local rename");
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+
+    localStorage.setItem("hackradar:saved-searches", JSON.stringify([remote]));
+    fireEvent.click(screen.getByRole("button", { name: "Rename Original" }));
+
+    expect(screen.getByRole("button", { name: "Apply Remote rename" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/latest value was kept/i);
+    expect(JSON.parse(localStorage.getItem("hackradar:saved-searches") ?? "[]")).toEqual([remote]);
   });
 
   it("saves, reapplies, renames and removes a search", async () => {

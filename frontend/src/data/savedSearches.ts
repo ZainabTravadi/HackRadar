@@ -83,6 +83,18 @@ function sameSearch(a: SavedSearch | undefined, b: SavedSearch | undefined): boo
   );
 }
 
+function reconcileField<T>(
+  base: T,
+  proposed: T,
+  latest: T,
+): { value: T; conflict: boolean } {
+  if (Object.is(proposed, base)) return { value: latest, conflict: false };
+  if (Object.is(latest, base) || Object.is(proposed, latest)) {
+    return { value: proposed, conflict: false };
+  }
+  return { value: latest, conflict: true };
+}
+
 export function reconcileSavedSearches(
   base: SavedSearch[],
   proposed: SavedSearch[],
@@ -125,14 +137,27 @@ export function reconcileSavedSearches(
       continue;
     }
 
-    if (sameSearch(local, original)) {
-      merged.set(id, remote);
-    } else if (sameSearch(remote, original) || sameSearch(local, remote)) {
-      merged.set(id, local);
-    } else {
-      merged.set(id, remote);
-      conflict = true;
+    const name = reconcileField(original.name, local.name, remote.name);
+    const createdAt = reconcileField(original.createdAt, local.createdAt, remote.createdAt);
+    const filterKeys: (keyof SavedSearchFilters)[] = [
+      "query",
+      "mode",
+      "theme",
+      "status",
+      "country",
+      "sort",
+    ];
+    const filters = { ...remote.filters };
+    let hasFieldConflict = name.conflict || createdAt.conflict;
+
+    for (const key of filterKeys) {
+      const field = reconcileField(original.filters[key], local.filters[key], remote.filters[key]);
+      filters[key] = field.value;
+      hasFieldConflict ||= field.conflict;
     }
+
+    merged.set(id, { ...remote, name: name.value, createdAt: createdAt.value, filters });
+    conflict ||= hasFieldConflict;
   }
 
   const orderedIds = [
