@@ -1,11 +1,14 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HackathonCard } from "../components/HackathonCard";
 import { HackathonImage } from "../components/HackathonImage";
-import { filterHackathons, sortHackathons, type Hackathon } from "../data/hackathons";
+import { fetchHackathon, fetchHackathons, filterHackathons, sortHackathons, type Hackathon } from "../data/hackathons";
+import { apiFetchJson } from "@/lib/api";
 import { formatHackathonDate } from "@/lib/date";
+
+vi.mock("@/lib/api", () => ({ apiFetchJson: vi.fn() }));
 
 const sampleHackathons: Hackathon[] = [
   {
@@ -19,6 +22,7 @@ const sampleHackathons: Hackathon[] = [
     mode: "Online",
     status: "Open",
     country: "India",
+    location: "Jaipur",
     prize: "$500",
     tags: ["AI", "ML"],
     organizer: "Devpost",
@@ -36,6 +40,7 @@ const sampleHackathons: Hackathon[] = [
     mode: "In-person",
     status: "Ended",
     country: "USA",
+    location: null,
     prize: "$1,000",
     tags: ["Web3", "Blockchain"],
     organizer: "MLH",
@@ -43,6 +48,23 @@ const sampleHackathons: Hackathon[] = [
     updatedHoursAgo: 2,
   },
 ];
+
+describe("hackathon API locations", () => {
+  it("maps location and country independently and handles an omitted location", async () => {
+    const legacyRow: Partial<Hackathon> = { ...sampleHackathons[1] };
+    delete legacyRow.location;
+    vi.mocked(apiFetchJson)
+      .mockResolvedValueOnce([{ ...sampleHackathons[0], country: undefined }, legacyRow])
+      .mockResolvedValueOnce(sampleHackathons[0]);
+
+    const [locationOnly, countryOnly] = await fetchHackathons();
+    expect(locationOnly.location).toBe("Jaipur");
+    expect(locationOnly.country).toBeUndefined();
+    expect(countryOnly.location).toBeNull();
+    expect(countryOnly.country).toBe("USA");
+    await expect(fetchHackathon("alpha")).resolves.toMatchObject({ location: "Jaipur", country: "India" });
+  });
+});
 
 describe("formatHackathonDate", () => {
   it("formats a valid UTC date using the project display format", () => {
@@ -111,6 +133,7 @@ describe("hackathon image fallback", () => {
             mode: "Online",
             status: "Open",
             country: "India",
+            location: null,
             prize: "$500",
             tags: ["AI"],
             organizer: "Devpost",
@@ -145,6 +168,7 @@ describe("hackathon card accessibility", () => {
     expect(cardLink).toHaveAttribute("href", "/h/alpha");
     expect(cardLink).toHaveClass("focus-visible:outline-none", "focus-visible:ring-2");
     expect(screen.getByRole("img", { name: "AI Builders promotional image" })).toBeInTheDocument();
+    expect(screen.getByText("Online / Jaipur / India")).toBeInTheDocument();
   });
 });
 
