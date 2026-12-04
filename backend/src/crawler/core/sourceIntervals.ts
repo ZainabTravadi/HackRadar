@@ -66,6 +66,29 @@ export const DEFAULT_SOURCE_INTERVALS: Record<SourceKey, Omit<SourceIntervalConf
   manual: { intervalMinutes: 60, classification: 'PRIMARY', enabled: false, maxConcurrency: 1, requestTimeoutMs: 30000, retryMaxAttempts: 3, retryBaseBackoffMs: 5000, healthThresholdFailures: 3 },
 };
 
+export function isSourceDue(
+  lastCrawledAt: Date | null | undefined,
+  intervalMinutes: number,
+  now: number = Date.now(),
+): boolean {
+  if (!lastCrawledAt) return true;
+
+  const lastCrawled = new Date(lastCrawledAt).getTime();
+  return now - lastCrawled >= intervalMinutes * 60 * 1000;
+}
+
+export function getDueSourceConfigs(
+  configs: readonly SourceIntervalConfig[],
+  states: readonly { source: string; lastCrawledAt: Date | null }[],
+  now: number = Date.now(),
+): SourceIntervalConfig[] {
+  const lastCrawledBySource = new Map(states.map((state) => [state.source, state.lastCrawledAt]));
+
+  return configs.filter((config) =>
+    config.enabled && isSourceDue(lastCrawledBySource.get(config.source), config.intervalMinutes, now),
+  );
+}
+
 export class SourceIntervalService {
   async initializeDefaults(): Promise<void> {
     const existing = await db.select().from(sourceIntervals);
@@ -134,18 +157,18 @@ export class SourceIntervalService {
       .where(eq(sourceIntervals.source, source as any));
   }
 
-  async isDue(source: string): Promise<boolean> {
+  async isDue(source: string, now: number = Date.now()): Promise<boolean> {
     const config = await this.getConfig(source);
     if (!config || !config.enabled) return false;
 
     const { crawlState } = await import('../../db/schema');
     const state = await db.select().from(crawlState).where(eq(crawlState.source, source as any)).limit(1);
 
-    if (state.length === 0 || !state[0].lastCrawledAt) return true;
-
-    const lastCrawled = new Date(state[0].lastCrawledAt).getTime();
-    const intervalMs = config.intervalMinutes * 60 * 1000;
-    return Date.now() - lastCrawled >= intervalMs;
+    return isSourceDue(
+      state[0]?.lastCrawledAt,
+      config.intervalMinutes,
+      now,
+    );
   }
 }
 
