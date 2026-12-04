@@ -77,6 +77,18 @@ export function isSourceDue(
   return now - lastCrawled >= intervalMinutes * 60 * 1000;
 }
 
+export function getDueSourceConfigs(
+  configs: readonly SourceIntervalConfig[],
+  states: readonly { source: string; lastCrawledAt: Date | null }[],
+  now: number = Date.now(),
+): SourceIntervalConfig[] {
+  const lastCrawledBySource = new Map(states.map((state) => [state.source, state.lastCrawledAt]));
+
+  return configs.filter((config) =>
+    config.enabled && isSourceDue(lastCrawledBySource.get(config.source), config.intervalMinutes, now),
+  );
+}
+
 export class SourceIntervalService {
   async initializeDefaults(): Promise<void> {
     const existing = await db.select().from(sourceIntervals);

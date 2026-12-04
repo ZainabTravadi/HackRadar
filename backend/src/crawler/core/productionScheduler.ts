@@ -1,10 +1,10 @@
 import { createDefaultScheduler } from './scheduler';
 import { crawlQueueService } from './queueService';
-import { sourceIntervalService } from './sourceIntervals';
+import { getDueSourceConfigs, sourceIntervalService } from './sourceIntervals';
 import { crawlStateService } from './crawlState';
 import { distributedLockService } from './distributedLock';
 import { db } from '../../db';
-import { crawlerMetrics, cacheRefreshStatus } from '../../db/schema';
+import { crawlerMetrics, cacheRefreshStatus, crawlState } from '../../db/schema';
 import { eq, desc, sql } from 'drizzle-orm';
 import { combineCrawlResults, classifyCrawlResult } from './crawlResultAggregation';
 
@@ -69,13 +69,11 @@ export class ProductionScheduler {
       await crawlQueueService.processRetries();
 
       const enabledSources = await sourceIntervalService.getEnabledConfigs();
-      const dueSources: typeof enabledSources = [];
-
-      for (const source of enabledSources) {
-        if (await sourceIntervalService.isDue(source.source)) {
-          dueSources.push(source);
-        }
-      }
+      const crawlStates = await db.select({
+        source: crawlState.source,
+        lastCrawledAt: crawlState.lastCrawledAt,
+      }).from(crawlState);
+      const dueSources = getDueSourceConfigs(enabledSources, crawlStates);
 
       const discoverySources = dueSources.filter(s => s.classification === 'DISCOVERY' && this.enableDiscovery);
       const primarySources = dueSources.filter(s => s.classification === 'PRIMARY');
@@ -356,8 +354,11 @@ export class ProductionScheduler {
 
   private async runIncrementalUpdates(): Promise<ProductionCrawlResult[]> {
     const results: ProductionCrawlResult[] = [];
-    const { crawlState } = await import('../../db/schema');
     const states = await db.select().from(crawlState);
+    const enabledSources = await sourceIntervalService.getEnabledConfigs();
+    const dueSources = new Map(
+      getDueSourceConfigs(enabledSources, states).map((config) => [config.source, config]),
+    );
 
     for (const state of states) {
       if (state.consecutiveFailures > 0) continue;
@@ -366,7 +367,7 @@ export class ProductionScheduler {
         if (hoursSinceSuccess < 1) continue;
       }
 
-      const config = await sourceIntervalService.getConfig(state.source);
+      const config = dueSources.get(state.source);
       if (!config || config.classification === 'DISCOVERY') continue;
 
       const result = await this.runSource(state.source, 'incremental');
