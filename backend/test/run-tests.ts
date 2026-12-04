@@ -17,4 +17,5 @@ import './hackathon-sorting.test';
 import '../src/crawler/core/crawlResultAggregation.test';
 import '../src/crawler/core/fetcher.test';
 
+import '../src/crawler/adapters/devfolio/parser.test';
 import '../src/crawler/adapters/devpost/parser.test';
