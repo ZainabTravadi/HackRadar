@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+﻿import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookmarkPlus, FolderOpen, Pencil, RefreshCw, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
@@ -11,7 +11,7 @@ import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle, 
 import { sortHackathons, useHackathons } from "@/data/hackathons";
 import {
   readSavedSearches,
-  writeSavedSearches,
+  commitSavedSearches,
   type SavedSearch,
   type SavedSearchFilters,
 } from "@/data/savedSearches";
@@ -49,11 +49,13 @@ const Hackathons = ({
   const [tempStatus, setTempStatus] = useState(status);
   const [tempCountry, setTempCountry] = useState(country);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const savedSearchesRef = useRef<SavedSearch[]>([]);
   const [savedSearchError, setSavedSearchError] = useState("");
   const [storageBlocked, setStorageBlocked] = useState(false);
 
   useEffect(() => {
     const result = readSavedSearches();
+    savedSearchesRef.current = result.searches;
     setSavedSearches(result.searches);
     if (result.error) {
       setStorageBlocked(true);
@@ -61,14 +63,38 @@ const Hackathons = ({
     }
   }, []);
 
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== "hackradar:saved-searches" && event.key !== null) return;
+      const result = readSavedSearches();
+      if (result.error) {
+        setStorageBlocked(true);
+        setSavedSearchError("Saved searches changed in another tab, but the stored data is invalid. Changes are disabled to protect your data.");
+        return;
+      }
+      savedSearchesRef.current = result.searches;
+      setSavedSearches(result.searches);
+      setStorageBlocked(false);
+      setSavedSearchError("");
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
   const updateSavedSearches = (next: SavedSearch[]) => {
     if (storageBlocked) return;
-    if (!writeSavedSearches(next)) {
-      setSavedSearchError("Could not save changes in this browser. Check storage permissions or available space.");
+    const result = commitSavedSearches(savedSearchesRef.current, next);
+    if (result.error) {
+      setSavedSearchError("Could not save changes safely. Browser storage may be unavailable or contain invalid data; your existing searches were preserved.");
       return;
     }
-    setSavedSearchError("");
-    setSavedSearches(next);
+    savedSearchesRef.current = result.searches;
+    setSavedSearches(result.searches);
+    setSavedSearchError(
+      result.conflict
+        ? "Another tab changed this saved search. Independent changes were combined and the latest value was kept for conflicting fields; review your saved searches."
+        : "",
+    );
   };
 
   const currentFilters: SavedSearchFilters = {
@@ -232,7 +258,7 @@ const Hackathons = ({
   };
 
   const quickModes = ["all", "Online", "In-person", "Hybrid"];
-  const quickStatuses = ["all", "Open", "Closing Soon", "Ended"];
+  const quickStatuses = ["all", "Open", "Closing Soon", "Ended", "Upcoming"];
 
   return (
     <Layout>
@@ -437,6 +463,7 @@ const Hackathons = ({
                           <SelectItem value="Open">Open</SelectItem>
                           <SelectItem value="Closing Soon">Closing Soon</SelectItem>
                           <SelectItem value="Ended">Ended</SelectItem>
+                          <SelectItem value="Upcoming">Upcoming</SelectItem>
                         </SelectContent>
                       </Select>
                     </FilterGroup>

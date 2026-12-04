@@ -158,3 +158,49 @@ test('existing validate admission behavior is independent of advisory evidence',
   assert.deepEqual(validator.validate(raw), []);
   assert.ok(validator.validate({ ...raw, title: '' }).length > 0);
 });
+
+test('accepts legitimate event titles containing navigation keywords', () => {
+  const validator = new Validator();
+  for (const title of [
+    'Community Security Hackathon',
+    'Global Community Security Hackathon',
+    'Developer Community Hackathon',
+    'Cybersecurity Innovation Challenge',
+    'Community Events Security Innovation Hackathon',
+  ]) {
+    assert.deepEqual(validator.validate(createRaw({ title })), [], title);
+  }
+});
+
+test('rejects exact generic navigation titles', () => {
+  const validator = new Validator();
+  const cases: Array<[string, string]> = [
+    ['community', 'blocked title (navigation/non-event page)'],
+    ['security', 'blocked title (navigation/non-event page)'],
+    ['login', 'blocked title (navigation/non-event page)'],
+    ['pricing', 'blocked title (navigation/non-event page)'],
+    ['dashboard', 'blocked title (navigation/non-event page)'],
+    ['community events', 'navigation/directory page pattern'],
+    ['hackathon directory', 'navigation/directory page pattern'],
+  ];
+  for (const [title, expectedReason] of cases) {
+    const issues = validator.validate(createRaw({ title }));
+    assert.ok(issues.some((issue) => issue.reason === expectedReason), title);
+  }
+});
+
+test('matches exact navigation titles without case sensitivity', () => {
+  const validator = new Validator();
+  for (const title of ['CoMmUnItY', 'SeCuRiTy', 'LoGiN', 'CoMmUnItY EvEnTs']) {
+    assert.ok(validator.validate(createRaw({ title })).length > 0, title);
+  }
+});
+
+test('preserves URL-path navigation detection for legitimate event titles', () => {
+  const validator = new Validator();
+  const issues = validator.validate(createRaw({
+    title: 'Community Security Hackathon',
+    sourceUrl: 'https://example.com/issues',
+  }));
+  assert.ok(issues.some((issue) => issue.reason === 'navigation/directory page pattern'));
+});

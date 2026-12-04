@@ -9,6 +9,7 @@ import {
   getFellowshipContributorWithDeps,
   getFellowshipLeaderboardWithDeps,
   getPublicContributorsWithDeps,
+  getPublicContributorsResultWithDeps,
   normalizeDifficultyLabel,
   normalizeGithubUsername,
   pickDifficultyFromLabels,
@@ -248,6 +249,82 @@ async function run() {
   assert.strictEqual(publicContributors[1].isFellowshipMember, true);
   assert.strictEqual((publicContributors[1] as Record<string, unknown>).email, undefined);
   assert.strictEqual((publicContributors[1] as Record<string, unknown>).motivation, undefined);
+
+
+  const emptyDirectory = await getPublicContributorsResultWithDeps({
+    listRepositoryContributorsWithStatus: async () => ({
+      contributors: [],
+      partial: false,
+    }),
+    loadApplications: async () => [],
+    loadContributions: async () => [],
+    loadGithubUser: async () => null,
+  });
+  assert.deepStrictEqual(emptyDirectory.contributors, []);
+  assert.strictEqual(emptyDirectory.partial, false);
+
+  await assert.rejects(
+    getPublicContributorsResultWithDeps({
+      listRepositoryContributorsWithStatus: async () => {
+        throw new Error("Private GitHub failure details");
+      },
+      loadApplications: async () => [],
+      loadContributions: async () => [],
+      loadGithubUser: async () => null,
+    }),
+    /Private GitHub failure details/,
+  );
+
+  const partialDirectory = await getPublicContributorsResultWithDeps({
+    listRepositoryContributorsWithStatus: async () => ({
+      contributors: [
+        {
+          login: "alice",
+          avatar_url: "https://example.com/alice.png",
+          html_url: "https://github.com/alice",
+          contributions: 4,
+        } as any,
+      ],
+      partial: true,
+    }),
+    loadApplications: async () => [],
+    loadContributions: async () => [],
+    loadGithubUser: async () => null,
+  });
+  assert.strictEqual(partialDirectory.contributors.length, 1);
+  assert.strictEqual(partialDirectory.contributors[0].githubUsername, "alice");
+  assert.strictEqual(partialDirectory.partial, true);
+
+  let recoveryAttempts = 0;
+  const recoveredDirectory = async () =>
+    getPublicContributorsResultWithDeps({
+      listRepositoryContributorsWithStatus: async () => {
+        recoveryAttempts += 1;
+        if (recoveryAttempts === 1) {
+          throw new Error("Temporary GitHub failure");
+        }
+        return {
+          contributors: [
+            {
+              login: "bob",
+              avatar_url: "https://example.com/bob.png",
+              html_url: "https://github.com/bob",
+              contributions: 2,
+            } as any,
+          ],
+          partial: false,
+        };
+      },
+      loadApplications: async () => [],
+      loadContributions: async () => [],
+      loadGithubUser: async () => null,
+    });
+
+  await assert.rejects(recoveredDirectory(), /Temporary GitHub failure/);
+  const recovered = await recoveredDirectory();
+  assert.strictEqual(recoveryAttempts, 2);
+  assert.strictEqual(recovered.partial, false);
+  assert.strictEqual(recovered.contributors[0].githubUsername, "bob");
 
   const leaderboard = await getFellowshipLeaderboardWithDeps({
     loadApplications: async () => [makeApplication()],

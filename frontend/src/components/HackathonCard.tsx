@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowUpRight, BadgeInfo, Clock3, MapPin, Radar, Trophy } from "lucide-react";
 
-import { Hackathon, formatDate, getDeadlineInfo, getStatus } from "@/data/hackathons";
+import { Hackathon, formatDate, getDeadlineInfo } from "@/data/hackathons";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import StatusBadge from "@/components/ui/StatusBadge";
@@ -17,7 +17,8 @@ const platformStyles: Record<string, string> = {
 
 export const HackathonCard = ({ h }: { h: Hackathon }) => {
   const deadline = getDeadlineInfo(h);
-  const status = getStatus(h);
+  const status = deadline.status;
+  const statusLabel = deadline.deadline ? deadline.label : status;
   const highlight =
     status === "Closing Soon"
       ? "from-destructive/10 via-destructive/5 to-transparent"
@@ -43,7 +44,7 @@ export const HackathonCard = ({ h }: { h: Hackathon }) => {
           <div className="max-w-[9rem] truncate text-xs text-muted-foreground">{h.organizer}</div>
         </div>
         <StatusBadge variant={status === "Closing Soon" ? "closing" : status === "Open" ? "open" : status === "Ended" ? "ended" : "default"}>
-          {deadline.label}
+          {statusLabel}
         </StatusBadge>
       </div>
 
@@ -66,8 +67,8 @@ export const HackathonCard = ({ h }: { h: Hackathon }) => {
             <span>{formatDate(h.registrationDeadline ?? h.submissionDeadline ?? h.eventEndDate)}</span>
           </div>
           <div className="flex items-center gap-2 rounded-2xl bg-secondary/60 px-3 py-2">
-            <MapPin className="h-3.5 w-3.5 text-primary" />
-            <span>{[h.mode, h.country].filter(Boolean).join(" / ")}</span>
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{[h.mode, h.location, h.country].filter(Boolean).join(" / ")}</span>
           </div>
         </div>
 
