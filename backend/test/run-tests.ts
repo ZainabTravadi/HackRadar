@@ -16,6 +16,7 @@ import './computed-hackathon-status-api.test';
 import './hackathon-sorting.test';
 import '../src/crawler/core/crawlResultAggregation.test';
 import '../src/crawler/core/fetcher.test';
+import '../src/crawler/adapters/taikai/parser.test';
 import './mode-classification.test';
 import './theme-classification.test';
 import './crawl-job-summary.test';
