@@ -42,6 +42,7 @@ async function run() {
   Object.defineProperty(database, 'db', { value: fakeDb, configurable: true });
   const { BaseAdapter } = await import('../src/crawler/adapters/baseAdapter');
   const { TaikaiAdapter } = await import('../src/crawler/adapters/taikai/adapter');
+  const { UnstopAdapter } = await import('../src/crawler/adapters/unstop/adapter');
   const { Validator } = await import('../src/crawler/core/validator');
   const config = { id: 'devpost', name: 'test', baseUrl: 'https://example.com', delayMs: 0, concurrency: 1, retryAfterMs: 0, timeoutMs: 1, enableProxy: false, userAgent: 'test' };
   const snapshot = { url: 'https://example.com', method: 'GET', statusCode: 200, responseTimeMs: 1, timestamp: new Date().toISOString(), headers: {}, rawJson: '{}' };
@@ -85,6 +86,41 @@ async function run() {
     assert.equal((await adapter[path]()).newItems, 2);
     assert.notEqual(rows.get(JSON.stringify(['devpost', 'first-123456']))?.slug, rows.get(JSON.stringify(['devpost', 'second-123456']))?.slug);
   }
+  class TestUnstopAdapter extends UnstopAdapter {
+    registrationDeadline: string | undefined;
+
+    protected override async fetchWithRetry() {
+      return {
+        ...snapshot,
+        rawJson: JSON.stringify({ data: [{
+          id: 'campus-buildathon',
+          title: 'Campus Buildathon',
+          public_url: 'hackathons/campus-buildathon',
+          registration_deadline: this.registrationDeadline,
+          updated_at: '2027-01-15T10:00:00Z',
+        }] }),
+      };
+    }
+
+    protected override async delay() { /* no network delay */ }
+  }
+
+  for (const path of ['crawlListings', 'crawlListingsIncremental'] as const) {
+    rows.clear();
+    const unstop = new TestUnstopAdapter();
+    const key = JSON.stringify(['unstop', 'campus-buildathon']);
+    unstop.registrationDeadline = '2027-01-15T10:00:00Z';
+    assert.equal((await unstop[path]()).newItems, 1);
+
+    unstop.registrationDeadline = undefined;
+    assert.equal((await unstop[path]()).updatedItems, 1);
+    assert.equal(rows.get(key)?.registrationDeadline, null);
+
+    unstop.registrationDeadline = '2027-02-01T10:00:00Z';
+    assert.equal((await unstop[path]()).updatedItems, 1);
+    assert.equal(rows.get(key)?.registrationDeadline?.toISOString(), '2027-02-01T10:00:00.000Z');
+  }
+
   rows.clear();
   const taikai = new TaikaiAdapter();
   const internals = taikai as unknown as { validator: { validate: () => unknown[] }; fetchPage: () => Promise<typeof snapshot>; delay: () => Promise<void> };
