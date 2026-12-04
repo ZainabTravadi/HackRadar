@@ -8,6 +8,19 @@ import { crawlerMetrics, cacheRefreshStatus } from '../../db/schema';
 import { eq, desc, sql } from 'drizzle-orm';
 import { combineCrawlResults, classifyCrawlResult } from './crawlResultAggregation';
 
+class CrawlTimeoutError extends Error {
+  constructor(source: string, timeoutMs: number) {
+    super(`Source ${source} timed out after ${timeoutMs}ms`);
+    this.name = 'CrawlTimeoutError';
+  }
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw signal.reason ?? new Error('Crawl cancelled');
+  }
+}
+
 export interface ProductionCrawlResult {
   source: string;
   crawlType: 'discovery' | 'primary' | 'incremental';
@@ -37,6 +50,7 @@ export class ProductionScheduler {
   private maxConcurrentSources = Number(process.env.MAX_CONCURRENT_SOURCES) || 3;
   private enableDiscovery = process.env.ENABLE_DISCOVERY !== 'false';
   private enableIncremental = process.env.ENABLE_INCREMENTAL !== 'false';
+  private readonly activeSourceAttempts = new Map<string, Promise<void>>();
 
   async runFullCycle(): Promise<ProductionCrawlResult[]> {
     const lockResult = await distributedLockService.acquire('scheduler_run', 'scheduler', this.lockTtlMs);
@@ -146,6 +160,49 @@ export class ProductionScheduler {
   }
 
   private async runSource(source: string, crawlType: 'discovery' | 'primary' | 'incremental'): Promise<ProductionCrawlResult> {
+    const lockKey = `source_crawl:${source}`;
+    const lease = this.activeSourceAttempts.has(source)
+      ? { acquired: false, error: 'Previous source attempt is still stopping' }
+      : await distributedLockService.acquire(lockKey, 'crawl', this.lockTtlMs);
+    if (!lease.acquired) {
+      console.info(JSON.stringify({ event: 'crawl_source_lock_not_acquired', source }));
+      return {
+        source, crawlType, startedAt: new Date(), requests: 0,
+        itemsFound: 0, itemsNew: 0, itemsUpdated: 0, duplicates: 0,
+        rejected: 0, validationFailures: 0, retryCount: 0, failureCount: 0,
+        success: false, skipped: true, skipReason: lease.error ?? 'Source lock not acquired',
+      };
+    }
+
+    const heartbeatInterval = Math.max(1_000, Math.min(Math.floor(this.lockTtlMs / 3), 60_000));
+    const heartbeat = setInterval(() => {
+      void distributedLockService.extend(lockKey, 'crawl', this.lockTtlMs, lease.lockId).then((extended) => {
+        if (!extended) {
+          console.error(JSON.stringify({ event: 'crawl_source_lock_renewal_failed', source }));
+        }
+      });
+    }, heartbeatInterval);
+    heartbeat.unref();
+
+    const release = async () => {
+      clearInterval(heartbeat);
+      await distributedLockService.release(lockKey, 'crawl', lease.lockId);
+    };
+
+    try {
+      return await this.runSourceAttempts(source, crawlType);
+    } finally {
+      const pending = this.activeSourceAttempts.get(source);
+      // Keep this source leased while its aborted work drains, even across scheduler instances.
+      if (pending) {
+        void pending.then(release);
+      } else {
+        await release();
+      }
+    }
+  }
+
+  private async runSourceAttempts(source: string, crawlType: 'discovery' | 'primary' | 'incremental'): Promise<ProductionCrawlResult> {
     const config = await sourceIntervalService.getConfig(source);
     const startedAt = new Date();
     let retryCount = 0;
@@ -154,16 +211,17 @@ export class ProductionScheduler {
 
     for (let attempt = 0; attempt < (config?.retryMaxAttempts || 3); attempt++) {
       if (attempt > 0) {
-        retryCount++;
         const backoffMs = Math.min((config?.retryBaseBackoffMs || 5000) * Math.pow(2, attempt - 1), 300000);
-        console.info(`[Scheduler] Retry ${attempt}/${config?.retryMaxAttempts} for ${source} after ${backoffMs}ms`);
         await new Promise(r => setTimeout(r, backoffMs));
+        if (this.activeSourceAttempts.has(source)) break;
+        retryCount++;
+        console.info(`[Scheduler] Retry ${attempt}/${config?.retryMaxAttempts} for ${source}`);
       }
 
       try {
         await crawlStateService.recordCrawlStart(source);
         const result = await this.withTimeout(
-          this.executeCrawl(source, crawlType),
+          (signal) => this.executeCrawl(source, crawlType, signal),
           crawlTimeoutMs,
           source,
         );
@@ -266,47 +324,69 @@ export class ProductionScheduler {
     };
   }
 
-  private async withTimeout<T>(promise: Promise<T>, timeoutMs: number, source: string): Promise<T> {
+  private async withTimeout<T>(
+    operation: (signal: AbortSignal) => Promise<T>,
+    timeoutMs: number,
+    source: string,
+  ): Promise<T> {
+    const controller = new AbortController();
     let timer: NodeJS.Timeout | undefined;
+    const timeoutError = new CrawlTimeoutError(source, timeoutMs);
+    const operationPromise = Promise.resolve().then(() => operation(controller.signal));
+    const drained = operationPromise.then(() => undefined, () => undefined).then(() => {
+      this.activeSourceAttempts.delete(source);
+    });
+    this.activeSourceAttempts.set(source, drained);
+
     try {
       return await Promise.race([
-        promise,
+        operationPromise,
         new Promise<T>((_, reject) => {
           timer = setTimeout(() => {
-            reject(new Error(`Source ${source} timed out after ${timeoutMs}ms`));
+            reject(timeoutError);
+            controller.abort(timeoutError);
           }, timeoutMs);
         }),
       ]);
     } finally {
-      if (timer) {
-        clearTimeout(timer);
-      }
+      if (timer) clearTimeout(timer);
     }
   }
 
-  private async executeCrawl(source: string, crawlType: 'discovery' | 'primary' | 'incremental'): Promise<any> {
+  private async executeCrawl(
+    source: string,
+    crawlType: 'discovery' | 'primary' | 'incremental',
+    signal?: AbortSignal,
+  ): Promise<any> {
     const adapter = this.scheduler.getAdapters().find(a => a.id === source);
     if (!adapter) throw new Error(`Adapter not found: ${source}`);
+    throwIfAborted(signal);
 
     if (crawlType === 'discovery') {
-      return adapter.crawlListings();
+      return adapter.crawlListings(signal);
     }
 
     if (crawlType === 'incremental' && typeof (adapter as any).crawlListingsIncremental === 'function') {
-      const listings = await (adapter as any).crawlListingsIncremental();
+      const listings = await (adapter as any).crawlListingsIncremental(signal);
+      throwIfAborted(signal);
       if (listings.skippedUnchanged && listings.skippedUnchanged > 0) {
         console.info(`[${source}] Incremental crawl: ${listings.skippedUnchanged} pages unchanged, skipping details`);
         return { ...listings, accepted: 0, rejected: 0, skippedUnchanged: true };
       }
-      const details = await this.crawlDetailsPreservingFailure(adapter);
+      const details = await this.crawlDetailsPreservingFailure(adapter, signal);
+      throwIfAborted(signal);
       const parsed = await adapter.parse();
-      const normalized = await adapter.normalize();
+      throwIfAborted(signal);
+      const normalized = await adapter.normalize(signal);
+      throwIfAborted(signal);
       const issues = await adapter.validate();
+      throwIfAborted(signal);
 
       const { db } = await import('../../db');
       const { hackathons } = await import('../../db/schema');
 
       for (const item of normalized) {
+        throwIfAborted(signal);
         await db.insert(hackathons).values(item).onConflictDoNothing();
       }
 
@@ -318,16 +398,22 @@ export class ProductionScheduler {
       };
     }
 
-    const listings = await adapter.crawlListings();
-    const details = await this.crawlDetailsPreservingFailure(adapter);
+    const listings = await adapter.crawlListings(signal);
+    throwIfAborted(signal);
+    const details = await this.crawlDetailsPreservingFailure(adapter, signal);
+    throwIfAborted(signal);
     const parsed = await adapter.parse();
-    const normalized = await adapter.normalize();
+    throwIfAborted(signal);
+    const normalized = await adapter.normalize(signal);
+    throwIfAborted(signal);
     const issues = await adapter.validate();
+    throwIfAborted(signal);
 
     const { db } = await import('../../db');
     const { hackathons } = await import('../../db/schema');
 
     for (const item of normalized) {
+      throwIfAborted(signal);
       await db.insert(hackathons).values(item).onConflictDoNothing();
     }
 
@@ -339,10 +425,17 @@ export class ProductionScheduler {
     };
   }
 
-  private async crawlDetailsPreservingFailure(adapter: import('./types').SourceAdapter): Promise<import('./types').CrawlResult> {
+  private async crawlDetailsPreservingFailure(
+    adapter: import('./types').SourceAdapter,
+    signal?: AbortSignal,
+  ): Promise<import('./types').CrawlResult> {
     try {
-      return await adapter.crawlDetails();
-    } catch {
+      throwIfAborted(signal);
+      const result = await adapter.crawlDetails(signal);
+      throwIfAborted(signal);
+      return result;
+    } catch (error) {
+      if (signal?.aborted) throw error;
       console.error(JSON.stringify({ event: 'crawler_detail_stage_failed', source: adapter.id }));
       return { source: adapter.id, pages: 0, itemsFound: 0, newItems: 0, updatedItems: 0, duplicates: 0, failed: 1, durationMs: 0, requests: 0, averageResponseTimeMs: 0 };
     }

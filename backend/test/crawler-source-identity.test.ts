@@ -17,13 +17,17 @@ async function run() {
   const database = await import('../src/db');
   const rows = new Map<string, NewHackathon>();
   const dialect = new PgDialect();
+  let onListingConflict: (() => void) | undefined;
   const fakeDb = {
     execute: async () => [],
     select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     insert: () => ({ values: (value: NewHackathon) => ({
       onConflictDoNothing: () => ({ returning: async () => {
         const key = JSON.stringify([value.source, value.sourceId]);
-        if (rows.has(key)) return [];
+        if (rows.has(key)) {
+          onListingConflict?.();
+          return [];
+        }
         if ([...rows.values()].some((row) => row.slug === value.slug)) {
           throw { cause: { code: '23505', constraint: 'hackathons_slug_unique' } };
         }
@@ -59,7 +63,20 @@ async function run() {
     protected override parseResponse() { return this.items; }
     protected override async delay() { /* no network delay */ }
     allowFixtures() { this.validator.validate = (item) => item.sourceId?.trim() ? [] : [{ sourceId: '', reason: 'missing source id' }]; }
+    persistFixture(item: NewHackathon, signal?: AbortSignal) { return this.persistListing(item, signal); }
   }
+  const cancelledInsert = new TestAdapter('devpost');
+  const { normalize } = await import('../src/pipeline/normalizer');
+  const existingItem = normalize(raw('cancelled-update'));
+  await cancelledInsert.persistFixture(existingItem);
+  const controller = new AbortController();
+  const timeout = new Error('Crawl timed out');
+  onListingConflict = () => controller.abort(timeout);
+  const existingRow = rows.get(JSON.stringify(['devpost', 'cancelled-update']));
+  await assert.rejects(cancelledInsert.persistFixture(existingItem, controller.signal), timeout);
+  assert.strictEqual(rows.get(JSON.stringify(['devpost', 'cancelled-update'])), existingRow);
+  onListingConflict = undefined;
+
   for (const sourceId of [undefined, null, '', '  ']) {
     assert.ok(new Validator().validate({ ...raw(''), sourceId: sourceId as string }).some((v) => v.reason === 'missing source id'));
   }
