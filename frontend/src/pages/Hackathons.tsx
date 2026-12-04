@@ -15,7 +15,8 @@ import {
   type SavedSearch,
   type SavedSearchFilters,
 } from "@/data/savedSearches";
-import FilterChip from "@/components/ui/FilterChip";\nimport { DeadlineAlertsForm } from "@/components/DeadlineAlertsForm";
+import FilterChip from "@/components/ui/FilterChip";
+import { DeadlineAlertsForm } from "@/components/DeadlineAlertsForm";
 
 type Props = {
   presetTitle?: string;
