@@ -514,7 +514,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   const fellowshipContributorMatch = url.pathname.match(/^\/api\/fellowship\/contributors\/([^/]+)$/);
   if (fellowshipContributorMatch && req.method === 'GET') {
-    const username = decodeURIComponent(fellowshipContributorMatch[1]);
+    let username: string;
+    try {
+      username = decodeURIComponent(fellowshipContributorMatch[1]);
+    } catch {
+      sendJson(res, 400, { error: 'Malformed URL path encoding' }, origin);
+      return;
+    }
     const contributor = await getFellowshipContributor(username);
     if (!contributor) {
       sendJson(res, 404, { error: 'Contributor not found' }, origin);
@@ -628,7 +634,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   const match = url.pathname.match(/^\/api\/hackathons\/([^/]+)$/);
   if (match) {
-    const slug = decodeURIComponent(match[1]);
+    let slug: string;
+    try {
+      slug = decodeURIComponent(match[1]);
+    } catch {
+      sendJson(res, 400, { error: 'Malformed URL path encoding' }, origin);
+      return;
+    }
     const [row] = await db
       .select()
       .from(hackathons)

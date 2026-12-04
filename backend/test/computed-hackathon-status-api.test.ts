@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { Hackathon } from '../src/db/schema';
+import type { ContributorProfile } from '../src/services/fellowship';
 import { computeHackathonStatus } from '../src/pipeline/status';
 
 // Server and database mocks are isolated from other asynchronously running tests.
@@ -32,6 +33,24 @@ async function run() {
   const dialect = new PgDialect();
   const dbModule = await import('../src/db');
   const rateLimit = await import('../src/middleware/publicRateLimit');
+  const fellowship = await import('../src/services/fellowship');
+  const contributor: ContributorProfile = {
+    githubUsername: 'test-user',
+    displayName: 'Test User',
+    avatarUrl: 'https://example.com/avatar.png',
+    profileUrl: 'https://github.com/test-user',
+    contributions: 0,
+    mergedPrs: 0,
+    isFellowshipMember: true,
+    contributionAreas: [],
+  };
+  const fellowshipLookups: string[] = [];
+  Object.defineProperty(fellowship, 'getFellowshipContributor', {
+    value: async (username: string): Promise<ContributorProfile | null> => {
+      fellowshipLookups.push(username);
+      return username === contributor.githubUsername ? contributor : null;
+    },
+  });
   Object.defineProperty(rateLimit, 'consumePublicRateLimit', { value: async () => ({ limit: 100, remaining: 99, resetAt: 0, limited: false }) });
   let fullTableReads = 0;
   let slugQueries = 0;
@@ -150,9 +169,25 @@ async function run() {
     assert.equal(result.code, 503);
     assert.deepEqual(result.body, { error: 'Service temporarily unavailable.' });
     failSlugQuery = false;
-    result = await request('/api/hackathons/%');
-    assert.equal(result.code, 503);
-    assert.deepEqual(result.body, { error: 'Service temporarily unavailable.' });
+    result = await request('/api/fellowship/contributors/test%2Duser');
+    assert.equal(result.code, 200);
+    assert.deepEqual(result.body.contributor, contributor);
+    assert.deepEqual(fellowshipLookups, ['test-user']);
+
+    result = await request('/api/fellowship/contributors/absent%2Duser');
+    assert.equal(result.code, 404);
+    assert.deepEqual(result.body, { error: 'Contributor not found' });
+
+    const slugQueriesBeforeMalformed = slugQueries;
+    for (const prefix of ['/api/hackathons', '/api/fellowship/contributors']) {
+      for (const segment of ['%', '%ZZ', '%E2%82']) {
+        result = await request(`${prefix}/${segment}`);
+        assert.equal(result.code, 400, `${prefix}/${segment}`);
+        assert.deepEqual(result.body, { error: 'Malformed URL path encoding' });
+      }
+    }
+    assert.equal(slugQueries, slugQueriesBeforeMalformed);
+    assert.deepEqual(fellowshipLookups, ['test-user', 'absent-user']);
     rows.push(row('invalid-date', new Date('invalid'), 'open'));
     result = await request('/api/hackathons?status=upcoming');
     const invalid = result.body.find((r: { slug: string }) => r.slug === 'invalid-date');
