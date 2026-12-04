@@ -304,11 +304,13 @@ describe("Hackathons sorting control", () => {
     const online = screen.getByRole("button", { name: "Online" });
     const allStatus = screen.getByRole("button", { name: "All status" });
     const open = screen.getByRole("button", { name: "Open" });
+    const upcoming = screen.getByRole("button", { name: "Upcoming" });
 
     expect(allModes).toHaveAttribute("aria-pressed", "true");
     expect(online).toHaveAttribute("aria-pressed", "false");
     expect(allStatus).toHaveAttribute("aria-pressed", "true");
     expect(open).toHaveAttribute("aria-pressed", "false");
+    expect(upcoming).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(online);
     expect(online).toHaveAttribute("aria-pressed", "true");
@@ -327,6 +329,10 @@ describe("Hackathons sorting control", () => {
     fireEvent.click(allStatus);
     expect(allStatus).toHaveAttribute("aria-pressed", "true");
     expect(open).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(upcoming);
+    expect(upcoming).toHaveAttribute("aria-pressed", "true");
+    expect(allStatus).toHaveAttribute("aria-pressed", "false");
   });
 
   it("provides distinct accessible names for discovery search and mobile filter selects", () => {
@@ -343,8 +349,11 @@ describe("Hackathons sorting control", () => {
 
     expect(screen.getByRole("combobox", { name: "Mode" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Theme" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Status" })).toBeInTheDocument();
+    const status = screen.getByRole("combobox", { name: "Status" });
+    expect(status).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Country" })).toBeInTheDocument();
+    fireEvent.click(status);
+    expect(screen.getByRole("option", { name: "Upcoming" })).toBeInTheDocument();
   });
 
   it("hides the result count while loading", () => {

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { HackathonImage } from "@/components/HackathonImage";
-import { formatDate, getDeadlineInfo, getStatus, useHackathon } from "@/data/hackathons";
+import { formatDate, getDeadlineInfo, useHackathon } from "@/data/hackathons";
 import { SITE_URL } from "@/lib/site";
 import { ApiError } from "@/lib/api";
 
@@ -134,7 +134,8 @@ const HackathonDetail = () => {
   }
 
   const deadline = getDeadlineInfo(h);
-  const status = getStatus(h);
+  const status = deadline.status;
+  const statusLabel = deadline.deadline ? deadline.label : status;
   const sourceAccent =
     h.platform === "Devpost"
       ? "from-cyan-400/20 via-primary/10 to-transparent"
@@ -162,7 +163,7 @@ const HackathonDetail = () => {
                   {h.platform}
                 </Badge>
                 <StatusBadge variant={status === "Closing Soon" ? "closing" : status === "Open" ? "open" : status === "Ended" ? "ended" : "default"}>
-                  {deadline.label}
+                  {statusLabel}
                 </StatusBadge>
                 <span className="rounded-full border border-border/70 bg-card/90 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
                   Source-first

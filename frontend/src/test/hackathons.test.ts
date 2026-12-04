@@ -4,7 +4,15 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { HackathonCard } from "../components/HackathonCard";
 import { HackathonImage } from "../components/HackathonImage";
-import { fetchHackathon, fetchHackathons, filterHackathons, sortHackathons, type Hackathon } from "../data/hackathons";
+import {
+  fetchHackathon,
+  fetchHackathons,
+  filterHackathons,
+  getDeadlineInfo,
+  getStatus,
+  sortHackathons,
+  type Hackathon,
+} from "../data/hackathons";
 import { apiFetchJson } from "@/lib/api";
 import { formatHackathonDate } from "@/lib/date";
 
@@ -199,6 +207,90 @@ describe("filterHackathons", () => {
 
     expect(result[0].slug).toBe("beta");
   });
+
+  it("filters listings without usable deadlines as Upcoming", () => {
+    const unknownDeadline = {
+      ...sampleHackathons[0],
+      slug: "unknown-deadline",
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: null,
+      status: "Upcoming" as const,
+    };
+
+    const result = filterHackathons([unknownDeadline, ...sampleHackathons], {
+      query: "",
+      mode: "all",
+      theme: "all",
+      status: "Upcoming",
+      country: "all",
+      sort: "closing",
+    });
+
+    expect(result.map((hackathon) => hackathon.slug)).toEqual(["unknown-deadline"]);
+  });
+});
+
+describe("hackathon deadline status", () => {
+  const statusForDeadline = (registrationDeadline: string | null) => getDeadlineInfo({
+    registrationDeadline,
+    submissionDeadline: null,
+    eventEndDate: null,
+  });
+
+  it.each([
+    ["missing", null],
+    ["invalid", "not-a-date"],
+  ])("labels %s deadline data as Upcoming", (_description, registrationDeadline) => {
+    expect(statusForDeadline(registrationDeadline)).toMatchObject({
+      deadline: null,
+      status: "Upcoming",
+      label: "Deadline TBA",
+    });
+  });
+
+  it("exposes missing deadlines as Upcoming through the status helper", () => {
+    expect(getStatus({
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: null,
+    })).toBe("Upcoming");
+  });
+
+  it("preserves open, closing-soon, and ended deadline statuses", () => {
+    const day = 24 * 60 * 60 * 1000;
+    const open = statusForDeadline(new Date(Date.now() + 10 * day).toISOString());
+    const closingSoon = statusForDeadline(new Date(Date.now() + day).toISOString());
+    const ended = statusForDeadline(new Date(Date.now() - day).toISOString());
+
+    expect(open.status).toBe("Open");
+    expect(closingSoon.status).toBe("Closing Soon");
+    expect(ended.status).toBe("Ended");
+    expect(ended.label).toBe("Ended");
+  });
+});
+
+describe("hackathon card status", () => {
+  it("shows Upcoming instead of Open for listings without usable deadlines", () => {
+    render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(HackathonCard, {
+          h: {
+            ...sampleHackathons[0],
+            registrationDeadline: null,
+            submissionDeadline: null,
+            eventEndDate: null,
+            status: "Upcoming",
+          },
+        }),
+      ),
+    );
+
+    expect(screen.getByText("Upcoming")).toBeInTheDocument();
+    expect(screen.queryByText("Deadline TBA")).not.toBeInTheDocument();
+  });
 });
 
 describe("sortHackathons", () => {
@@ -212,6 +304,45 @@ describe("sortHackathons", () => {
     expect(sortHackathons(items, "closing").map((item) => item.slug)).toEqual(["alpha", "zeta", "missing"]);
   });
 
+  it("matches the API order for equal, later, and missing deadlines", () => {
+    const matchingRows = [
+      { ...sampleHackathons[0], slug: "beta", title: "Beta", registrationDeadline: "2026-02-01T00:00:00.000Z", submissionDeadline: null, updatedHoursAgo: 48 },
+      { ...sampleHackathons[0], slug: "alpha", title: "Alpha", registrationDeadline: "2026-02-01T00:00:00.000Z", submissionDeadline: null, updatedHoursAgo: 72 },
+      { ...sampleHackathons[0], slug: "gamma", title: "Gamma", registrationDeadline: null, submissionDeadline: "2026-03-01T00:00:00.000Z", updatedHoursAgo: 24 },
+      { ...sampleHackathons[0], slug: "delta", title: "Delta", registrationDeadline: null, submissionDeadline: null, updatedHoursAgo: 120 },
+    ];
+    const expected = ["alpha", "beta", "gamma", "delta"];
+
+    expect(sortHackathons(matchingRows, "closing").map((item) => item.slug)).toEqual(expected);
+    expect(sortHackathons([...matchingRows].reverse(), "closing").map((item) => item.slug)).toEqual(expected);
+  });
+
+  it("keeps missing deadlines last even when recently updated", () => {
+    const recentlyUpdatedWithoutDeadline = {
+      ...sampleHackathons[0],
+      slug: "undated-recent",
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: null,
+      updatedHoursAgo: 0,
+    };
+
+    const olderUpdatedWithDeadline = {
+      ...sampleHackathons[0],
+      slug: "dated",
+      registrationDeadline: "2030-02-01T00:00:00.000Z",
+      submissionDeadline: null,
+      eventEndDate: null,
+      updatedHoursAgo: 100,
+    };
+
+    expect(
+      sortHackathons(
+        [recentlyUpdatedWithoutDeadline, olderUpdatedWithDeadline],
+        "closing",
+      ).map((item) => item.slug),
+    ).toEqual(["dated", "undated-recent"]);
+  });
   it("sorts deadlines latest first", () => {
     expect(sortHackathons(items, "deadline-latest").map((item) => item.slug)).toEqual(["zeta", "alpha", "missing"]);
   });

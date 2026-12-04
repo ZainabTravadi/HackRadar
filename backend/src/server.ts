@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { summarizeCrawlResults } from './ops/crawlJobSummary';
 
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -30,7 +31,7 @@ import { handleNotificationRoute } from './notificationRoutes';
 import {
   getFellowshipContributor,
   getFellowshipLeaderboard,
-  getPublicContributors,
+  getPublicContributorsResult,
   recordMergedContribution,
   type RecordContributionInput,
 } from './services/fellowship';
@@ -327,14 +328,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       const productionScheduler = await getProductionScheduler();
       const results = await productionScheduler.runFullCycle();
       const summary = {
-        success: results.filter(r => r.success).length,
-        failed: results.filter(r => !r.success).length,
-        skipped: results.filter(r => r.skipped).length,
-        totalSources: results.length,
+        ...summarizeCrawlResults(results),
         timestamp: new Date().toISOString(),
       };
-      const succeeded = summary.failed === 0 && summary.skipped === 0;
-      const status = summary.failed > 0 ? 'failed' : summary.skipped > 0 ? 'skipped' : 'succeeded';
+      const succeeded = summary.failed === 0;
+      const status = summary.status;
       await completeCrawlJobRun(jobId, status, {
         total: summary.totalSources,
         succeeded: summary.success,
@@ -498,11 +496,17 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (url.pathname === '/api/contributors' && req.method === 'GET') {
-    const contributors = await getPublicContributors();
-    sendJson(res, 200, {
-      updatedAt: new Date().toISOString(),
-      contributors,
-    }, origin);
+    const result = await getPublicContributorsResult();
+    sendJson(
+      res,
+      200,
+      {
+        updatedAt: new Date().toISOString(),
+        contributors: result.contributors,
+        partial: result.partial,
+      },
+      origin,
+    );
     return;
   }
 

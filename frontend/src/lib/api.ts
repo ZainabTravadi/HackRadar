@@ -35,7 +35,10 @@ export function buildApiUrl(path: string): string {
   return `${getApiBaseUrl()}${normalizePath(path)}`;
 }
 
-async function readErrorMessage(response: Response): Promise<string | null> {
+async function readErrorMessage(
+  response: Response,
+  signal: AbortSignal,
+): Promise<string | null> {
   const contentType = response.headers.get('content-type') || '';
 
   if (!contentType.includes('application/json')) {
@@ -48,7 +51,8 @@ async function readErrorMessage(response: Response): Promise<string | null> {
       const error = (body as { error?: unknown }).error;
       return typeof error === 'string' ? error : null;
     }
-  } catch {
+  } catch (error) {
+    if (signal.aborted) throw error;
     return null;
   }
 
@@ -58,32 +62,39 @@ async function readErrorMessage(response: Response): Promise<string | null> {
 export async function apiFetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const controller = new AbortController();
   let timedOut = false;
+
   const timeout = window.setTimeout(() => {
     timedOut = true;
     controller.abort();
   }, API_TIMEOUT_MS);
+
   const abortFromCaller = () => controller.abort(init?.signal?.reason);
   init?.signal?.addEventListener('abort', abortFromCaller, { once: true });
 
-  let response: Response;
   try {
-    response = await fetch(buildApiUrl(path), { ...init, signal: controller.signal });
+    const response = await fetch(buildApiUrl(path), {
+      ...init,
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const errorMessage = await readErrorMessage(response, controller.signal);
+      throw new ApiError(errorMessage || `Request failed with status ${response.status}`, response.status);
+    }
+
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    return await response.json() as T;
   } catch (error) {
-    if (timedOut) throw new Error('The request timed out. Please try again.');
+    if (timedOut) {
+      throw new Error('The request timed out. Please try again.');
+    }
+
     throw error;
   } finally {
     window.clearTimeout(timeout);
     init?.signal?.removeEventListener('abort', abortFromCaller);
   }
-
-  if (!response.ok) {
-    const errorMessage = await readErrorMessage(response);
-    throw new ApiError(errorMessage || `Request failed with status ${response.status}`, response.status);
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return response.json() as Promise<T>;
 }

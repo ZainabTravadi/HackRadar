@@ -148,6 +148,28 @@ describe("HackathonDetail copy link action", () => {
     expect(screen.getByRole("button", { name: "Copy Link" })).toHaveAttribute("aria-describedby", "copy-link-status");
   });
 
+  it("shows Upcoming consistently when deadline data is missing", () => {
+    const previous = { ...mockHackathon };
+    Object.assign(mockHackathon, {
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: null,
+    });
+
+    try {
+      render(
+        <MemoryRouter initialEntries={["/h/ai-builders"]}>
+          <HackathonDetail />
+        </MemoryRouter>,
+      );
+
+      expect(screen.getAllByText("Upcoming")).toHaveLength(2);
+      expect(screen.getByText("Deadline TBA")).toBeInTheDocument();
+    } finally {
+      Object.assign(mockHackathon, previous);
+    }
+  });
+
   it("uses real line breaks and URL-encodes fields in the data issue report link", () => {
     const originalTitle = mockHackathon.title;
     const originalUrl = mockHackathon.url;
