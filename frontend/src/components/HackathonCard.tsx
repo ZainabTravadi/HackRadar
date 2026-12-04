@@ -66,8 +66,8 @@ export const HackathonCard = ({ h }: { h: Hackathon }) => {
             <span>{formatDate(h.registrationDeadline ?? h.submissionDeadline ?? h.eventEndDate)}</span>
           </div>
           <div className="flex items-center gap-2 rounded-2xl bg-secondary/60 px-3 py-2">
-            <MapPin className="h-3.5 w-3.5 text-primary" />
-            <span>{[h.mode, h.location, h.country].filter(Boolean).join(" / ")}</span>
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{[h.mode, h.location, h.country].filter(Boolean).join(" / ")}</span>
           </div>
         </div>
 

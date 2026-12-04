@@ -144,12 +144,12 @@ const HackathonDetail = () => {
 
               <p className="mt-4 max-w-3xl text-pretty text-base leading-7 text-muted-foreground md:text-lg">{h.description}</p>
 
-              <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <MetaCard icon={Calendar} label="Registration" value={formatDate(h.registrationDeadline)} />
                 <MetaCard icon={Clock3} label="Submission" value={formatDate(h.submissionDeadline)} />
                 <MetaCard icon={MapPin} label="Mode" value={h.mode} />
-                <MetaCard icon={MapPin} label="Location" value={h.location || "Not specified"} />
-                <MetaCard icon={MapPin} label="Country" value={h.country || "Not specified"} />
+                {h.location && <MetaCard icon={MapPin} label="Location" value={h.location} />}
+                {h.country && <MetaCard icon={MapPin} label="Country" value={h.country} />}
                 <MetaCard icon={Users} label="Organizer" value={h.organizer} />
               </div>
             </div>
@@ -265,7 +265,7 @@ const MetaCard = ({ icon: Icon, label, value }: { icon: ComponentType<SVGProps<S
       <Icon className="h-4 w-4 text-primary" />
       {label}
     </div>
-    <div className="mt-2 text-sm font-semibold leading-6 text-foreground">{value}</div>
+    <div className="mt-2 text-sm font-semibold leading-6 text-foreground [overflow-wrap:anywhere]">{value}</div>
   </div>
 );
 
