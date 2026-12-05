@@ -75,10 +75,11 @@ export class ReskilllAdapter extends BaseAdapter {
     return items;
   }
 
-  protected override async fetchWithRetry(url: string): Promise<RawResponseSnapshot> {
+  protected override async fetchWithRetry(url: string, _conditionalHeaders?: { etag?: string; lastModified?: string }, signal?: AbortSignal): Promise<RawResponseSnapshot> {
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= 3; attempt += 1) {
+      if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
       try {
         const startedAt = Date.now();
         const controller = new AbortController();
@@ -91,7 +92,7 @@ export class ReskilllAdapter extends BaseAdapter {
               'User-Agent': this.config.userAgent,
               ...(this.config.headers ?? {}),
             },
-            signal: controller.signal,
+            signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
           });
 
           const rawHtml = await response.text();
@@ -110,9 +111,10 @@ export class ReskilllAdapter extends BaseAdapter {
           clearTimeout(timeout);
         }
       } catch (error) {
+        if (signal?.aborted) throw signal.reason ?? error;
         lastError = error;
         if (attempt < 3) {
-          await this.delay(this.config.retryAfterMs * attempt);
+          await this.delay(this.config.retryAfterMs * attempt, signal);
         }
       }
     }

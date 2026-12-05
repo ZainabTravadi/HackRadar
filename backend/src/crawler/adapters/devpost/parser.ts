@@ -1,36 +1,79 @@
 import type { RawHackathon } from '../../../pipeline/normalizer';
 
 interface DevpostApiHackathon {
-  id?: number | string;
-  title?: string;
-  url?: string;
-  tagline?: string;
-  submission_period_dates?: string;
+  id: number | string;
+  title: string;
+  url: string;
+  tagline?: string | null;
+  submission_period_dates?: string | null;
   prize_amount?: string | number | null;
   registrations_count?: number | string | null;
   location?: string | null;
-  themes?: Array<{ name?: string } | string | null> | null;
+  themes?: unknown[] | null;
   organization_name?: string | null;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || value === null || typeof value === 'string';
+}
+
+function isOptionalNumberOrString(value: unknown): boolean {
+  return value === undefined || value === null ||
+    typeof value === 'string' ||
+    (typeof value === 'number' && Number.isFinite(value));
+}
+
+function isHttpUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+
+  try {
+    const { protocol } = new URL(value.trim());
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function isDevpostHackathon(value: unknown): value is DevpostApiHackathon {
+  if (!isRecord(value)) return false;
+
+  const validId =
+    (typeof value.id === 'string' && value.id.trim().length > 0) ||
+    (typeof value.id === 'number' && Number.isFinite(value.id));
+
+  return validId &&
+    typeof value.title === 'string' &&
+    value.title.trim().length > 0 &&
+    isHttpUrl(value.url) &&
+    isOptionalString(value.tagline) &&
+    isOptionalString(value.submission_period_dates) &&
+    isOptionalString(value.location) &&
+    isOptionalString(value.organization_name) &&
+    isOptionalNumberOrString(value.prize_amount) &&
+    isOptionalNumberOrString(value.registrations_count) &&
+    (value.themes === undefined || value.themes === null || Array.isArray(value.themes));
+}
+
 export function parseDevpostPayload(payload: unknown): RawHackathon[] {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+  if (!isRecord(payload) || !Array.isArray(payload.hackathons)) {
     return [];
   }
 
-  const record = payload as Record<string, unknown>;
-  const items = Array.isArray(record.hackathons) ? record.hackathons : [];
-
-  return items.flatMap((entry) => {
-    const item = entry as DevpostApiHackathon;
-    const title = item.title?.trim();
-    const sourceUrl = item.url?.trim();
-    const sourceId = String(item.id ?? '').trim();
-
-    if (!title || !sourceUrl || !sourceId) {
+  return payload.hackathons.flatMap((item) => {
+    if (!isDevpostHackathon(item)) {
       return [];
     }
 
+    const participantCount = parseRegistrationCount(item.registrations_count);
+    if (participantCount === null) {
+      return [];
+    }
+
+    const title = item.title.trim();
     const submissionPeriod = item.submission_period_dates?.trim() ?? '';
     const startDate = parseDateFromRange(submissionPeriod, true);
     const submissionDeadline = parseDateFromRange(submissionPeriod, false);
@@ -40,15 +83,15 @@ export function parseDevpostPayload(payload: unknown): RawHackathon[] {
     return [{
       title,
       description: descriptionText,
-      sourceUrl,
-      sourceId,
+      sourceUrl: item.url.trim(),
+      sourceId: String(item.id).trim(),
       source: 'devpost',
       organizerName: item.organization_name?.trim() || undefined,
       submissionDeadline,
       startDate,
       prizeText: item.prize_amount != null ? String(item.prize_amount).trim() : undefined,
       locationText: item.location?.trim() || undefined,
-      participantCount: toNumberOrNull(item.registrations_count),
+      participantCount,
       rawData: {
         payload: item,
         parsedAt: new Date().toISOString(),
@@ -62,7 +105,7 @@ function parseDateFromRange(value: string, first: boolean): Date | undefined {
     return undefined;
   }
 
-  const parts = value.split(/\s+(?:-|–|—|to)\s+/i).map((part) => part.trim()).filter(Boolean);
+  const parts = value.split(/\s+(?:-|\u2013|\u2014|to)\s+/i).map((part) => part.trim()).filter(Boolean);
   if (parts.length === 0) {
     return undefined;
   }
@@ -81,15 +124,16 @@ function normalizeDescription(value: string, fallbackTitle: string): string {
   return cleaned.length > 220 ? `${cleaned.slice(0, 217)}...` : cleaned;
 }
 
-function toNumberOrNull(value: number | string | null | undefined): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return Math.trunc(value);
+function parseRegistrationCount(value: number | string | null | undefined): number | null | undefined {
+  const amount = typeof value === 'string' ? value.trim() : value;
+  if (amount == null || amount === '') return undefined;
+
+  if (typeof amount === 'string' && !/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(amount)) {
+    return null;
   }
 
-  if (typeof value === 'string') {
-    const parsed = Number(value.replace(/,/g, '').trim());
-    return Number.isNaN(parsed) ? undefined : Math.trunc(parsed);
-  }
-
-  return undefined;
+  const parsed = typeof amount === 'string' ? Number(amount.replace(/,/g, '')) : amount;
+  const count = Math.trunc(parsed);
+  // The persisted participant count uses a PostgreSQL integer column.
+  return parsed >= 0 && count <= 2_147_483_647 ? count : null;
 }

@@ -19,6 +19,7 @@
     "db:push": "drizzle-kit push",
     "crawl:once": "node dist/ops/crawlOnce.js",
     "retention:once": "node dist/ops/retentionOnce.js",
+    "notifications:once": "node dist/ops/deadlineAlertsOnce.js",
     "test:integration": "node scripts/integration-smoke.mjs",
     "test:full": "ts-node src/debug/fullTest.ts",
     "test:playwright": "ts-node src/debug/testPlaywright.ts",

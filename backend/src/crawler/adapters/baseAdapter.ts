@@ -76,9 +76,17 @@ export abstract class BaseAdapter implements SourceAdapter {
     };
   }
 
-  async crawlListings(): Promise<CrawlResult> {
-    const startedAt = Date.now();
+  protected resetCrawlState(): void {
+    this.rawResponses = [];
+    this.parsedItems = [];
+    this.normalizedItems = [];
     this.qualityMetrics = this.initQualityMetrics();
+  }
+
+  async crawlListings(signal?: AbortSignal): Promise<CrawlResult> {
+    signal?.throwIfAborted();
+    this.resetCrawlState();
+    const startedAt = Date.now();
     let requests = 0;
     let pages = 0;
     let itemsFound = 0;
@@ -94,11 +102,12 @@ export abstract class BaseAdapter implements SourceAdapter {
 
     for (const url of this.listingUrls()) {
       try {
-        const response = await this.fetchWithRetry(url);
+        const response = await this.fetchWithRetry(url, undefined, signal);
         requests += 1;
         pages += 1;
         totalResponseTime += response.responseTimeMs;
         this.rawResponses.push(response);
+        if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
         await storeRawCrawl({
           source: this.id,
           url: response.url,
@@ -108,7 +117,8 @@ export abstract class BaseAdapter implements SourceAdapter {
           statusCode: response.statusCode,
           responseTimeMs: response.responseTimeMs,
           timestamp: response.timestamp,
-        });
+        }, signal);
+        signal?.throwIfAborted();
 
         const parsed = this.parseResponse(response);
         this.parsedItems.push(...parsed);
@@ -139,20 +149,22 @@ export abstract class BaseAdapter implements SourceAdapter {
             this.qualityMetrics.rejectedDuplicates += 1;
             continue;
           }
-          const outcome = await this.persistListing(normalized);
+          if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
+          const outcome = await this.persistListing(normalized, signal, item);
           seen.add(identity);
           if (outcome === 'new') newItems += 1;
           else updatedItems += 1;
           this.qualityMetrics.acceptedEvents += 1;
         }
       } catch (error: unknown) {
+        if (signal?.aborted) throw error;
         if (error instanceof FetchRetryError) exhaustedFetchError = error;
         failed += 1;
         parserErrors += 1;
         console.error(JSON.stringify({ event: 'crawler_listing_fetch_failed', source: this.id }));
       }
 
-      await this.delay(this.config.delayMs);
+      await this.delay(this.config.delayMs, signal);
     }
 
     if (pages === 0 && exhaustedFetchError) throw exhaustedFetchError;
@@ -200,11 +212,14 @@ export abstract class BaseAdapter implements SourceAdapter {
   }
 
   // Insert against the database identity first so concurrent crawls cannot both
-  // count the same listing as new. Only refresh the fields updated historically.
-  protected async persistListing(item: NewHackathon): Promise<'new' | 'updated'> {
-    const insert = (value: NewHackathon) => db.insert(hackathons).values(value).onConflictDoNothing({
-      target: [hackathons.source, hackathons.sourceId],
-    }).returning({ id: hackathons.id });
+  // count the same listing as new. Preserve unrelated fields on existing listings.
+  protected async persistListing(item: NewHackathon, signal?: AbortSignal, sourceItem?: RawHackathon): Promise<'new' | 'updated'> {
+    const insert = (value: NewHackathon) => {
+      signal?.throwIfAborted();
+      return db.insert(hackathons).values(value).onConflictDoNothing({
+        target: [hackathons.source, hackathons.sourceId],
+      }).returning({ id: hackathons.id });
+    };
     let inserted: { id: string }[];
     try {
       inserted = await insert(item);
@@ -223,7 +238,7 @@ export abstract class BaseAdapter implements SourceAdapter {
     // Refresh only fields owned by the upstream source. An explicit null clears
     // nullable source data, while undefined means the partial scrape omitted it.
     // Keep identity, locally curated, deduplication, and crawl metadata untouched.
-    const sourceOwnedFields: (keyof NewHackathon)[] = [
+    const sourceOwnedFields = [
       'sourceUrl',
       'title',
       'description',
@@ -241,14 +256,37 @@ export abstract class BaseAdapter implements SourceAdapter {
       'prizeType',
       'prizeDescription',
       'participantCount',
-    ];
+    ] as const satisfies readonly (keyof NewHackathon)[];
+    const sourceFieldByColumn: Partial<Record<keyof NewHackathon, keyof RawHackathon>> = {
+      imageUrl: 'imageUrl',
+      organizerName: 'organizerName',
+      registrationDeadline: 'registrationDeadline',
+      submissionDeadline: 'submissionDeadline',
+      startDate: 'startDate',
+      endDate: 'endDate',
+      location: 'locationText',
+      prizePool: 'prizeText',
+      prizeType: 'prizeText',
+      prizeDescription: 'prizeText',
+      participantCount: 'participantCount',
+    };
     const refresh: Partial<NewHackathon> = {};
     for (const field of sourceOwnedFields) {
+      const sourceField = sourceFieldByColumn[field];
+      if (sourceItem && sourceField && sourceItem[sourceField] === undefined) {
+        if (item.source === 'unstop' && field === 'registrationDeadline') {
+          refresh.registrationDeadline = null;
+        }
+        continue;
+      }
       if (item[field] !== undefined) {
-        (refresh as Record<string, unknown>)[field] = item[field];
+        Object.assign(refresh, { [field]: item[field] });
+      } else if (item.source === 'unstop' && field === 'registrationDeadline') {
+        refresh.registrationDeadline = null;
       }
     }
 
+    signal?.throwIfAborted();
     await db.update(hackathons)
       .set({ ...refresh, updatedAt: new Date(), rawData: item.rawData ?? null })
       .where(and(eq(hackathons.source, item.source), eq(hackathons.sourceId, item.sourceId)));
@@ -282,12 +320,14 @@ export abstract class BaseAdapter implements SourceAdapter {
     }
   }
 
-  async crawlListingsIncremental(): Promise<CrawlResult> {
+  async crawlListingsIncremental(signal?: AbortSignal): Promise<CrawlResult> {
+    signal?.throwIfAborted();
+    this.resetCrawlState();
     const state = await crawlStateService.getState(this.id);
+    if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
     const conditionalHeaders = state ? { etag: state.etag, lastModified: state.lastModified?.toISOString() } : undefined;
 
     const startedAt = Date.now();
-    this.qualityMetrics = this.initQualityMetrics();
     let requests = 0;
     let pages = 0;
     let itemsFound = 0;
@@ -304,11 +344,12 @@ export abstract class BaseAdapter implements SourceAdapter {
 
     for (const url of this.listingUrls()) {
       try {
-        const response = await this.fetchWithRetry(url, conditionalHeaders);
+        const response = await this.fetchWithRetry(url, conditionalHeaders, signal);
         requests += 1;
         pages += 1;
         totalResponseTime += response.responseTimeMs;
         this.rawResponses.push(response);
+        if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
         await storeRawCrawl({
           source: this.id,
           url: response.url,
@@ -318,7 +359,8 @@ export abstract class BaseAdapter implements SourceAdapter {
           statusCode: response.statusCode,
           responseTimeMs: response.responseTimeMs,
           timestamp: response.timestamp,
-        });
+        }, signal);
+        signal?.throwIfAborted();
 
         if (response.statusCode === 304) {
           skippedUnchanged += 1;
@@ -352,20 +394,22 @@ export abstract class BaseAdapter implements SourceAdapter {
             this.qualityMetrics.rejectedDuplicates += 1;
             continue;
           }
-          const outcome = await this.persistListing(normalized);
+          if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
+          const outcome = await this.persistListing(normalized, signal, item);
           seen.add(identity);
           if (outcome === 'new') newItems += 1;
           else updatedItems += 1;
           this.qualityMetrics.acceptedEvents += 1;
         }
       } catch (error: unknown) {
+        if (signal?.aborted) throw error;
         if (error instanceof FetchRetryError) exhaustedFetchError = error;
         failed += 1;
         parserErrors += 1;
         console.error(JSON.stringify({ event: 'crawler_listing_fetch_failed', source: this.id }));
       }
 
-      await this.delay(this.config.delayMs);
+      await this.delay(this.config.delayMs, signal);
     }
 
     if (pages === 0 && exhaustedFetchError) throw exhaustedFetchError;
@@ -412,7 +456,7 @@ export abstract class BaseAdapter implements SourceAdapter {
     };
   }
 
-  async crawlDetails(): Promise<CrawlResult> {
+  async crawlDetails(signal?: AbortSignal): Promise<CrawlResult> {
     const startedAt = Date.now();
     let requests = 0;
     let pages = 0;
@@ -425,7 +469,7 @@ export abstract class BaseAdapter implements SourceAdapter {
 
     for (const url of this.detailUrls()) {
       try {
-        const response = await this.fetchWithRetry(url);
+        const response = await this.fetchWithRetry(url, undefined, signal);
         requests += 1;
         pages += 1;
         totalResponseTime += response.responseTimeMs;
@@ -434,11 +478,12 @@ export abstract class BaseAdapter implements SourceAdapter {
         itemsFound += parsed.length;
         this.parsedItems.push(...parsed);
       } catch (error: unknown) {
+        if (signal?.aborted) throw error;
         failed += 1;
         console.error(JSON.stringify({ event: 'crawler_detail_fetch_failed', source: this.id }));
       }
 
-      await this.delay(this.config.delayMs);
+      await this.delay(this.config.delayMs, signal);
     }
 
     const accepted = newItems + updatedItems + duplicates;
@@ -468,9 +513,10 @@ export abstract class BaseAdapter implements SourceAdapter {
     return this.parsedItems;
   }
 
-  async normalize(): Promise<NewHackathon[]> {
+  async normalize(signal?: AbortSignal): Promise<NewHackathon[]> {
     this.normalizedItems = [];
     for (const item of this.parsedItems) {
+      signal?.throwIfAborted();
       const isDuplicate = await this.deduplicator.isDuplicate(this.id, item.sourceId, item.sourceUrl);
       if (isDuplicate) {
         continue;
@@ -570,18 +616,29 @@ export abstract class BaseAdapter implements SourceAdapter {
     return [];
   }
 
-  protected async fetchWithRetry(url: string, conditionalHeaders?: { etag?: string; lastModified?: string }): Promise<RawResponseSnapshot> {
+  protected async fetchWithRetry(url: string, conditionalHeaders?: { etag?: string; lastModified?: string }, signal?: AbortSignal): Promise<RawResponseSnapshot> {
     const headers: Record<string, string> = {
       'User-Agent': this.config.userAgent,
       ...(this.config.headers ?? {}),
     };
     if (conditionalHeaders?.etag) headers['If-None-Match'] = conditionalHeaders.etag;
     if (conditionalHeaders?.lastModified) headers['If-Modified-Since'] = conditionalHeaders.lastModified;
-    return this.fetcher.fetch({ url, timeoutMs: this.config.timeoutMs, retryAfterMs: this.config.retryAfterMs, headers });
+    return this.fetcher.fetch({ url, timeoutMs: this.config.timeoutMs, retryAfterMs: this.config.retryAfterMs, headers, signal });
   }
 
-  protected delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  protected delay(ms: number, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.reject(signal.reason ?? new Error('Crawl cancelled'));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(signal?.reason ?? new Error('Crawl cancelled'));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
   }
 
   protected formatError(error: unknown): string {

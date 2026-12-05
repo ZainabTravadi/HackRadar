@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { summarizeCrawlResults } from './ops/crawlJobSummary';
 
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -26,10 +27,11 @@ import { InitiativeSubmissionError, submitInitiativeApplication } from './servic
 import { completeCrawlJobRun, startCrawlJobRun } from './services/crawlJobRuns';
 import { isMaintainerBearer } from './utils/maintainerAuth';
 import { logPrivacySafeFailure } from './utils/safeLog';
+import { handleNotificationRoute } from './notificationRoutes';
 import {
   getFellowshipContributor,
   getFellowshipLeaderboard,
-  getPublicContributors,
+  getPublicContributorsResult,
   recordMergedContribution,
   type RecordContributionInput,
 } from './services/fellowship';
@@ -46,6 +48,7 @@ type ApiHackathon = {
   mode: string;
   status: 'open' | 'closing-soon' | 'ended' | 'upcoming';
   country?: string;
+  location: string | null;
   prize?: string;
   tags: string[];
   organizer: string;
@@ -85,6 +88,7 @@ function toApiHackathon(
     mode: toModeLabel(row.mode),
     status: computedStatus,
     country: row.countryCode ?? undefined,
+    location: row.location ?? null,
     prize: row.prizeDescription?.trim() || formatPrize(row.prizePool),
     tags: Array.isArray(row.themes) ? row.themes.filter(Boolean) : [],
     organizer: row.organizerName?.trim() || toPlatformLabel(row.source),
@@ -324,14 +328,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       const productionScheduler = await getProductionScheduler();
       const results = await productionScheduler.runFullCycle();
       const summary = {
-        success: results.filter(r => r.success).length,
-        failed: results.filter(r => !r.success).length,
-        skipped: results.filter(r => r.skipped).length,
-        totalSources: results.length,
+        ...summarizeCrawlResults(results),
         timestamp: new Date().toISOString(),
       };
-      const succeeded = summary.failed === 0 && summary.skipped === 0;
-      const status = summary.failed > 0 ? 'failed' : summary.skipped > 0 ? 'skipped' : 'succeeded';
+      const succeeded = summary.failed === 0;
+      const status = summary.status;
       await completeCrawlJobRun(jobId, status, {
         total: summary.totalSources,
         succeeded: summary.success,
@@ -420,6 +421,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     }
   }
 
+  if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;
+
   if (url.pathname === '/crawler/status' && req.method === 'GET') {
     const productionScheduler = await getProductionScheduler();
     const health = await productionScheduler.getHealthStatus();
@@ -493,11 +496,17 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (url.pathname === '/api/contributors' && req.method === 'GET') {
-    const contributors = await getPublicContributors();
-    sendJson(res, 200, {
-      updatedAt: new Date().toISOString(),
-      contributors,
-    }, origin);
+    const result = await getPublicContributorsResult();
+    sendJson(
+      res,
+      200,
+      {
+        updatedAt: new Date().toISOString(),
+        contributors: result.contributors,
+        partial: result.partial,
+      },
+      origin,
+    );
     return;
   }
 
@@ -512,7 +521,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   const fellowshipContributorMatch = url.pathname.match(/^\/api\/fellowship\/contributors\/([^/]+)$/);
   if (fellowshipContributorMatch && req.method === 'GET') {
-    const username = decodeURIComponent(fellowshipContributorMatch[1]);
+    let username: string;
+    try {
+      username = decodeURIComponent(fellowshipContributorMatch[1]);
+    } catch {
+      sendJson(res, 400, { error: 'Malformed URL path encoding' }, origin);
+      return;
+    }
     const contributor = await getFellowshipContributor(username);
     if (!contributor) {
       sendJson(res, 404, { error: 'Contributor not found' }, origin);
@@ -626,7 +641,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   const match = url.pathname.match(/^\/api\/hackathons\/([^/]+)$/);
   if (match) {
-    const slug = decodeURIComponent(match[1]);
+    let slug: string;
+    try {
+      slug = decodeURIComponent(match[1]);
+    } catch {
+      sendJson(res, 400, { error: 'Malformed URL path encoding' }, origin);
+      return;
+    }
     const [row] = await db
       .select()
       .from(hackathons)
@@ -660,9 +681,9 @@ if (process.env.LOCAL_SCHEDULER === 'true' && process.env.NODE_ENV !== 'producti
   }, intervalMs);
 }
 
-process.on('SIGTERM', async () => {
+process.on('SIGTERM', () => {
   console.info('SIGTERM received, shutting down...');
   if (localSchedulerInterval) clearInterval(localSchedulerInterval);
-  await distributedLockService.forceRelease('scheduler_run', 'scheduler');
+  // The active crawl releases its own lease. Otherwise the lease expires.
   server.close(() => process.exit(0));
 });
