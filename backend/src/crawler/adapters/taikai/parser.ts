@@ -78,6 +78,7 @@ function mapChallengeToRawHackathon(challenge: Record<string, unknown>): RawHack
   const firstStep = steps[0] && typeof steps[0] === 'object' && !Array.isArray(steps[0]) ? steps[0] as Record<string, unknown> : null;
   const startDateValue = currentStep?.startDate ?? firstStep?.startDate ?? '';
   const startDate = parseDate(String(startDateValue).trim());
+  const location = typeof challenge.location === 'string' ? challenge.location.trim() : '';
   const industries = Array.isArray(challenge.industries)
     ? challenge.industries
         .map((industry) => {
@@ -86,7 +87,7 @@ function mapChallengeToRawHackathon(challenge: Record<string, unknown>): RawHack
           }
 
           const item = industry as Record<string, unknown>;
-          return String(item.title ?? '').trim();
+          return typeof item.title === 'string' ? item.title.trim() : '';
         })
         .filter(Boolean)
     : [];
@@ -106,7 +107,8 @@ function mapChallengeToRawHackathon(challenge: Record<string, unknown>): RawHack
     startDate,
     prizeText: formatPrizeText(challenge.prize, challenge.prizeCurrency),
     participantCount: toIntegerOrUndefined(challenge.participantsCount),
-    locationText: industries.join(', ') || undefined,
+    locationText: location || undefined,
+    themeText: industries.join(', ') || undefined,
     rawData: {
       challenge,
     },

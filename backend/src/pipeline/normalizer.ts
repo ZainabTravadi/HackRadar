@@ -198,6 +198,7 @@ export interface RawHackathon {
   endDate?: Date;
   prizeText?: string;
   locationText?: string;
+  themeText?: string;
   participantCount?: number;
   mode?: 'online' | 'in_person' | 'hybrid' | 'unknown';
   applicationUrl?: string;
@@ -469,7 +470,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
   const analysisText = [cleanTitle, cleanDescription, cleanLocationText, raw.sourceUrl ?? '', cleanOrganizerName, extractQualityHints(raw.rawData)]
     .filter(Boolean)
     .join(' ');
-  const themes = classifyThemes(analysisText);
+  const themes = classifyThemes(`${analysisText} ${stripHtml(raw.themeText ?? '')}`);
   const mode = raw.mode && raw.mode !== 'unknown'
     ? raw.mode
     : detectMode(analysisText);
