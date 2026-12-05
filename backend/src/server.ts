@@ -232,6 +232,10 @@ function normalizeStatusFilter(status: string | null): DbHackathon['status'] | n
   return normalized;
 }
 
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 // Server-side filter builder: builds a WHERE expression using parameterized values
 function buildWhereClause(params: URLSearchParams) {
   const clauses: any[] = [];
@@ -249,8 +253,8 @@ function buildWhereClause(params: URLSearchParams) {
   }
 
   if (country) {
-    const lowered = `%${country.toLowerCase()}%`;
-    clauses.push(sql`(LOWER(${hackathons.countryCode}) LIKE ${lowered} OR LOWER(${hackathons.location}) LIKE ${lowered})`);
+    const lowered = `%${escapeLikePattern(country.toLowerCase())}%`;
+    clauses.push(sql`(LOWER(${hackathons.countryCode}) LIKE ${lowered} ESCAPE '\\' OR LOWER(${hackathons.location}) LIKE ${lowered} ESCAPE '\\')`);
   }
 
   if (platform) {
@@ -263,14 +267,14 @@ function buildWhereClause(params: URLSearchParams) {
   }
 
   if (theme) {
-    const t = theme.toLowerCase();
+    const t = escapeLikePattern(theme.toLowerCase());
     // match against joined themes string
-    clauses.push(sql`LOWER(array_to_string(${hackathons.themes}, ' ')) LIKE ${'%' + t + '%'}`);
+    clauses.push(sql`LOWER(array_to_string(${hackathons.themes}, ' ')) LIKE ${'%' + t + '%'} ESCAPE '\\'`);
   }
 
   if (q) {
-    const like = `%${q}%`;
-    clauses.push(sql`(${hackathons.title} ILIKE ${like} OR ${hackathons.description} ILIKE ${like} OR ${hackathons.organizerName} ILIKE ${like} OR array_to_string(${hackathons.themes}, ' ') ILIKE ${like})`);
+    const like = `%${escapeLikePattern(q)}%`;
+    clauses.push(sql`(${hackathons.title} ILIKE ${like} ESCAPE '\\' OR ${hackathons.description} ILIKE ${like} ESCAPE '\\' OR ${hackathons.organizerName} ILIKE ${like} ESCAPE '\\' OR array_to_string(${hackathons.themes}, ' ') ILIKE ${like} ESCAPE '\\')`);
   }
 
   if (clauses.length === 0) return null;
