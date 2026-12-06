@@ -1,6 +1,9 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { QueryResult } from 'pg';
 import { getPool } from '../db';
 import { sendSmtpMail } from './smtp';
+
+type DeadlineMatch = { id: string; title: string; source_url: string; deadline_at: Date };
 
 export type DeadlineAlertFilters = { query?: string; mode?: string; theme?: string; country?: string; status?: string };
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -185,7 +188,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
       let lastHackathonId: string | null = null;
 
       while (true) {
-      const matches = await client.query<{ id: string; title: string; source_url: string; deadline_at: Date }>(
+      const matches: QueryResult<DeadlineMatch> = await client.query<DeadlineMatch>(
         `SELECT h.id, h.title, h.source_url, deadlines.deadline_at
          FROM hackathons h
          CROSS JOIN LATERAL (
@@ -240,7 +243,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
       }
         if (matches.rows.length === 0) break;
         if (matches.rows.length < 100) break;
-        const lastMatch = matches.rows[matches.rows.length - 1];
+        const lastMatch: DeadlineMatch = matches.rows[matches.rows.length - 1];
         lastDeadlineAt = lastMatch.deadline_at;
         lastHackathonId = lastMatch.id;
       }
