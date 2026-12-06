@@ -8,7 +8,7 @@ Base URL: the deployed backend origin. The browser base URL is configured with `
 | --- | --- | --- |
 | GET | `/health` | Process liveness and uptime; does not assert database health. |
 | GET | `/health/ready` | PostgreSQL readiness check (`SELECT 1`); returns a generic 503 if unavailable. |
-| GET | `/api/hackathons` | List/filter/sort hackathons. Query parameters include `q`, `search`, `mode`, `status`, `country`, `theme`, `platform`/`source`, and `sort` (`closing`, `newest`, `deadline-latest`, `name-asc`, or `name-desc`; defaults to `closing` when omitted or empty). Invalid `sort` values return HTTP 400 with `{ "error": "Invalid sort parameter: <value>" }`. |
+| GET | `/api/hackathons` | List/filter/sort hackathons. Query parameters include `q`, `search`, `mode`, `status`, `country`, `theme`, `platform`/`source`, `sort` (`closing`, `newest`, `deadline-latest`, `name-asc`, or `name-desc`; defaults to `closing` when omitted or empty), and optional pagination (`limit`, `offset`). Invalid `sort` or pagination values return HTTP 400. |
 | GET | `/api/hackathons/:slug` | Fetch one hackathon. |
 | GET | `/api/contributors` | Public contributor list. |
 | GET | `/api/fellowship/leaderboard` | Public fellowship leaderboard. |
@@ -30,6 +30,8 @@ For `GET /api/hackathons`, sort values are case-sensitive:
 - `name-asc` and `name-desc`: title in ascending or descending order, ignoring case.
 
 The resolved deadline is the first valid date among registration deadline, submission deadline, and event end date, in that order. Missing or invalid sort dates are last; ties are broken by slug in ascending order. If `sort` is repeated, only its first value is used.
+
+`GET /api/hackathons` also accepts optional `limit` (integer `1`–`100`) and `offset` (integer `0`–`100000`, defaults to `0`) parameters, applied after computed-status filtering and sorting. Requests without `limit` or `offset` retain the full unpaginated JSON array response for backward compatibility, and empty or out-of-range pages return `[]`. Invalid, negative, fractional, empty, or out-of-bounds values return HTTP 400. Note that pagination bounds opted-in response sizes but does not eliminate the current full database read.
 
 Monitoring endpoints accept bounded query parameters; invalid values return 400. Unknown paths return 404 and unsupported methods return 405. Initiative validation errors are returned as JSON with an appropriate 4xx status. The application-submission mail integration is optional at runtime but must be configured for email delivery.
 
