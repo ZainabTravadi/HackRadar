@@ -18,6 +18,7 @@ import './hackathon-like-escape-api.test';
 import './hackathon-pagination-api.test';
 import './hackathon-sorting.test';
 import '../src/crawler/core/crawlResultAggregation.test';
+import '../src/crawler/core/crawlState.test';
 import '../src/crawler/core/fetcher.test';
 import '../src/crawler/adapters/taikai/parser.test';
 import './mode-classification.test';
