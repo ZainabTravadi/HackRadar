@@ -12,6 +12,12 @@ describe("saved searches storage", () => {
     expect(readSavedSearches()).toEqual({ searches: [saved, { ...saved, id: "two", name: "Other" }], error: false });
   });
 
+  it("preserves Upcoming status filters in saved searches", () => {
+    const upcoming = { ...saved, filters: { ...saved.filters, status: "Upcoming" } };
+    expect(writeSavedSearches([upcoming])).toBe(true);
+    expect(readSavedSearches()).toEqual({ searches: [upcoming], error: false });
+  });
+
   it("defaults missing legacy filters and ignores unknown fields", () => {
     localStorage.setItem(key, JSON.stringify([{ ...saved, filters: { query: "old", extra: "ignored" } }]));
     expect(readSavedSearches()).toEqual({ searches: [{ ...saved, filters: { query: "old", mode: "all", theme: "all", status: "all", country: "all", sort: "closing" } }], error: false });

@@ -1,4 +1,4 @@
-import { Fetcher } from '../core/fetcher';
+import { Fetcher, FetchRetryError } from '../core/fetcher';
 import { crawlQueueService } from '../core/queueService';
 import { collectDiscoveryMetrics, type DiscoveryMetrics } from '../core/discoveryQueue';
 import { storeRawCrawl } from '../core/rawCrawlStore';
@@ -56,21 +56,24 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
     };
   }
 
-  async crawlListings(): Promise<CrawlResult> {
+  async crawlListings(signal?: AbortSignal): Promise<CrawlResult> {
     const startedAt = Date.now();
     this.qualityMetrics = this.initQualityMetrics();
     this.discoveryMetrics = { urlsFound: 0, canonicalUrls: 0, duplicates: 0, queued: 0, ignored: 0 };
     let requests = 0;
     let pages = 0;
     let totalResponseTime = 0;
+    let failed = 0;
+    let exhaustedFetchError: FetchRetryError | undefined;
 
     for (const url of this.listingUrls()) {
       try {
-        const response = await this.fetchWithRetry(url);
+        const response = await this.fetchWithRetry(url, undefined, signal);
         requests += 1;
         pages += 1;
         totalResponseTime += response.responseTimeMs;
         this.rawResponses.push(response);
+        if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
         await storeRawCrawl({
           source: this.id,
           url: response.url,
@@ -80,19 +83,23 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
           statusCode: response.statusCode,
           responseTimeMs: response.responseTimeMs,
           timestamp: response.timestamp,
-        });
+        }, signal);
 
         // Discovery sources only discover URLs, they don't parse events
         if (response.rawHtml) {
-          this.discoveryMetrics = await collectDiscoveryMetrics(response.rawHtml, response.url, this.id);
+          this.discoveryMetrics = await collectDiscoveryMetrics(response.rawHtml, response.url, this.id, signal);
         }
       } catch (error: unknown) {
+        if (signal?.aborted) throw error;
+        failed += 1;
+        if (error instanceof FetchRetryError) exhaustedFetchError = error;
         console.error(JSON.stringify({ event: 'crawler_discovery_fetch_failed', source: this.id }));
       }
 
-      await this.delay(this.config.delayMs);
+      await this.delay(this.config.delayMs, signal);
     }
 
+    if (pages === 0 && exhaustedFetchError) throw exhaustedFetchError;
     this.qualityMetrics.pagesFetched = pages;
     this.qualityMetrics.linksDiscovered = this.discoveryMetrics.urlsFound;
 
@@ -109,7 +116,7 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
       newItems: this.discoveryMetrics.queued,
       updatedItems: 0,
       duplicates: this.discoveryMetrics.duplicates,
-      failed: 0,
+      failed,
       durationMs: Date.now() - startedAt,
       requests,
       averageResponseTimeMs: requests > 0 ? Math.round(totalResponseTime / requests) : 0,
@@ -124,35 +131,29 @@ export abstract class DiscoveryAdapter implements SourceAdapter {
 
   protected abstract listingUrls(): string[];
 
-  protected async fetchWithRetry(url: string, conditionalHeaders?: { etag?: string; lastModified?: string }): Promise<RawResponseSnapshot> {
-    let lastError: unknown;
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      try {
-        const headers: Record<string, string> = {
-          'User-Agent': this.config.userAgent,
-          ...(this.config.headers ?? {}),
-        };
-        if (conditionalHeaders?.etag) headers['If-None-Match'] = conditionalHeaders.etag;
-        if (conditionalHeaders?.lastModified) headers['If-Modified-Since'] = conditionalHeaders.lastModified;
-
-        return await this.fetcher.fetch({
-          url,
-          timeoutMs: this.config.timeoutMs,
-          headers,
-        });
-      } catch (error: unknown) {
-        lastError = error;
-        if (attempt < 3) {
-          await this.delay(this.config.retryAfterMs * attempt);
-        }
-      }
-    }
-
-    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+  protected async fetchWithRetry(url: string, conditionalHeaders?: { etag?: string; lastModified?: string }, signal?: AbortSignal): Promise<RawResponseSnapshot> {
+    const headers: Record<string, string> = {
+      'User-Agent': this.config.userAgent,
+      ...(this.config.headers ?? {}),
+    };
+    if (conditionalHeaders?.etag) headers['If-None-Match'] = conditionalHeaders.etag;
+    if (conditionalHeaders?.lastModified) headers['If-Modified-Since'] = conditionalHeaders.lastModified;
+    return this.fetcher.fetch({ url, timeoutMs: this.config.timeoutMs, retryAfterMs: this.config.retryAfterMs, headers, signal });
   }
 
-  protected delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  protected delay(ms: number, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.reject(signal.reason ?? new Error('Crawl cancelled'));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(signal?.reason ?? new Error('Crawl cancelled'));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
   }
 
   protected formatError(error: unknown): string {

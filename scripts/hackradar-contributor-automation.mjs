@@ -9,6 +9,7 @@ const GITHUB_GRAPHQL_BASE = process.env.GITHUB_GRAPHQL_URL || "https://api.githu
 const GITHUB_REPOSITORY = process.env.GITHUB_REPOSITORY || "";
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
 const GITHUB_TOKEN_SOURCE = process.env.GITHUB_TOKEN ? "GITHUB_TOKEN" : process.env.GH_TOKEN ? "GH_TOKEN" : "none";
+export const MAX_ACTIVE_ISSUE_ASSIGNMENTS = 5;
 
 const STOP_WORDS = new Set([
   "a",
@@ -583,6 +584,10 @@ async function handleIssueOpened(config, event, options = {}) {
   }
 
   if (!options.skipAssignment && isContribution && issue.assignees?.length === 0) {
+    if (!(await hasAssignmentSlot(issue.number, issue.user.login))) {
+      return;
+    }
+
     try {
       await assignIssue(issue.number, issue.user.login);
       console.log(`Assigned issue #${issue.number} to ${issue.user.login}`);
@@ -625,6 +630,10 @@ async function handleIssueClaim(config, event) {
     return;
   }
 
+  if (!(await hasAssignmentSlot(issue.number, comment.user.login))) {
+    return;
+  }
+
   try {
     await assignIssue(issue.number, comment.user.login);
     if (!issue.labels?.some((label) => (label.name || label) === "in progress")) {
@@ -640,6 +649,135 @@ async function handleIssueClaim(config, event) {
   } catch (error) {
     console.log(`Could not claim issue #${issue.number} for ${comment.user.login}: ${error.message}`);
   }
+}
+
+export function countActiveIssueAssignments(issues, login) {
+  const normalizedLogin = String(login || "").toLowerCase();
+  if (!normalizedLogin) {
+    return 0;
+  }
+
+  return issues.filter((issue) =>
+    issue.state === "open" &&
+    !issue.pull_request &&
+    (issue.assignees || []).some((assignee) => String(assignee.login || "").toLowerCase() === normalizedLogin),
+  ).length;
+}
+
+export async function listOpenAssignedIssues(login) {
+  const issues = await githubPaginate(
+    `/repos/${GITHUB_REPOSITORY}/issues?state=open&assignee=${encodeURIComponent(login)}`,
+  );
+  return issues.filter((issue) => issue.state === "open" && !issue.pull_request);
+}
+
+async function hasAssignmentSlot(issueNumber, login) {
+  const issues = await listOpenAssignedIssues(login);
+  if (countActiveIssueAssignments(issues, login) < MAX_ACTIVE_ISSUE_ASSIGNMENTS) {
+    return true;
+  }
+
+  await addAssignmentLimitNotice(issueNumber, login, false);
+  return false;
+}
+
+function assignmentLimitComment(login, removed, unableToVerify = false) {
+  const marker = "<!-- hackradar-active-assignment-limit -->";
+  const action = unableToVerify && !removed
+    ? "The workflow could not remove this assignment; please alert a maintainer."
+    : removed
+      ? "Your assignment to this issue has been removed."
+      : "This issue was not assigned to you.";
+  const reason = unableToVerify
+    ? `GitHub could not verify your active assignments, so the workflow removed this assignment as a precaution to avoid exceeding HackRadar's limit of ${MAX_ACTIVE_ISSUE_ASSIGNMENTS}.`
+    : `You've reached HackRadar's limit of ${MAX_ACTIVE_ISSUE_ASSIGNMENTS} active issue assignments. To keep contributions fair and give everyone an opportunity to participate, you can work on up to ${MAX_ACTIVE_ISSUE_ASSIGNMENTS} open issues at a time.`;
+  return `${marker}\nHey @${login}! ${reason} ${action} Once one of your existing assigned issues is closed or you're unassigned from it, you'll be able to claim another issue. Thanks for contributing to HackRadar!`;
+}
+
+async function addAssignmentLimitNotice(issueNumber, login, removed) {
+  const marker = "<!-- hackradar-active-assignment-limit -->";
+  if (!(await commentExists(issueNumber, marker))) {
+    await addIssueComment(issueNumber, assignmentLimitComment(login, removed));
+  }
+}
+
+export async function enforceActiveIssueAssignmentLimit({
+  issueNumber,
+  login,
+  fetchIssue,
+  listAssignedIssues,
+  removeAssignment,
+  addCommentOnce,
+}) {
+  const failClosed = async (reason, error) => {
+    const cleanupFailures = [];
+    let removed = false;
+    try {
+      await removeAssignment(issueNumber, login);
+      removed = true;
+    } catch (cleanupError) {
+      cleanupFailures.push(`assignment removal failed: ${cleanupError.message}`);
+    }
+    try {
+      await addCommentOnce(issueNumber, assignmentLimitComment(login, removed, true));
+    } catch (cleanupError) {
+      cleanupFailures.push(`notification failed: ${cleanupError.message}`);
+    }
+    const cleanupMessage = cleanupFailures.length > 0 ? `; ${cleanupFailures.join("; ")}` : "";
+    const removalStatus = removed ? "removed" : "could not remove";
+    throw new Error(`Could not verify ${reason} for @${login}; ${removalStatus} the triggering assignment as a precaution. ${error.message}${cleanupMessage}`);
+  };
+
+  let issue;
+  try {
+    issue = await fetchIssue(issueNumber);
+  } catch (error) {
+    await failClosed("the triggering issue", error);
+  }
+
+  const currentlyAssigned = issue?.state === "open" &&
+    !issue.pull_request &&
+    (issue.assignees || []).some((assignee) => String(assignee.login || "").toLowerCase() === login.toLowerCase());
+  if (!currentlyAssigned) {
+    return { status: "not-active" };
+  }
+
+  let count;
+  try {
+    count = countActiveIssueAssignments(await listAssignedIssues(login), login);
+  } catch (error) {
+    await failClosed("active assignments", error);
+  }
+
+  if (count <= MAX_ACTIVE_ISSUE_ASSIGNMENTS) {
+    return { status: "allowed", count };
+  }
+
+  await removeAssignment(issueNumber, login);
+  await addCommentOnce(issueNumber, assignmentLimitComment(login, true));
+  return { status: "removed", count };
+}
+
+async function handleIssueAssigned(event) {
+  const issue = event.issue;
+  const login = event.assignee?.login;
+  if (!issue || issue.pull_request || !login) {
+    return;
+  }
+
+  await enforceActiveIssueAssignmentLimit({
+    issueNumber: issue.number,
+    login,
+    fetchIssue: fetchIssueDetails,
+    listAssignedIssues: listOpenAssignedIssues,
+    removeAssignment: async (number, assignee) => removeIssueAssignees(number, [assignee]),
+    addCommentOnce: async (number, body) => {
+      const marker = "<!-- hackradar-active-assignment-limit -->";
+      if (!(await commentExists(number, marker))) {
+        await addIssueComment(number, body);
+      }
+    },
+  });
 }
 
 async function countOpenContributionIssuesByUser(login, config) {
@@ -973,6 +1111,9 @@ async function main() {
     }
     case "issue-claimed":
       await handleIssueClaim(config, event);
+      break;
+    case "issue-assigned":
+      await handleIssueAssigned(event);
       break;
     case "pr-labels":
       await ensureLabels(config);
