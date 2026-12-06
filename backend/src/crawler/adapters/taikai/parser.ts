@@ -78,6 +78,7 @@ function mapChallengeToRawHackathon(challenge: Record<string, unknown>): RawHack
   const firstStep = steps[0] && typeof steps[0] === 'object' && !Array.isArray(steps[0]) ? steps[0] as Record<string, unknown> : null;
   const startDateValue = currentStep?.startDate ?? firstStep?.startDate ?? '';
   const startDate = parseDate(String(startDateValue).trim());
+  // The current GraphQL Challenge type has no location field; retain one if upstream adds it.
   const location = typeof challenge.location === 'string' ? challenge.location.trim() : '';
   const industries = Array.isArray(challenge.industries)
     ? challenge.industries
