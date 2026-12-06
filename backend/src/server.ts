@@ -1,34 +1,23 @@
 import { handleHealthRoute } from './api/healthRoutes';
 import { handleCrawlerRoute } from './api/crawlerRoutes';
 import 'dotenv/config';
-import { summarizeCrawlResults } from './ops/crawlJobSummary';
+import { handleInitiativeApplicationRoute } from './api/handleInitiativeApplicationRoute';
+import { handleFellowshipRoute } from './api/handleFellowshipRoute';
+import { handleInternalCrawlerRoute } from './api/handleInternalCrawlerRoute';
 
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
-import { randomUUID } from 'node:crypto';
 import { URL } from 'node:url';
 
 
 import { db, getPool } from './db';
 import { consumePublicRateLimit, getClientIp, getRateLimitWindowSeconds } from './middleware/publicRateLimit';
 import { hackathons, type Hackathon as DbHackathon } from './db/schema';
-import { distributedLockService } from './crawler/core/distributedLock';
-import { sourceIntervalService } from './crawler/core/sourceIntervals';
-import { crawlQueueService } from './crawler/core/queueService';
 import { computeHackathonStatus, resolveHackathonDeadline } from './pipeline/status';
 import { parseHackathonSort, sortHackathons } from './utils/hackathonSorting';
 import { eq, count, sql } from 'drizzle-orm';
-import { InitiativeSubmissionError, submitInitiativeApplication } from './services/initiativeApplications';
-import { completeCrawlJobRun, startCrawlJobRun } from './services/crawlJobRuns';
 import { isMaintainerBearer } from './utils/maintainerAuth';
 import { logPrivacySafeFailure } from './utils/safeLog';
 import { handleNotificationRoute } from './notificationRoutes';
-import {
-  getFellowshipContributor,
-  getFellowshipLeaderboard,
-  getPublicContributorsResult,
-  recordMergedContribution,
-  type RecordContributionInput,
-} from './services/fellowship';
 
 type ApiHackathon = {
   slug: string;
@@ -315,65 +304,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
-  if (url.pathname === '/internal/crawl' && req.method === 'POST') {
-    if (!checkInternalAuth(req)) {
-      sendJson(res, 401, { error: 'Unauthorized' }, origin);
-      return;
-    }
-    const jobId = randomUUID();
-    try {
-      await startCrawlJobRun(jobId);
-      const productionScheduler = await getProductionScheduler();
-      const results = await productionScheduler.runFullCycle();
-      const summary = {
-        ...summarizeCrawlResults(results),
-        timestamp: new Date().toISOString(),
-      };
-      const succeeded = summary.failed === 0;
-      const status = summary.status;
-      await completeCrawlJobRun(jobId, status, {
-        total: summary.totalSources,
-        succeeded: summary.success,
-        failed: summary.failed,
-        skipped: summary.skipped,
-      }, summary.failed > 0 ? `${summary.failed} source or scheduler failures.` : undefined);
-      console.info(JSON.stringify({ event: 'crawl_job_completed', jobId, ...summary }));
-      sendJson(res, succeeded ? 200 : 500, { success: succeeded, summary, results }, origin);
-    } catch (error) {
-      await completeCrawlJobRun(jobId, 'failed', { total: 0, succeeded: 0, failed: 1, skipped: 0 }, 'Crawl job failed.').catch(() => undefined);
-      console.error(JSON.stringify({ event: 'crawl_job_failed', jobId, message: 'unexpected crawl job error' }));
-      sendJson(res, 500, { success: false, error: 'Internal crawl failed.' }, origin);
-    }
-    return;
-  }
-
-  if (url.pathname === '/internal/lock/status' && req.method === 'GET') {
-    if (!checkInternalAuth(req)) { sendJson(res, 401, { error: 'Unauthorized' }, origin); return; }
-    const status = await distributedLockService.isLocked('scheduler_run', 'scheduler');
-    sendJson(res, 200, status, origin);
-    return;
-  }
-
-  if (url.pathname === '/internal/lock/release' && req.method === 'POST') {
-    if (!checkInternalAuth(req)) { sendJson(res, 401, { error: 'Unauthorized' }, origin); return; }
-    await distributedLockService.forceRelease('scheduler_run', 'scheduler');
-    sendJson(res, 200, { released: true }, origin);
-    return;
-  }
-
-  if (url.pathname === '/internal/intervals' && req.method === 'GET') {
-    if (!checkInternalAuth(req)) { sendJson(res, 401, { error: 'Unauthorized' }, origin); return; }
-    const intervals = await sourceIntervalService.getAllConfigs();
-    sendJson(res, 200, intervals, origin);
-    return;
-  }
-
-  if (url.pathname === '/internal/queue/stats' && req.method === 'GET') {
-    if (!checkInternalAuth(req)) { sendJson(res, 401, { error: 'Unauthorized' }, origin); return; }
-    const stats = await crawlQueueService.getQueueStats();
-    sendJson(res, 200, stats, origin);
-    return;
-  }
+  if (await handleInternalCrawlerRoute(req, res, url, origin, sendJson, checkInternalAuth)) return;
 
   if (url.pathname === '/internal/initiatives/community-contributors/conclude' && req.method === 'POST') {
     if (!checkMaintainerAuth(req)) { sendJson(res, 401, { error: 'Unauthorized' }, origin); return; }
@@ -421,78 +352,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
-  if (url.pathname === '/api/contributors' && req.method === 'GET') {
-    const result = await getPublicContributorsResult();
-    sendJson(
-      res,
-      200,
-      {
-        updatedAt: new Date().toISOString(),
-        contributors: result.contributors,
-        partial: result.partial,
-      },
-      origin,
-    );
-    return;
-  }
-
-  if (url.pathname === '/api/fellowship/leaderboard' && req.method === 'GET') {
-    const leaderboard = await getFellowshipLeaderboard();
-    sendJson(res, 200, {
-      updatedAt: new Date().toISOString(),
-      leaderboard,
-    }, origin);
-    return;
-  }
-
-  const fellowshipContributorMatch = url.pathname.match(/^\/api\/fellowship\/contributors\/([^/]+)$/);
-  if (fellowshipContributorMatch && req.method === 'GET') {
-    let username: string;
-    try {
-      username = decodeURIComponent(fellowshipContributorMatch[1]);
-    } catch {
-      sendJson(res, 400, { error: 'Malformed URL path encoding' }, origin);
-      return;
-    }
-    const contributor = await getFellowshipContributor(username);
-    if (!contributor) {
-      sendJson(res, 404, { error: 'Contributor not found' }, origin);
-      return;
-    }
-    sendJson(res, 200, { contributor, updatedAt: new Date().toISOString() }, origin);
-    return;
-  }
-
-  if (url.pathname === '/internal/fellowship/contributions' && req.method === 'POST') {
-    if (!checkInternalAuth(req)) {
-      sendJson(res, 401, { error: 'Unauthorized' }, origin);
-      return;
-    }
-
-    try {
-      const body = await parseBody(req, 64 * 1024);
-      const result = await recordMergedContribution(body as RecordContributionInput);
-      sendJson(res, result.recorded ? 201 : 200, {
-        success: result.recorded,
-        duplicate: result.duplicate,
-        ...(result.recorded ? { contribution: result.contribution } : {}),
-        ...(result.recorded || result.duplicate ? {} : { reason: result.reason }),
-      }, origin);
-      return;
-    } catch (error) {
-      if (error instanceof Error && error.message === 'Invalid JSON payload') {
-        sendJson(res, 400, { success: false, error: error.message }, origin);
-        return;
-      }
-      if (error instanceof Error && error.message === 'Request body too large') {
-        sendJson(res, 413, { success: false, error: error.message }, origin);
-        return;
-      }
-      console.error(JSON.stringify({ event: 'fellowship_contribution_record_failed' }));
-      sendJson(res, 500, { success: false, error: 'Unable to record contribution.' }, origin);
-      return;
-    }
-  }
+  if (await handleFellowshipRoute(req, res, url, origin, sendJson, checkInternalAuth, parseBody)) return;
 
   if (url.pathname === '/api/hackathons') {
     const sortValue = url.searchParams.get('sort');
@@ -541,39 +401,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
-  if (url.pathname === '/api/initiative/applications' && req.method === 'POST') {
-    try {
-      const body = await parseBody(req);
-      const result = await submitInitiativeApplication(body, getClientIp(req));
-      sendJson(res, 201, {
-        success: true,
-        applicationId: result.application.id,
-        emailSent: result.emailSent,
-        message: 'Your application was received successfully.',
-      }, origin);
-      return;
-    } catch (err) {
-      if (err instanceof InitiativeSubmissionError) {
-        if (err.retryAfterSeconds) res.setHeader('Retry-After', String(err.retryAfterSeconds));
-        sendJson(res, err.statusCode, { success: false, error: err.message }, origin);
-        return;
-      }
-
-      if (err instanceof Error && err.message === 'Invalid JSON payload') {
-        sendJson(res, 400, { success: false, error: err.message }, origin);
-        return;
-      }
-
-      if (err instanceof Error && err.message === 'Request body too large') {
-        sendJson(res, 413, { success: false, error: err.message }, origin);
-        return;
-      }
-
-      logPrivacySafeFailure('initiative_submission_failed');
-      sendJson(res, 500, { success: false, error: 'Your application could not be saved. Please try again.' }, origin);
-      return;
-    }
-  }
+  if (await handleInitiativeApplicationRoute(req, res, url, origin, sendJson, parseBody)) return;
 
   const match = url.pathname.match(/^\/api\/hackathons\/([^/]+)$/);
   if (match) {
