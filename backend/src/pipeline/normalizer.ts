@@ -311,17 +311,32 @@ export function generateSlug(title: string, source: string, sourceId: string): s
   return `${safeBase}-${sanitizedSource}-${sourceSuffix}`;
 }
 
-function stripHtml(value: string): string {
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+
+// Decodes common named and numeric entities in one pass, so "&amp;lt;" becomes "&lt;" and not "<".
+// Unknown names and invalid code points are left as they are.
+function decodeHtmlEntities(value: string): string {
+  return value.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]+));/g, (match, dec, hex, name) => {
+    if (name !== undefined) {
+      return NAMED_HTML_ENTITIES[name.toLowerCase()] ?? match;
+    }
+
+    const codePoint = dec !== undefined ? parseInt(dec, 10) : parseInt(hex, 16);
+    const isInvalid = codePoint === 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff);
+    return isInvalid ? match : String.fromCodePoint(codePoint);
+  });
+}
+
+export function stripHtml(value: string): string {
   if (!value) return '';
-  return value
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"')
-    .replace(/'/g, "'")
-    .replace(/&apos;/g, "'")
+  return decodeHtmlEntities(value.replace(/<[^>]*>/g, ' '))
     .replace(/@media\b[^;{]*/gi, ' ')
     .replace(/\b(?:display|position|margin|padding|width|height|font-size|font-weight|line-height|color|background(?:-color)?|gap|align-items|justify-content|border(?:-[a-z-]+)?|opacity|transform)\s*:\s*[^;]+;?/gi, ' ')
     .replace(/\s+/g, ' ')
