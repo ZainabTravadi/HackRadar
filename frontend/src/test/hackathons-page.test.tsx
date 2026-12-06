@@ -52,7 +52,7 @@ describe("Hackathons sorting control", () => {
     id,
     name,
     createdAt: "2026-01-01T00:00:00.000Z",
-    filters: { query: "", mode: "all", theme: "all", status: "all", country: "all", sort: "closing" },
+    filters: { query: "", mode: "all", theme: "all", status: "all", country: "all", platform: "all", sort: "closing" },
   });
 
   it("merges independent searches created in two tabs", () => {
