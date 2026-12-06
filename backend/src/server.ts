@@ -583,8 +583,12 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
     let where;
     let requestedStatus: DbHackathon['status'] | null;
+    let limit: number | null;
+    let offset: number;
 
     try {
+      limit = parseOptionalBoundedInt(url.searchParams.get('limit'), 'limit', 1, 100);
+      offset = parseOptionalBoundedInt(url.searchParams.get('offset'), 'offset', 0, 100_000) ?? 0;
       where = buildWhereClause(url.searchParams);
       requestedStatus = normalizeStatusFilter(url.searchParams.get('status'));
     } catch (err) {
@@ -596,13 +600,19 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       ? await db.select().from(hackathons).where(where)
       : await getHackathons();
 
-    const filtered = sortHackathons(rows, sort)
+    const allFiltered = sortHackathons(rows, sort)
       .map((row) => ({ row, status: getStatus(row) }))
       .filter(({ status }) => {
         if (requestedStatus && status.replace('-', '_') !== requestedStatus) return false;
         if (status === 'ended' && requestedStatus !== 'ended') return false;
         return true;
       });
+
+    const filtered = limit !== null
+      ? allFiltered.slice(offset, offset + limit)
+      : offset > 0
+        ? allFiltered.slice(offset)
+        : allFiltered;
 
     sendJson(res, 200, filtered.map(({ row, status }) => toApiHackathon(row, status)), origin);
 
@@ -670,6 +680,31 @@ server.listen(PORT, HOST, () => {
   console.info(`Internal endpoints available at /internal/* (requires INTERNAL_SECRET)`);
   console.info(`Health endpoints: /health, /crawler/status, /crawler/history, /crawler/metrics, /crawler/queue, /crawler/cache`);
 });
+
+function parseOptionalBoundedInt(
+  value: string | null,
+  parameter: string,
+  min: number,
+  max: number,
+): number | null {
+  if (value === null) return null;
+
+  const normalized = value.trim();
+  if (!normalized || !/^\d+$/.test(normalized)) {
+    throw new Error(
+      `Invalid ${parameter} parameter: must be an integer between ${min} and ${max}.`,
+    );
+  }
+
+  const parsed = Number(normalized);
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+    throw new Error(
+      `Invalid ${parameter} parameter: must be an integer between ${min} and ${max}.`,
+    );
+  }
+
+  return parsed;
+}
 
 let localSchedulerInterval: NodeJS.Timeout | null = null;
 if (process.env.LOCAL_SCHEDULER === 'true' && process.env.NODE_ENV !== 'production') {

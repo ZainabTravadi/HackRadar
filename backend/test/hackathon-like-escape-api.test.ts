@@ -91,6 +91,11 @@ async function run() {
     assert.match(qQuery.sql, /ESCAPE '\\'/);
     assert.ok(qQuery.params.includes('%100\\% \\_hack%'));
 
+    const backslashRes = await fetch(`${baseUrl}/api/hackathons?q=${encodeURIComponent('\\%')}`);
+    assert.equal(backslashRes.status, 200);
+    const backslashQuery = capturedQueries.at(-1)!;
+    assert.ok(backslashQuery.params.includes(String.raw`%\\\%%`));
+
     // 2. Country filter with literal % and _
     const countryRes = await fetch(`${baseUrl}/api/hackathons?country=${encodeURIComponent('U_S%')}`);
     assert.equal(countryRes.status, 200);
@@ -98,12 +103,22 @@ async function run() {
     assert.match(countryQuery.sql, /ESCAPE '\\'/);
     assert.ok(countryQuery.params.includes('%u\\_s\\%%'));
 
+    const ordinaryCountryRes = await fetch(`${baseUrl}/api/hackathons?country=US`);
+    assert.equal(ordinaryCountryRes.status, 200);
+    const ordinaryCountryQuery = capturedQueries.at(-1)!;
+    assert.ok(ordinaryCountryQuery.params.includes('%us%'));
+
     // 3. Theme filter with literal % and _
     const themeRes = await fetch(`${baseUrl}/api/hackathons?theme=${encodeURIComponent('ai_ml%')}`);
     assert.equal(themeRes.status, 200);
     const themeQuery = capturedQueries.at(-1)!;
     assert.match(themeQuery.sql, /ESCAPE '\\'/);
     assert.ok(themeQuery.params.includes('%ai\\_ml\\%%'));
+
+    const ordinaryThemeRes = await fetch(`${baseUrl}/api/hackathons?theme=ai`);
+    assert.equal(ordinaryThemeRes.status, 200);
+    const ordinaryThemeQuery = capturedQueries.at(-1)!;
+    assert.ok(ordinaryThemeQuery.params.includes('%ai%'));
 
     // 4. Ordinary substring search without wildcards
     const plainRes = await fetch(`${baseUrl}/api/hackathons?q=Hack`);

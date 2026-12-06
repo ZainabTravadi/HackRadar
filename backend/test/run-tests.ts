@@ -15,6 +15,7 @@ import './crawler-source-identity.test';
 import './computed-hackathon-status.test';
 import './computed-hackathon-status-api.test';
 import './hackathon-like-escape-api.test';
+import './hackathon-pagination-api.test';
 import './hackathon-sorting.test';
 import '../src/crawler/core/crawlResultAggregation.test';
 import '../src/crawler/core/fetcher.test';
