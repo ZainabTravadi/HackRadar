@@ -80,12 +80,42 @@ const cases: Array<{ input: string; expected: string[]; description: string }> =
   {
     input: 'Climate-focused innovation',
     expected: ['climate'],
-    description: 'longer keyword substring behavior is preserved',
+    description: 'longer keyword followed by punctuation matches',
   },
   {
     input: 'A general community innovation event',
-    expected: ['social', 'gaming', 'opensource'],
-    description: 'existing theme matches are preserved',
+    expected: ['social', 'opensource'],
+    description: 'community must not match the Unity gaming keyword',
+  },
+  {
+    input: 'community',
+    expected: ['social', 'opensource'],
+    description: 'community alone is not gaming',
+  },
+  {
+    input: 'Unity workshop',
+    expected: ['gaming'],
+    description: 'standalone Unity matches gaming',
+  },
+  {
+    input: 'UNITY-based workshop',
+    expected: ['gaming'],
+    description: 'Unity matching is case-insensitive and supports punctuation',
+  },
+  {
+    input: 'opportunity and endgame',
+    expected: ['open'],
+    description: 'longer gaming keywords do not match incidental substrings',
+  },
+  {
+    input: 'Smart contractual innovation',
+    expected: ['open'],
+    description: 'multiword keywords require complete final words',
+  },
+  {
+    input: 'βUnity Unity2 Unity_tools',
+    expected: ['open'],
+    description: 'Unicode letters, digits and underscores are word characters',
   },
   {
     input: 'A completely unrelated event',

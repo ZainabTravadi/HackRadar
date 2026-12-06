@@ -608,13 +608,15 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         return true;
       });
 
-    const filtered = limit !== null
+    const paginated = limit !== null
       ? allFiltered.slice(offset, offset + limit)
       : offset > 0
         ? allFiltered.slice(offset)
         : allFiltered;
 
-    sendJson(res, 200, filtered.map(({ row, status }) => toApiHackathon(row, status)), origin);
+    sendJson(res, 200, paginated.map(({ row, status }) => toApiHackathon(row, status)), origin);
+
+
 
     return;
   }
