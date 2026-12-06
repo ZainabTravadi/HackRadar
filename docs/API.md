@@ -39,6 +39,67 @@ Monitoring endpoints accept bounded query parameters; invalid values return 400.
 
 Public `/api/*` and `/crawler/*` requests share a PostgreSQL-backed per-IP rate limit. The default is 120 requests per 60 seconds. Responses include `RateLimit-*` headers; excess requests return JSON 429 with `Retry-After`. `/health*`, CORS preflight, and `/internal/*` are excluded from this public limiter. Internal routes still require bearer authentication.
 
+## Discovery request examples
+
+Set the backend origin before running these examples in a shell with curl.
+Replace the example origin with your deployed backend URL (or your local backend origin).
+
+```sh
+API_BASE_URL='https://your-backend.example'
+```
+
+### Text search
+
+Use `q` (or its alias `search`) to search for listings. URL encoding handles spaces and special characters.
+
+```sh
+curl -G "$API_BASE_URL/api/hackathons" --data-urlencode 'q=machine learning'
+```
+
+### Platform or source
+
+Both parameter names select the same source. For example, to discover Devpost listings:
+
+```sh
+curl -G "$API_BASE_URL/api/hackathons" --data-urlencode 'platform=devpost'
+curl -G "$API_BASE_URL/api/hackathons" --data-urlencode 'source=devpost'
+```
+
+### Status
+
+Find listings with a computed closing-soon status:
+
+```sh
+curl -G "$API_BASE_URL/api/hackathons" --data-urlencode 'status=closing-soon'
+```
+
+Ended listings are excluded by default; explicitly request `status=ended` to include only ended listings.
+
+### Combine filters and paginate
+
+Fetch the first 10 online Devpost listings matching a search, ordered by earliest resolved deadline:
+
+```sh
+curl -G "$API_BASE_URL/api/hackathons" \
+  --data-urlencode 'q=AI' \
+  --data-urlencode 'platform=devpost' \
+  --data-urlencode 'mode=online' \
+  --data-urlencode 'status=open' \
+  --data-urlencode 'sort=closing' \
+  --data-urlencode 'limit=10' \
+  --data-urlencode 'offset=0'
+```
+
+For the next page, repeat the same request with `offset=10`. Successful responses are HTTP 200 JSON arrays, not pagination envelopes. An empty result or an offset beyond the available results returns `[]`. Results may change between requests as listings are updated.
+
+### Invalid parameter
+
+```sh
+curl -i -G "$API_BASE_URL/api/hackathons" --data-urlencode 'limit=101'
+```
+
+Expected: HTTP 400 with a JSON object containing a non-empty `error` string, because the maximum allowed limit is 100.
+
 ## Internal endpoints
 
 `/internal/crawl`, `/internal/lock/status`, `/internal/lock/release`, `/internal/intervals`, `/internal/queue/stats`, and `/internal/fellowship/contributions` require the bearer value configured as `HACKRADAR_INTERNAL_SECRET`. Never put this secret in a frontend variable.
