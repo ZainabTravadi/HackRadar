@@ -1,6 +1,7 @@
 import './initiative-mail.test';
 import './initiative.test';
 import './deadline-alerts.test';
+import './deadline-alert-status.test';
 import './fellowship.test';
 import './crawler-query-params.test';
 import './discovery-queue.test';
@@ -31,5 +32,9 @@ import '../src/crawler/adapters/unstop/parser.test';
 import './crawl-job-summary-api.test';
 import './cache-refresh-status.test';
 import '../src/crawler/adapters/taikai/adapter.test';
+ fix/deadline-alerts-per-deadline
 
 import './deadline-alert-query.test';
+
+import './deadline-alert-pagination.test';
+

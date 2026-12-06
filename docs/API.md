@@ -8,7 +8,11 @@ Base URL: the deployed backend origin. The browser base URL is configured with `
 | --- | --- | --- |
 | GET | `/health` | Process liveness and uptime; does not assert database health. |
 | GET | `/health/ready` | PostgreSQL readiness check (`SELECT 1`); returns a generic 503 if unavailable. |
+ fix/current-computed-status-deadline-alerts
 | GET | `/api/hackathons` | List/filter/sort hackathons. Query parameters include `q`, `search`, `mode`, `status`, `country`, `theme`, `platform`/`source`, `sort` (`closing`, `newest`, `deadline-latest`, `name-asc`, or `name-desc`; defaults to `closing` when omitted or empty), and optional pagination (`limit`, `offset`). Invalid `sort` or pagination values return HTTP 400. |
+
+| GET | `/api/hackathons` | List/filter/sort hackathons. Query parameters include `q`, `search`, `mode`, `status`, `country`, `theme`, `platform`/`source`, `sort`, optional `limit` (integer 1–100), and optional `offset` (non-negative safe integer). Pagination is applied after filtering and sorting. Without pagination parameters, the existing full-array response is preserved. Pagination bounds response size but does not reduce the database read. |
+
 | GET | `/api/hackathons/:slug` | Fetch one hackathon. |
 | GET | `/api/contributors` | Public contributor list. |
 | GET | `/api/fellowship/leaderboard` | Public fellowship leaderboard. |
