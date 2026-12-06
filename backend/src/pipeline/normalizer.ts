@@ -205,6 +205,13 @@ export interface RawHackathon {
   rawData: Record<string, unknown>;
 }
 
+// True when the keyword appears at the start of a word, so "unity" does not match inside
+// "community" but "games" still matches "game".
+function startsAtWordBoundary(text: string, keyword: string): boolean {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escaped}`, 'u').test(text);
+}
+
 // Returns all matching themes from text; falls back to 'open' when no match is found.
 export function classifyThemes(text: string): string[] {
   const normalizedText = text.toLowerCase();
@@ -221,7 +228,7 @@ export function classifyThemes(text: string): string[] {
         return words.has(keyword);
       }
 
-      return normalizedText.includes(keyword);
+      return startsAtWordBoundary(normalizedText, keyword);
     });
     if (hasMatch) {
       matchedThemes.push(theme);
