@@ -95,7 +95,6 @@ async function run() {
   try {
     let result = await request('/api/hackathons');
     assert.equal(result.code, 200);
- fix/current-computed-status-deadline-alerts
     assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['closing', 'active', 'hybrid-active', 'no-dates']);
     const closingFromList = result.body.find((r: { slug: string }) => r.slug === 'closing');
     const activeFromList = result.body.find((r: { slug: string }) => r.slug === 'active');
