@@ -135,7 +135,7 @@ async function run() {
       assert.equal((await request(`/api/hackathons?offset=${value}`)).code, 400);
     }
 
-    assert.deepEqual((await request('/api/hackathons?offset=9007199254740991')).body, []);
+    assert.equal((await request('/api/hackathons?offset=9007199254740991')).code, 400);
 
     const expected: Record<string, string[]> = {
       closing: ['closing', 'active', 'hybrid-active', 'no-dates'],
