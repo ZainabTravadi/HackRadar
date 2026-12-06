@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { NewHackathon } from '../db/schema';
 import { cleanHackathonDescription, cleanHackathonTitle, extractQualityHints, inferHackathonOrganizer } from './qualityCleanup';
 import { computeHackathonStatus } from './status';
@@ -305,10 +306,14 @@ export function generateSlug(title: string, source: string, sourceId: string): s
     .replace(/-+$/g, '');
 
   const sanitizedSource = source.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const sourceSuffix = sourceId.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase() || 'unknown';
+  const normalizedSourceId = sourceId.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+  const sourceSuffix = normalizedSourceId.slice(-6) || 'unknown';
+  const sourceIdHash = normalizedSourceId
+    ? createHash('sha256').update(sourceId).digest('hex').slice(0, 10)
+    : 'unknown0000';
 
   const safeBase = base || 'hackathon';
-  return `${safeBase}-${sanitizedSource}-${sourceSuffix}`;
+  return `${safeBase}-${sanitizedSource}-${sourceSuffix}-${sourceIdHash}`;
 }
 
 function stripHtml(value: string): string {
