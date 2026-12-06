@@ -1,3 +1,5 @@
+import { handleHealthRoute } from './api/healthRoutes';
+import { handleCrawlerRoute } from './api/crawlerRoutes';
 import 'dotenv/config';
 import { summarizeCrawlResults } from './ops/crawlJobSummary';
 
@@ -5,13 +7,6 @@ import { createServer, type ServerResponse, type IncomingMessage } from 'node:ht
 import { randomUUID } from 'node:crypto';
 import { URL } from 'node:url';
 
-import {
-  CRAWLER_HISTORY_DEFAULT_LIMIT,
-  CRAWLER_HISTORY_MAX_LIMIT,
-  CRAWLER_METRICS_DEFAULT_HOURS,
-  CRAWLER_METRICS_MAX_HOURS,
-  parsePositiveBoundedNumber,
-} from './utils/crawlerQueryParams';
 
 import { db, getPool } from './db';
 import { consumePublicRateLimit, getClientIp, getRateLimitWindowSeconds } from './middleware/publicRateLimit';
@@ -19,10 +14,9 @@ import { hackathons, type Hackathon as DbHackathon } from './db/schema';
 import { distributedLockService } from './crawler/core/distributedLock';
 import { sourceIntervalService } from './crawler/core/sourceIntervals';
 import { crawlQueueService } from './crawler/core/queueService';
-import { crawlerMetrics, cacheRefreshStatus } from './db/schema';
 import { computeHackathonStatus, resolveHackathonDeadline } from './pipeline/status';
 import { parseHackathonSort, sortHackathons } from './utils/hackathonSorting';
-import { eq, desc, count, sql } from 'drizzle-orm';
+import { eq, count, sql } from 'drizzle-orm';
 import { InitiativeSubmissionError, submitInitiativeApplication } from './services/initiativeApplications';
 import { completeCrawlJobRun, startCrawlJobRun } from './services/crawlJobRuns';
 import { isMaintainerBearer } from './utils/maintainerAuth';
@@ -394,20 +388,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     return;
   }
 
-  if (url.pathname === '/health' && req.method === 'GET') {
-    sendJson(res, 200, { status: 'healthy', timestamp: new Date().toISOString(), uptime: process.uptime() }, origin);
-    return;
-  }
-
-  if (url.pathname === '/health/ready' && req.method === 'GET') {
-    try {
-      await getPool().query('SELECT 1');
-      sendJson(res, 200, { status: 'ready', database: 'connected', timestamp: new Date().toISOString() }, origin);
-    } catch {
-      sendJson(res, 503, { status: 'not_ready', database: 'unavailable' }, origin);
-    }
-    return;
-  }
+  if (await handleHealthRoute(req, res, url, origin, sendJson)) return;
 
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/crawler/')) {
     const rateLimit = await consumePublicRateLimit(getClientIp(req));
@@ -427,66 +408,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;
 
-  if (url.pathname === '/crawler/status' && req.method === 'GET') {
-    const productionScheduler = await getProductionScheduler();
-    const health = await productionScheduler.getHealthStatus();
-    sendJson(res, 200, health, origin);
-    return;
-  }
-
-  if (url.pathname === '/crawler/history' && req.method === 'GET') {
-    let limit: number;
-    try {
-      limit = parsePositiveBoundedNumber(url.searchParams.get('limit'), 'limit', CRAWLER_HISTORY_DEFAULT_LIMIT, CRAWLER_HISTORY_MAX_LIMIT, true);
-    } catch (error) {
-      sendJson(res, 400, { error: error instanceof Error ? error.message : 'Invalid limit parameter.' }, origin);
-      return;
-    }
-
-    const metrics = await db.select().from(crawlerMetrics).orderBy(desc(crawlerMetrics.startedAt)).limit(limit);
-    sendJson(res, 200, metrics, origin);
-    return;
-  }
-
-  if (url.pathname === '/crawler/metrics' && req.method === 'GET') {
-    let hours: number;
-    try {
-      hours = parsePositiveBoundedNumber(url.searchParams.get('hours'), 'hours', CRAWLER_METRICS_DEFAULT_HOURS, CRAWLER_METRICS_MAX_HOURS);
-    } catch (error) {
-      sendJson(res, 400, { error: error instanceof Error ? error.message : 'Invalid hours parameter.' }, origin);
-      return;
-    }
-
-    const since = new Date(Date.now() - hours * 60 * 60 * 1000);
-    const metrics = await db.select().from(crawlerMetrics).where(sql`${crawlerMetrics.startedAt} >= ${since}`).orderBy(desc(crawlerMetrics.startedAt));
-
-    const aggregated = metrics.reduce((acc, m) => {
-      if (!acc[m.source]) acc[m.source] = { total: 0, success: 0, failed: 0, itemsFound: 0, itemsNew: 0, avgDuration: 0 };
-      acc[m.source].total++;
-      if (m.success) acc[m.source].success++; else acc[m.source].failed++;
-      acc[m.source].itemsFound += m.itemsFound || 0;
-      acc[m.source].itemsNew += m.itemsNew || 0;
-      acc[m.source].avgDuration = ((acc[m.source].avgDuration * (acc[m.source].total - 1)) + (m.durationMs || 0)) / acc[m.source].total;
-      return acc;
-    }, {} as Record<string, any>);
-
-    sendJson(res, 200, { periodHours: hours, sources: aggregated, raw: metrics }, origin);
-    return;
-  }
-
-  if (url.pathname === '/crawler/queue' && req.method === 'GET') {
-    const stats = await crawlQueueService.getQueueStats();
-    const pending = await crawlQueueService.getDueJobs(50);
-    const retry = await db.select().from(crawlerMetrics).where(eq(crawlerMetrics.crawlType, 'retry')).orderBy(desc(crawlerMetrics.startedAt)).limit(50);
-    sendJson(res, 200, { stats, pending, retry }, origin);
-    return;
-  }
-
-  if (url.pathname === '/crawler/cache' && req.method === 'GET') {
-    const cache = await db.select().from(cacheRefreshStatus);
-    sendJson(res, 200, cache, origin);
-    return;
-  }
+  if (await handleCrawlerRoute(req, res, url, origin, sendJson)) return;
 
   // Allow POST for the initiative application endpoint; otherwise only GET is permitted
   if (
