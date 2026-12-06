@@ -1,4 +1,4 @@
-import type { RawHackathon } from '../../../pipeline/normalizer';
+import type { RawHackathon, Eligibility } from '../../../pipeline/normalizer';
 
 export function parseUnstopPayload(payload: unknown): RawHackathon[] {
   if (!payload || typeof payload !== 'object') {
@@ -27,6 +27,7 @@ export function parseUnstopPayload(payload: unknown): RawHackathon[] {
     registrationDeadline: parseDate(entry?.registration_deadline),
     prizeText: extractPrizeText(entry?.prizes),
     locationText: entry?.region ? String(entry.region) : undefined,
+    eligibility: parseUnstopEligibility(entry?.eligibility),
     rawData: { entry, payload },
   }));
 }
@@ -60,4 +61,16 @@ function extractPrizeText(prizes: unknown): string | undefined {
     })
     .filter(Boolean)
     .join(' | ');
+}
+
+// Only explicit, unambiguous eligibility labels are supported.
+export function parseUnstopEligibility(value: unknown): Eligibility {
+  if (typeof value !== 'string') return 'unknown';
+  switch (value.trim().toLowerCase()) {
+    case 'open to all': case 'open to everyone': return 'open';
+    case 'students only': case 'student only': return 'student_only';
+    case 'invite only': case 'invitation only': return 'invite_only';
+    case 'regional only': return 'regional';
+    default: return 'unknown';
+  }
 }
