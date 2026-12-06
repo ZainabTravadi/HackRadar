@@ -132,47 +132,51 @@ describe("community pages", () => {
   });
 
   it("renders leaderboard error state", () => {
-  leaderboardState.isError = true;
-  renderWithRouter(<Leaderboard />);
+    leaderboardState.isError = true;
+    renderWithRouter(<Leaderboard />);
 
-  expect(screen.getAllByText(/could not be loaded/i)).toHaveLength(2);
+    expect(screen.getAllByText(/could not be loaded/i)).toHaveLength(2);
   });
 
   it("renders an error state in the podium when leaderboard request fails", () => {
-  leaderboardState.isError = true;
-  renderWithRouter(<Leaderboard />);
+    leaderboardState.isError = true;
+    renderWithRouter(<Leaderboard />);
 
-  const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
+    const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
 
-  expect(podium).not.toBeNull();
-  expect(podium).toHaveTextContent(/could not be loaded/i);
-  expect(podium).not.toHaveTextContent(/No Fellowship points yet/i);
+    expect(podium).not.toBeNull();
+    expect(podium).toHaveTextContent(/could not be loaded/i);
+    expect(podium).not.toHaveTextContent(/No Fellowship points yet/i);
   });
 
   it("retries leaderboard fetch from the podium error state", () => {
-  leaderboardState.isError = true;
-  const refetch = vi.fn();
-  leaderboardState.refetch = refetch;
+    leaderboardState.isError = true;
+    const refetch = vi.fn();
+    leaderboardState.refetch = refetch;
 
-  renderWithRouter(<Leaderboard />);
+    renderWithRouter(<Leaderboard />);
 
-  const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
-  expect(podium).not.toBeNull();
+    const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
+    expect(podium).not.toBeNull();
 
-  const retryButton = within(podium as HTMLElement).getByRole("button", {
-    name: /try again/i,
-  });
+    const retryButton = within(podium as HTMLElement).getByRole("button", {
+      name: /try again/i,
+    });
 
-  fireEvent.click(retryButton);
+    fireEvent.click(retryButton);
 
-  expect(refetch).toHaveBeenCalledTimes(1);
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it("renders leaderboard loading state", () => {
     leaderboardState.isLoading = true;
     renderWithRouter(<Leaderboard />);
 
-    expect(screen.getByText(/Fellowship leaderboard/i)).toBeInTheDocument();
+    const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
+
+    expect(podium).not.toBeNull();
+    expect(podium?.querySelectorAll(".animate-pulse")).toHaveLength(2);
+    expect(screen.queryByText(/No Fellowship points yet/i)).not.toBeInTheDocument();
   });
 
   it("renders contributor cards and fellowship badge", () => {

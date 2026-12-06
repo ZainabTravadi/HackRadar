@@ -89,20 +89,20 @@ export default function Leaderboard() {
                 <CardContent className="p-6">
                   {isLoading ? (
                     <LeaderboardSkeleton />
-                    ) : isError ? (
-                      <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-background/70 p-8 text-center">
-                        <p className="text-sm text-muted-foreground">
-                          The leaderboard could not be loaded right now.
-                        </p>
-                        <Button
-                          variant="outline"
-                          onClick={() => refetch()}
-                          className="mt-4 rounded-full"
-                        >
-                          Try again
-                        </Button>
-                      </div>
-                    ): podium.length === 0 ? (
+                  ) : isError ? (
+                    <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-background/70 p-8 text-center">
+                      <p className="text-sm text-muted-foreground">
+                        The leaderboard could not be loaded right now.
+                      </p>
+                      <Button
+                        variant="outline"
+                        onClick={() => refetch()}
+                        className="mt-4 rounded-full"
+                      >
+                        Try again
+                      </Button>
+                    </div>
+                  ) : podium.length === 0 ? (
                     <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-background/70 p-8 text-center">
                       <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-primary-gradient text-primary-foreground shadow-glow">
                         <Medal className="h-6 w-6" />
