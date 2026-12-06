@@ -31,3 +31,5 @@ import '../src/crawler/adapters/unstop/parser.test';
 import './crawl-job-summary-api.test';
 import './cache-refresh-status.test';
 import '../src/crawler/adapters/taikai/adapter.test';
+
+import './deadline-alert-query.test';
