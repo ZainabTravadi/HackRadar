@@ -166,7 +166,7 @@ const Hackathons = ({
     sort: "closing",
   };
 
-  const { data, isLoading, error, refetch } = useHackathons(apiFilters);
+  const { data, isLoading, isFetching, error, refetch } = useHackathons(apiFilters);
   const hackathons = useMemo(() => data ?? [], [data]);
 
   const filterOptionsFilters = {
@@ -562,26 +562,58 @@ const Hackathons = ({
               <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center text-muted-foreground">
                 Loading live hackathons...
               </div>
-            ) : error ? (
+            ) : error && data === undefined ? (
               <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center text-muted-foreground">
-                Failed to load live hackathons.
-              </div>
-            ) : hackathons.length === 0 ? (
-              <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center">
-                <h2 className="font-display text-2xl font-bold tracking-tight">No hackathons found</h2>
-                <p className="mx-auto mt-3 max-w-md text-muted-foreground">
-                  No hackathons matched your current search or filters. Try changing your search or filters to find more opportunities.
-                </p>
-                <Button type="button" variant="outline" onClick={resetFilters} className="mt-6 rounded-full" aria-label="Clear search and filters">
-                  Clear search and filters
+                <p role="alert">Failed to load live hackathons.</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void refetch()}
+                  disabled={isFetching}
+                  className="mt-4 rounded-full"
+                >
+                  {isFetching ? "Retrying..." : "Retry"}
                 </Button>
               </div>
             ) : (
-              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                {displayedHackathons.map((item) => (
-                  <HackathonCard key={item.slug} h={item} />
-                ))}
-              </div>
+              <>
+                {error ? (
+                  <div
+                    role="alert"
+                    className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-foreground"
+                  >
+                    <span>Could not refresh live hackathons. Showing previously loaded results.</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void refetch()}
+                      disabled={isFetching}
+                      className="rounded-full"
+                    >
+                      {isFetching ? "Retrying..." : "Retry"}
+                    </Button>
+                  </div>
+                ) : null}
+                {hackathons.length === 0 ? (
+                  <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center">
+                    <h2 className="font-display text-2xl font-bold tracking-tight">No hackathons found</h2>
+                    <p className="mx-auto mt-3 max-w-md text-muted-foreground">
+                      No hackathons matched your current search or filters. Try changing your search or filters to find more opportunities.
+                    </p>
+                    <Button type="button" variant="outline" onClick={resetFilters} className="mt-6 rounded-full" aria-label="Clear search and filters">
+                      Clear search and filters
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                    {displayedHackathons.map((item) => (
+                      <HackathonCard key={item.slug} h={item} />
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
