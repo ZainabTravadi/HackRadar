@@ -95,6 +95,7 @@ async function run() {
   try {
     let result = await request('/api/hackathons');
     assert.equal(result.code, 200);
+ fix/current-computed-status-deadline-alerts
     assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['closing', 'active', 'hybrid-active', 'no-dates']);
     const closingFromList = result.body.find((r: { slug: string }) => r.slug === 'closing');
     const activeFromList = result.body.find((r: { slug: string }) => r.slug === 'active');
@@ -104,6 +105,40 @@ async function run() {
     assert.equal(activeFromList.location, 'Jaipur');
     assert.equal(activeFromList.country, undefined);
     assert.equal(noDatesFromList.location, null);
+
+    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['no-dates', 'closing', 'active', 'hybrid-active']);
+    result = await request('/api/hackathons?limit=2');
+    assert.equal(result.code, 200);
+    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['no-dates', 'closing']);
+
+    result = await request('/api/hackathons?limit=2&offset=1');
+    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['closing', 'active']);
+
+    result = await request('/api/hackathons?offset=2');
+    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['active', 'hybrid-active']);
+
+    result = await request('/api/hackathons?offset=100');
+    assert.deepEqual(result.body, []);
+
+    result = await request('/api/hackathons?limit=2&offset=100');
+    assert.deepEqual(result.body, []);
+
+    result = await request('/api/hackathons?sort=newest&limit=2');
+    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['hybrid-active', 'no-dates']);
+
+    result = await request('/api/hackathons?status=open&sort=newest&limit=1&offset=1');
+    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['active']);
+
+    for (const value of ['0', '-1', '101', '1.5', 'abc', '%20']) {
+      assert.equal((await request(`/api/hackathons?limit=${value}`)).code, 400);
+    }
+
+    for (const value of ['-1', '1.5', 'abc', '%20', '9007199254740992']) {
+      assert.equal((await request(`/api/hackathons?offset=${value}`)).code, 400);
+    }
+
+    assert.deepEqual((await request('/api/hackathons?offset=9007199254740991')).body, []);
+
     const expected: Record<string, string[]> = {
       closing: ['closing', 'active', 'hybrid-active', 'no-dates'],
       newest: ['hybrid-active', 'no-dates', 'closing', 'active'],
