@@ -35,6 +35,8 @@ The resolved deadline is the first valid date among registration deadline, submi
 
 Monitoring endpoints accept bounded query parameters; invalid values return 400. Unknown paths return 404 and unsupported methods return 405. Initiative validation errors are returned as JSON with an appropriate 4xx status. The application-submission mail integration is optional at runtime but must be configured for email delivery.
 
+`GET /crawler/cache` returns cache refresh records with status `pending`, `refreshing`, `completed`, `failed`, or `unsupported`. `unsupported` means no refresh implementation exists for that cache type; it is not a successful refresh and reports `itemsRefreshed: 0`. `completed` records the handler's reported item count, while `failed` reports `itemsRefreshed: 0` and includes an error message.
+
 Public `/api/*` and `/crawler/*` requests share a PostgreSQL-backed per-IP rate limit. The default is 120 requests per 60 seconds. Responses include `RateLimit-*` headers; excess requests return JSON 429 with `Retry-After`. `/health*`, CORS preflight, and `/internal/*` are excluded from this public limiter. Internal routes still require bearer authentication.
 
 ## Internal endpoints
