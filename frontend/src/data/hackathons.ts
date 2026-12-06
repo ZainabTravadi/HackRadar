@@ -211,6 +211,26 @@ export function useHackathon(slug?: string) {
   });
 }
 
+export function resolveHackathonImageUrl(imageUrl: string | null | undefined, sourceUrl: string): string | null {
+  if (!imageUrl?.trim()) return null;
+  try {
+    const resolved = new URL(imageUrl.trim(), sourceUrl);
+    if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return null;
+    // Some source listings store a Next.js optimizer path. Use its original
+    // image, since that path belongs to the source site, not HackRadar.
+    if (resolved.pathname === "/_next/image") {
+      const original = resolved.searchParams.get("url");
+      if (original) {
+        const image = new URL(original, resolved.origin);
+        return image.protocol === "http:" || image.protocol === "https:" ? image.href : null;
+      }
+    }
+    return resolved.href;
+  } catch {
+    return null;
+  }
+}
+
 function toHackathon(row: ApiHackathon): Hackathon {
   const status = computeDisplayStatus({
     registrationDeadline: row.registrationDeadline,
@@ -223,7 +243,7 @@ function toHackathon(row: ApiHackathon): Hackathon {
     title: row.title,
     platform: row.platform,
     description: row.description,
-    imageUrl: row.imageUrl ?? null,
+    imageUrl: resolveHackathonImageUrl(row.imageUrl, row.url),
     registrationDeadline: row.registrationDeadline,
     submissionDeadline: row.submissionDeadline,
     eventEndDate: row.eventEndDate,
