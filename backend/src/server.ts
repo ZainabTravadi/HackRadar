@@ -588,7 +588,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
     try {
       limit = parseOptionalBoundedInt(url.searchParams.get('limit'), 'limit', 1, 100);
-      offset = parseOptionalBoundedInt(url.searchParams.get('offset'), 'offset', 0, 100_000) ?? 0;
+      offset = parseOptionalBoundedInt(url.searchParams.get('offset'), 'offset', 0, Number.MAX_SAFE_INTEGER) ?? 0;
       where = buildWhereClause(url.searchParams);
       requestedStatus = normalizeStatusFilter(url.searchParams.get('status'));
     } catch (err) {
