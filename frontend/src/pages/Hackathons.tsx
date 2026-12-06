@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { sortHackathons, useHackathons } from "@/data/hackathons";
+import { DISCOVERY_PAGE_SIZE, sortHackathons, useHackathons, type Hackathon } from "@/data/hackathons";
 import {
   readSavedSearches,
   commitSavedSearches,
@@ -53,6 +53,9 @@ const Hackathons = ({
   const savedSearchesRef = useRef<SavedSearch[]>([]);
   const [savedSearchError, setSavedSearchError] = useState("");
   const [storageBlocked, setStorageBlocked] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [pages, setPages] = useState<Record<number, Hackathon[]>>({});
+  const [pageFilterKey, setPageFilterKey] = useState("");
 
   useEffect(() => {
     const result = readSavedSearches();
@@ -157,7 +160,7 @@ const Hackathons = ({
     updateSavedSearches(savedSearches.filter((item) => item.id !== id));
   };
 
-  const apiFilters = {
+  const baseApiFilters = {
     query: searchParams.get("q")?.trim() ? searchParams.get("q")! : "",
     mode: searchParams.get("mode") ?? presetMode,
     theme: searchParams.get("theme") ?? presetTheme,
@@ -166,21 +169,82 @@ const Hackathons = ({
     sort: "closing",
   };
 
-  const { data, isLoading, error, refetch } = useHackathons(apiFilters);
-  const hackathons = useMemo(() => data ?? [], [data]);
+  const currentFilterKey = JSON.stringify([
+    baseApiFilters.query,
+    baseApiFilters.mode,
+    baseApiFilters.theme,
+    baseApiFilters.status,
+    baseApiFilters.country,
+    sort,
+  ]);
+
+  const activeOffset = pageFilterKey && pageFilterKey !== currentFilterKey ? 0 : offset;
+
+  useEffect(() => {
+    if (pageFilterKey !== currentFilterKey) {
+      setPageFilterKey(currentFilterKey);
+      setOffset(0);
+      setPages({});
+    }
+  }, [currentFilterKey, pageFilterKey]);
+
+  const apiFilters = {
+    ...baseApiFilters,
+    limit: DISCOVERY_PAGE_SIZE,
+    offset: activeOffset,
+  };
+
+  const { data, isLoading, isFetching, error, refetch } = useHackathons(apiFilters);
+
+  useEffect(() => {
+    if (data !== undefined && pageFilterKey === currentFilterKey) {
+      setPages((prev) => {
+        const existing = prev[activeOffset];
+        if (
+          existing &&
+          existing.length === data.length &&
+          existing.every((item, idx) => item.slug === data[idx]?.slug)
+        ) {
+          return prev;
+        }
+        return { ...prev, [activeOffset]: data };
+      });
+    }
+  }, [activeOffset, currentFilterKey, data, pageFilterKey]);
+
+  const hackathons = useMemo(() => {
+    const basePages = pageFilterKey === currentFilterKey ? pages : {};
+    const mergedPages = data !== undefined ? { ...basePages, [activeOffset]: data } : basePages;
+    const seen = new Set<string>();
+    const combined: Hackathon[] = [];
+    for (const pageOffset of Object.keys(mergedPages).map(Number).sort((a, b) => a - b)) {
+      for (const item of mergedPages[pageOffset] ?? []) {
+        if (!seen.has(item.slug)) {
+          seen.add(item.slug);
+          combined.push(item);
+        }
+      }
+    }
+    return combined;
+  }, [activeOffset, currentFilterKey, data, pageFilterKey, pages]);
+
+  const hasLoadedAnyPage = hackathons.length > 0 || data !== undefined;
+  const hasMore = data !== undefined && data.length >= DISCOVERY_PAGE_SIZE;
 
   const filterOptionsFilters = {
-    ...apiFilters,
+    ...baseApiFilters,
     theme: "all",
     country: "all",
+    limit: DISCOVERY_PAGE_SIZE,
+    offset: 0,
   };
 
   const { data: filterOptionHackathons = [] } = useHackathons(filterOptionsFilters);
 
   const displayedHackathons = useMemo(() => sortHackathons(hackathons, sort), [hackathons, sort]);
   const filtersMatchQuery = query === (searchParams.get("q") ?? "") &&
-    mode === apiFilters.mode && theme === apiFilters.theme &&
-    status === apiFilters.status && country === apiFilters.country;
+    mode === baseApiFilters.mode && theme === baseApiFilters.theme &&
+    status === baseApiFilters.status && country === baseApiFilters.country;
   const showResultCount = data !== undefined && !isLoading && !error && filtersMatchQuery;
 
   useEffect(() => {
@@ -558,11 +622,11 @@ const Hackathons = ({
               </p>
             ) : null}
 
-            {isLoading || (data === undefined && !error) ? (
+            {isLoading || (!hasLoadedAnyPage && !error) ? (
               <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center text-muted-foreground">
                 Loading live hackathons...
               </div>
-            ) : error ? (
+            ) : error && (activeOffset === 0 || !hasLoadedAnyPage) ? (
               <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center text-muted-foreground">
                 Failed to load live hackathons.
               </div>
@@ -577,11 +641,33 @@ const Hackathons = ({
                 </Button>
               </div>
             ) : (
-              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                {displayedHackathons.map((item) => (
-                  <HackathonCard key={item.slug} h={item} />
-                ))}
-              </div>
+              <>
+                <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                  {displayedHackathons.map((item) => (
+                    <HackathonCard key={item.slug} h={item} />
+                  ))}
+                </div>
+                {error ? (
+                  <div role="alert" className="mt-6 flex flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground">
+                    <span>Could not load more hackathons.</span>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching} className="rounded-full">
+                      {isFetching ? "Retrying..." : "Retry"}
+                    </Button>
+                  </div>
+                ) : hasMore || (isFetching && activeOffset > 0) ? (
+                  <div className="mt-8 flex justify-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setOffset(activeOffset + DISCOVERY_PAGE_SIZE)}
+                      disabled={isFetching}
+                      className="rounded-full"
+                    >
+                      {isFetching ? "Loading more..." : "Load more"}
+                    </Button>
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
         </div>

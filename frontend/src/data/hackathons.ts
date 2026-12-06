@@ -87,6 +87,8 @@ export const getStatus = (h: DeadlineFields): Status => getDeadlineInfo(h).statu
 
 export const formatDate = (iso: string | null | undefined) => formatHackathonDate(iso);
 
+export const DISCOVERY_PAGE_SIZE = 24;
+
 export interface HackathonFilters {
   query: string;
   mode: string;
@@ -94,6 +96,8 @@ export interface HackathonFilters {
   status: string;
   country: string;
   sort: string;
+  limit?: number;
+  offset?: number;
 }
 
 export type HackathonSort = "closing" | "newest" | "deadline-latest" | "name-asc" | "name-desc";
@@ -182,6 +186,8 @@ export async function fetchHackathons(filters?: Partial<HackathonFilters>): Prom
     if (filters.status && filters.status !== "all") qs.set("status", filters.status);
     if (filters.country && filters.country !== "all") qs.set("country", filters.country);
     if (filters.sort) qs.set("sort", filters.sort);
+    if (typeof filters.limit === "number") qs.set("limit", String(filters.limit));
+    if (typeof filters.offset === "number") qs.set("offset", String(filters.offset));
   }
 
   const path = `/api/hackathons${qs.toString() ? `?${qs.toString()}` : ""}`;
