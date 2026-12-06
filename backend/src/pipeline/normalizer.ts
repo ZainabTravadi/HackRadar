@@ -208,7 +208,6 @@ export interface RawHackathon {
 // Returns all matching themes from text; falls back to 'open' when no match is found.
 export function classifyThemes(text: string): string[] {
   const normalizedText = text.toLowerCase();
-  const words = new Set(normalizedText.split(/[^\p{L}\p{M}\p{N}_]+/u));
   const matchedThemes: Theme[] = [];
 
   for (const [theme, keywords] of Object.entries(THEME_KEYWORDS) as [Theme, string[]][]) {
@@ -216,13 +215,7 @@ export function classifyThemes(text: string): string[] {
       continue;
     }
 
-    const hasMatch = keywords.some((keyword) => {
-      if (keyword.length <= 3) {
-        return words.has(keyword);
-      }
-
-      return normalizedText.includes(keyword);
-    });
+    const hasMatch = keywords.some((keyword) => matchesKeyword(normalizedText, keyword));
     if (hasMatch) {
       matchedThemes.push(theme);
     }
@@ -232,7 +225,7 @@ export function classifyThemes(text: string): string[] {
 }
 
 // Match complete words or phrases, not incidental substrings.
-function matchesModeKeyword(text: string, keyword: string): boolean {
+function matchesKeyword(text: string, keyword: string): boolean {
   const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}_])${escaped}(?=$|[^\\p{L}\\p{M}\\p{N}_])`, 'u').test(text);
 }
@@ -241,9 +234,9 @@ function matchesModeKeyword(text: string, keyword: string): boolean {
 export function detectMode(text: string): Mode {
   const normalizedText = text.toLowerCase();
 
-  const hasExplicitHybrid = HYBRID_KEYWORDS.some((keyword) => matchesModeKeyword(normalizedText, keyword));
-  const hasOnline = ONLINE_KEYWORDS.some((keyword) => matchesModeKeyword(normalizedText, keyword));
-  const hasInPerson = IN_PERSON_KEYWORDS.some((keyword) => matchesModeKeyword(normalizedText, keyword));
+  const hasExplicitHybrid = HYBRID_KEYWORDS.some((keyword) => matchesKeyword(normalizedText, keyword));
+  const hasOnline = ONLINE_KEYWORDS.some((keyword) => matchesKeyword(normalizedText, keyword));
+  const hasInPerson = IN_PERSON_KEYWORDS.some((keyword) => matchesKeyword(normalizedText, keyword));
 
   if (hasExplicitHybrid || (hasOnline && hasInPerson)) {
     return 'hybrid';
