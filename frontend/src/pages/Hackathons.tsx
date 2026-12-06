@@ -25,6 +25,7 @@ type Props = {
   presetTheme?: string;
   presetStatus?: string;
   presetCountry?: string;
+  presetPlatform?: string;
 };
 
 const Hackathons = ({
@@ -34,6 +35,7 @@ const Hackathons = ({
   presetTheme = "all",
   presetStatus = "all",
   presetCountry = "all",
+  presetPlatform = "all",
 }: Props) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
@@ -42,6 +44,7 @@ const Hackathons = ({
   const [theme, setTheme] = useState(searchParams.get("theme") ?? presetTheme);
   const [status, setStatus] = useState(searchParams.get("status") ?? presetStatus);
   const [country, setCountry] = useState(searchParams.get("country") ?? presetCountry);
+  const [platform, setPlatform] = useState(searchParams.get("platform") ?? searchParams.get("source") ?? presetPlatform);
   const [sort, setSort] = useState(searchParams.get("sort") ?? "closing");
   const [debouncedQuery, setDebouncedQuery] = useState(query);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -49,6 +52,7 @@ const Hackathons = ({
   const [tempTheme, setTempTheme] = useState(theme);
   const [tempStatus, setTempStatus] = useState(status);
   const [tempCountry, setTempCountry] = useState(country);
+  const [tempPlatform, setTempPlatform] = useState(platform);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const savedSearchesRef = useRef<SavedSearch[]>([]);
   const [savedSearchError, setSavedSearchError] = useState("");
@@ -104,6 +108,7 @@ const Hackathons = ({
     theme,
     status,
     country,
+    platform,
     sort,
   };
 
@@ -127,8 +132,10 @@ const Hackathons = ({
     setDebouncedQuery(saved.filters.query);
     setMode(saved.filters.mode);
     setTheme(saved.filters.theme);
+    const nextPlatform = saved.filters.platform ?? "all";
     setStatus(saved.filters.status);
     setCountry(saved.filters.country);
+    setPlatform(nextPlatform);
     setSort(saved.filters.sort);
     const params = new URLSearchParams();
     if (saved.filters.query) params.set("q", saved.filters.query);
@@ -136,6 +143,7 @@ const Hackathons = ({
     if (saved.filters.theme !== "all" || presetTheme !== "all") params.set("theme", saved.filters.theme);
     if (saved.filters.status !== "all" || presetStatus !== "all") params.set("status", saved.filters.status);
     if (saved.filters.country !== "all" || presetCountry !== "all") params.set("country", saved.filters.country);
+    if (nextPlatform !== "all" || presetPlatform !== "all") params.set("platform", nextPlatform);
     if (saved.filters.sort !== "closing") params.set("sort", saved.filters.sort);
     setSearchParams(params, { replace: true });
   };
@@ -163,6 +171,7 @@ const Hackathons = ({
     theme: searchParams.get("theme") ?? presetTheme,
     status: searchParams.get("status") ?? presetStatus,
     country: searchParams.get("country") ?? presetCountry,
+    platform: searchParams.get("platform") ?? searchParams.get("source") ?? presetPlatform,
     sort: "closing",
   };
 
@@ -173,6 +182,7 @@ const Hackathons = ({
     ...apiFilters,
     theme: "all",
     country: "all",
+    platform: "all",
   };
 
   const { data: filterOptionHackathons = [] } = useHackathons(filterOptionsFilters);
@@ -180,7 +190,8 @@ const Hackathons = ({
   const displayedHackathons = useMemo(() => sortHackathons(hackathons, sort), [hackathons, sort]);
   const filtersMatchQuery = query === (searchParams.get("q") ?? "") &&
     mode === apiFilters.mode && theme === apiFilters.theme &&
-    status === apiFilters.status && country === apiFilters.country;
+    status === apiFilters.status && country === apiFilters.country &&
+    platform === apiFilters.platform;
   const showResultCount = data !== undefined && !isLoading && !error && filtersMatchQuery;
 
   useEffect(() => {
@@ -189,6 +200,7 @@ const Hackathons = ({
     const th = searchParams.get("theme") ?? presetTheme;
     const st = searchParams.get("status") ?? presetStatus;
     const c = searchParams.get("country") ?? presetCountry;
+    const pl = searchParams.get("platform") ?? searchParams.get("source") ?? presetPlatform;
     const s = searchParams.get("sort") ?? "closing";
 
     if (qp !== previousUrlQuery.current) {
@@ -200,8 +212,9 @@ const Hackathons = ({
     setTheme(th);
     setStatus(st);
     setCountry(c);
+    setPlatform(pl);
     setSort(s);
-  }, [searchParams, presetMode, presetTheme, presetStatus, presetCountry]);
+  }, [searchParams, presetMode, presetTheme, presetStatus, presetCountry, presetPlatform]);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQuery(query), 350);
@@ -215,9 +228,10 @@ const Hackathons = ({
     if (theme !== "all" || presetTheme !== "all") nextParams.set("theme", theme);
     if (status !== "all" || presetStatus !== "all") nextParams.set("status", status);
     if (country !== "all" || presetCountry !== "all") nextParams.set("country", country);
+    if (platform !== "all" || presetPlatform !== "all") nextParams.set("platform", platform);
     if (sort !== "closing") nextParams.set("sort", sort);
     setSearchParams(nextParams, { replace: true });
-  }, [country, mode, debouncedQuery, setSearchParams, sort, status, theme, presetMode, presetTheme, presetStatus, presetCountry]);
+  }, [country, mode, debouncedQuery, platform, setSearchParams, sort, status, theme, presetMode, presetTheme, presetStatus, presetCountry, presetPlatform]);
 
   const themes = useMemo(() => {
     const values = new Set<string>();
@@ -237,7 +251,17 @@ const Hackathons = ({
     return Array.from(values).sort();
   }, [filterOptionHackathons, country, sheetOpen, tempCountry]);
 
-  const activeFilters = [query.trim(), mode !== "all", theme !== "all", status !== "all", country !== "all"].filter(Boolean).length;
+  const platforms = useMemo(() => {
+    const values = new Set<string>();
+    filterOptionHackathons.forEach((item) => {
+      if (item.platform) values.add(item.platform);
+    });
+    if (platform !== "all") values.add(platform);
+    if (sheetOpen && tempPlatform !== "all") values.add(tempPlatform);
+    return Array.from(values).sort();
+  }, [filterOptionHackathons, platform, sheetOpen, tempPlatform]);
+
+  const activeFilters = [query.trim(), mode !== "all", theme !== "all", status !== "all", country !== "all", platform !== "all"].filter(Boolean).length;
 
   const resetFilters = () => {
     setQuery("");
@@ -246,6 +270,7 @@ const Hackathons = ({
     setTheme("all");
     setStatus("all");
     setCountry("all");
+    setPlatform("all");
     setSort("closing");
     setSearchParams(new URLSearchParams(), { replace: true });
   };
@@ -255,6 +280,7 @@ const Hackathons = ({
     setTheme(tempTheme);
     setStatus(tempStatus);
     setCountry(tempCountry);
+    setPlatform(tempPlatform);
     setSheetOpen(false);
   };
 
@@ -329,6 +355,19 @@ const Hackathons = ({
                   {item === "all" ? "All status" : item}
                 </FilterChip>
               ))}
+              <Select value={platform} onValueChange={setPlatform}>
+                <SelectTrigger aria-label="Platform" className="h-9 w-auto min-w-[150px] rounded-full border-border/70 bg-card/80 backdrop-blur">
+                  <SelectValue placeholder="Platform" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All platforms</SelectItem>
+                  {platforms.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {item}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {showResultCount ? (
@@ -405,7 +444,7 @@ const Hackathons = ({
 
             <div className="mt-4 md:hidden">
               <Sheet open={sheetOpen} onOpenChange={(open) => {
-                if (open) { setTempMode(mode); setTempTheme(theme); setTempStatus(status); setTempCountry(country); }
+                if (open) { setTempMode(mode); setTempTheme(theme); setTempStatus(status); setTempCountry(country); setTempPlatform(platform); }
                 setSheetOpen(open);
               }}>
                 <div className="flex items-center gap-2">
@@ -485,6 +524,22 @@ const Hackathons = ({
                         </SelectContent>
                       </Select>
                     </FilterGroup>
+
+                    <FilterGroup label="Platform">
+                      <Select value={tempPlatform} onValueChange={setTempPlatform}>
+                        <SelectTrigger aria-label="Filter by platform" className="w-full rounded-full">
+                          <SelectValue placeholder="Platform" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All platforms</SelectItem>
+                          {platforms.map((item) => (
+                            <SelectItem key={item} value={item}>
+                              {item}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FilterGroup>
                   </div>
 
                   <SheetFooter>
@@ -498,6 +553,7 @@ const Hackathons = ({
                             setTempTheme(theme);
                             setTempStatus(status);
                             setTempCountry(country);
+                            setTempPlatform(platform);
                           }}
                         >
                           Cancel
@@ -547,6 +603,11 @@ const Hackathons = ({
             {country !== "all" ? (
               <button type="button" onClick={() => setCountry("all")} className="rounded-full border border-border/70 bg-card/80 px-3.5 py-1.5 text-sm text-muted-foreground backdrop-blur">
                 {country} x
+              </button>
+            ) : null}
+            {platform !== "all" ? (
+              <button type="button" onClick={() => setPlatform("all")} className="rounded-full border border-border/70 bg-card/80 px-3.5 py-1.5 text-sm text-muted-foreground backdrop-blur">
+                {platform} x
               </button>
             ) : null}
           </div>

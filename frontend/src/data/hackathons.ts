@@ -93,6 +93,7 @@ export interface HackathonFilters {
   theme: string;
   status: string;
   country: string;
+  platform?: string;
   sort: string;
 }
 
@@ -127,6 +128,7 @@ export function filterHackathons(hackathons: Hackathon[], filters: HackathonFilt
     if (filters.mode !== "all" && h.mode !== filters.mode) return false;
     if (filters.theme !== "all" && !h.tags.some((tag) => tag.toLowerCase() === filters.theme.toLowerCase())) return false;
     if (filters.country !== "all" && h.country !== filters.country) return false;
+    if (filters.platform && filters.platform !== "all" && h.platform.toLowerCase() !== filters.platform.toLowerCase()) return false;
     if (filters.status !== "all" && getStatus(h) !== filters.status) return false;
 
     return true;
@@ -181,6 +183,7 @@ export async function fetchHackathons(filters?: Partial<HackathonFilters>): Prom
     if (filters.theme && filters.theme !== "all") qs.set("theme", filters.theme);
     if (filters.status && filters.status !== "all") qs.set("status", filters.status);
     if (filters.country && filters.country !== "all") qs.set("country", filters.country);
+    if (filters.platform && filters.platform !== "all") qs.set("platform", filters.platform.toLowerCase());
     if (filters.sort) qs.set("sort", filters.sort);
   }
 
