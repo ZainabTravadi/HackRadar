@@ -20,7 +20,7 @@ test('deadline alert query uses deterministic bounded keyset batches', () => {
 test('deadline alert pagination advances using the final row of each batch', () => {
   assert.match(source, /matches\.rows\.length === 0/);
   assert.match(source, /matches\.rows\.length < 100/);
-  assert.match(source, /lastMatch = matches\.rows\[matches\.rows\.length - 1\]/);
+  assert.match(source, /lastMatch(?:: DeadlineMatch)? = matches\.rows\[matches\.rows\.length - 1\]/);
   assert.match(source, /lastDeadlineAt = lastMatch\.deadline_at/);
   assert.match(source, /lastHackathonId = lastMatch\.id/);
 });
