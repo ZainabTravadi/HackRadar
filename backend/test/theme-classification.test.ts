@@ -84,8 +84,18 @@ const cases: Array<{ input: string; expected: string[]; description: string }> =
   },
   {
     input: 'A general community innovation event',
+    expected: ['social', 'opensource'],
+    description: 'community must not match unity inside it',
+  },
+  {
+    input: 'Build a Unity game for the community',
     expected: ['social', 'gaming', 'opensource'],
-    description: 'existing theme matches are preserved',
+    description: 'standalone Unity still classifies as gaming',
+  },
+  {
+    input: 'Student robots and games',
+    expected: ['gaming', 'robotics', 'education'],
+    description: 'plural forms of longer keywords still match',
   },
   {
     input: 'A completely unrelated event',
