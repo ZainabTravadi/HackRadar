@@ -186,12 +186,17 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
 
       while (true) {
       const matches = await client.query<{ id: string; title: string; source_url: string; deadline_at: Date }>(
-        `SELECT h.id, h.title, h.source_url,
-           CASE WHEN h.registration_deadline > $1 THEN h.registration_deadline ELSE h.submission_deadline END AS deadline_at
+        `SELECT h.id, h.title, h.source_url, deadlines.deadline_at
          FROM hackathons h
-         WHERE h.is_duplicate = false AND (h.registration_deadline > $1 OR h.submission_deadline > $1)
-           AND CASE WHEN h.registration_deadline > $1 THEN h.registration_deadline ELSE h.submission_deadline END
-             <= $1::timestamptz + ($2::text || ' days')::interval
+         CROSS JOIN LATERAL (
+           VALUES
+             (h.registration_deadline),
+             (h.submission_deadline),
+             (h.end_date)
+         ) AS deadlines(deadline_at)
+         WHERE h.is_duplicate = false
+           AND deadlines.deadline_at > $1
+           AND deadlines.deadline_at <= $1::timestamptz + ($2::text || ' days')::interval
            AND ($3::text IS NULL OR h.mode::text = $3)
            AND ($4::text = '' OR $4::text = 'all' OR h.title ILIKE '%' || $4 || '%' OR h.description ILIKE '%' || $4 || '%' OR h.organizer_name ILIKE '%' || $4 || '%' OR array_to_string(h.themes, ' ') ILIKE '%' || $4 || '%')
            AND ($5::text = 'all' OR $5::text = '' OR array_to_string(h.themes, ' ') ILIKE '%' || $5 || '%')
