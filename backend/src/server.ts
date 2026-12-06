@@ -53,6 +53,7 @@ type ApiHackathon = {
   tags: string[];
   organizer: string;
   url: string;
+  eligibility: DbHackathon['eligibility'];
   updatedHoursAgo: number;
 };
 
@@ -93,6 +94,7 @@ function toApiHackathon(
     tags: Array.isArray(row.themes) ? row.themes.filter(Boolean) : [],
     organizer: row.organizerName?.trim() || toPlatformLabel(row.source),
     url: row.sourceUrl,
+    eligibility: row.eligibility ?? 'unknown',
     updatedHoursAgo: Math.max(0, Math.floor((Date.now() - updatedAt.getTime()) / 3_600_000)),
   };
 }

@@ -159,7 +159,17 @@ const GENERIC_DESCRIPTION_TERMS = [
 ];
 
 // Raw scraper contract consumed by the normalization pipeline.
+export type Eligibility = 'open' | 'student_only' | 'invite_only' | 'regional' | 'unknown';
+
+export function normalizeEligibility(value: unknown): Eligibility {
+  switch (value) {
+    case 'open': case 'student_only': case 'invite_only': case 'regional': return value;
+    default: return 'unknown';
+  }
+}
+
 export interface RawHackathon {
+  eligibility?: Eligibility;
   title: string;
   description: string;
   sourceUrl: string;
@@ -513,7 +523,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     // Avoid retaining copied HTML/JSON or source response bodies in listings.
     rawData: null,
     countryCode: null,
-    eligibility: 'unknown',
+    eligibility: normalizeEligibility(raw.eligibility),
     status,
   } satisfies NewHackathon;
 }
