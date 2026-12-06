@@ -176,6 +176,10 @@ describe("community pages", () => {
     expect(
       screen.queryByRole("button", { name: "Try again" }),
     ).not.toBeInTheDocument();
+    const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
+
+    expect(podium).not.toBeNull();
+    expect(podium?.querySelectorAll(".animate-pulse")).toHaveLength(2);
   });
 
   it("renders contributor cards and fellowship badge", () => {
