@@ -106,11 +106,20 @@ async function run() {
     const offsetOnly = (await offsetOnlyRes.json()) as Array<{ slug: string }>;
     assert.deepEqual(offsetOnly.map((h) => h.slug), ['charlie', 'alpha']);
 
-    // 4. Boundary values (limit=100, offset=0)
+    // 4. Boundary values
+    const minLimitRes = await fetch(`${baseUrl}/api/hackathons?limit=1`);
+    assert.equal(minLimitRes.status, 200);
+    const minLimit = (await minLimitRes.json()) as Array<{ slug: string }>;
+    assert.equal(minLimit.length, 1);
+
     const maxLimitRes = await fetch(`${baseUrl}/api/hackathons?limit=100&offset=0`);
     assert.equal(maxLimitRes.status, 200);
     const maxLimit = (await maxLimitRes.json()) as Array<{ slug: string }>;
     assert.equal(maxLimit.length, 4);
+
+    const maxOffsetRes = await fetch(`${baseUrl}/api/hackathons?offset=100000`);
+    assert.equal(maxOffsetRes.status, 200);
+    assert.deepEqual(await maxOffsetRes.json(), []);
 
     // 5. Out-of-range page returns empty array
     const emptyRes = await fetch(`${baseUrl}/api/hackathons?limit=2&offset=50`);
