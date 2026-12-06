@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
@@ -95,7 +95,6 @@ async function run() {
   try {
     let result = await request('/api/hackathons');
     assert.equal(result.code, 200);
- fix/slug-source-id-collisions
     assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['no-dates', 'closing', 'active', 'hybrid-active']);
     result = await request('/api/hackathons?limit=2');
     assert.equal(result.code, 200);
