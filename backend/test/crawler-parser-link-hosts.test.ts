@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseDoraHacksPayload } from '../src/crawler/adapters/dorahacks/parser';
 import { parseHack2SkillPayload } from '../src/crawler/adapters/hack2skill/parser';
 import { parseHackerEarthPayload } from '../src/crawler/adapters/hackerearth/parser';
+import { parseMlhPayload } from '../src/crawler/adapters/mlh/parser';
 
 function links(hrefs: string[], title: string): string {
   return hrefs.map((href) => `<a href="${href}">${title}</a>`).join('\n');
@@ -65,5 +66,22 @@ test('HackerEarth parser validates event links against the HackerEarth host', ()
     'https://www.hackerearth.com/hackathon/www-host',
     'https://hackerearth.com/hackathon/apex-host',
     'https://www.hackerearth.com/challenge/relative',
+  ]);
+});
+
+test('MLH parser validates event links against the MLH events host', () => {
+  const items = parseMlhPayload([
+    'https://events.mlh.io/events/on-host',
+    'https://www.events.mlh.io/events/www-host',
+    'https://evil.com/events.mlh.io/events/in-path',
+    'https://evil.com/redirect?next=events.mlh.io/events/in-query',
+    'https://events.mlh.io@evil.com/events/in-username',
+    'https://events.mlh.io.evil.com/events/suffix-host',
+    'https://user@events.mlh.io/events/with-credentials',
+  ].join('\n'));
+
+  assert.deepEqual(sourceUrls(items), [
+    'https://events.mlh.io/events/on-host',
+    'https://events.mlh.io/events/www-host',
   ]);
 });
