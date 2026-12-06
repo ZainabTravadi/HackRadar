@@ -438,6 +438,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
   // Strip HTML tags and decode entities from all text fields
   const cleanTitle = cleanHackathonTitle(raw.title, raw.rawData, raw.sourceUrl);
   const cleanDescription = cleanHackathonDescription(raw.description, cleanTitle, raw.rawData);
+  const validParticipantCount = toIntegerOrNull(raw.participantCount);
   const cleanPrizeText = raw.prizeText ? stripHtml(raw.prizeText).trim() : '';
   const cleanLocationText = raw.locationText ? stripHtml(raw.locationText).trim() : '';
   const cleanOrganizerName = inferHackathonOrganizer(raw, cleanDescription, cleanLocationText);
@@ -481,7 +482,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     cleanDescription,
     cleanLocationText,
     cleanOrganizerName ?? '',
-    raw.participantCount,
+    validParticipantCount ?? undefined,
     mode,
   );
 
@@ -504,7 +505,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     prizePool,
     prizeType,
     prizeDescription: cleanPrizeText && prizeType !== 'none' ? cleanPrizeText : null,
-    participantCount: toIntegerOrNull(raw.participantCount),
+    participantCount: validParticipantCount,
     canonicalId: null,
     isDuplicate: false,
     scrapedAt: new Date(),
@@ -553,10 +554,34 @@ function toDateOrNull(value: Date | undefined): Date | null {
   return new Date(value);
 }
 
-function toIntegerOrNull(value: number | undefined): number | null {
-  if (value === undefined || Number.isNaN(value)) {
+const MAX_POSTGRES_INTEGER = 2_147_483_647;
+
+// Converts a participant count to an integer that fits the integer column. Returns null for
+// missing, malformed, non-finite, negative or out-of-range values.
+export function toIntegerOrNull(value: number | string | undefined | null): number | null {
+  if (value === undefined || value === null) {
     return null;
   }
 
-  return Math.trunc(value);
+  let numeric: number;
+  if (typeof value === 'string') {
+    const trimmed = value.trim().replace(/,/g, '');
+    if (!/^\d+(?:\.\d+)?$/.test(trimmed)) {
+      return null;
+    }
+    numeric = Number(trimmed);
+  } else {
+    numeric = value;
+  }
+
+  if (!Number.isFinite(numeric)) {
+    return null;
+  }
+
+  const truncated = Math.trunc(numeric);
+  if (truncated < 0 || truncated > MAX_POSTGRES_INTEGER) {
+    return null;
+  }
+
+  return truncated;
 }
