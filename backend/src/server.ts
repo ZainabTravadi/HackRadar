@@ -10,6 +10,10 @@ import {
   CRAWLER_HISTORY_MAX_LIMIT,
   CRAWLER_METRICS_DEFAULT_HOURS,
   CRAWLER_METRICS_MAX_HOURS,
+  CRAWLER_METRICS_RAW_DEFAULT_LIMIT,
+  CRAWLER_METRICS_RAW_MAX_LIMIT,
+  CRAWLER_METRICS_RAW_MAX_OFFSET,
+  parseNonNegativeBoundedInteger,
   parsePositiveBoundedNumber,
 } from './utils/crawlerQueryParams';
 
@@ -450,15 +454,34 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   if (url.pathname === '/crawler/metrics' && req.method === 'GET') {
     let hours: number;
+    let limit: number;
+    let offset: number;
     try {
       hours = parsePositiveBoundedNumber(url.searchParams.get('hours'), 'hours', CRAWLER_METRICS_DEFAULT_HOURS, CRAWLER_METRICS_MAX_HOURS);
+      limit = parsePositiveBoundedNumber(
+        url.searchParams.get('limit'),
+        'limit',
+        CRAWLER_METRICS_RAW_DEFAULT_LIMIT,
+        CRAWLER_METRICS_RAW_MAX_LIMIT,
+        true,
+      );
+      offset = parseNonNegativeBoundedInteger(
+        url.searchParams.get('offset'),
+        'offset',
+        0,
+        CRAWLER_METRICS_RAW_MAX_OFFSET,
+      );
     } catch (error) {
-      sendJson(res, 400, { error: error instanceof Error ? error.message : 'Invalid hours parameter.' }, origin);
+      sendJson(res, 400, { error: error instanceof Error ? error.message : 'Invalid query parameters.' }, origin);
       return;
     }
 
     const since = new Date(Date.now() - hours * 60 * 60 * 1000);
-    const metrics = await db.select().from(crawlerMetrics).where(sql`${crawlerMetrics.startedAt} >= ${since}`).orderBy(desc(crawlerMetrics.startedAt));
+    const metrics = await db
+      .select()
+      .from(crawlerMetrics)
+      .where(sql`${crawlerMetrics.startedAt} >= ${since}`)
+      .orderBy(desc(crawlerMetrics.startedAt), desc(crawlerMetrics.id));
 
     const aggregated = metrics.reduce((acc, m) => {
       if (!acc[m.source]) acc[m.source] = { total: 0, success: 0, failed: 0, itemsFound: 0, itemsNew: 0, avgDuration: 0 };
@@ -470,7 +493,24 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       return acc;
     }, {} as Record<string, any>);
 
-    sendJson(res, 200, { periodHours: hours, sources: aggregated, raw: metrics }, origin);
+    const raw = metrics.slice(offset, offset + limit);
+    sendJson(
+      res,
+      200,
+      {
+        periodHours: hours,
+        sources: aggregated,
+        raw,
+        rawPagination: {
+          total: metrics.length,
+          limit,
+          offset,
+          returned: raw.length,
+          hasMore: offset + raw.length < metrics.length,
+        },
+      },
+      origin,
+    );
     return;
   }
 
