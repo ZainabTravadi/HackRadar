@@ -232,6 +232,10 @@ function normalizeStatusFilter(status: string | null): DbHackathon['status'] | n
   return normalized;
 }
 
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 // Server-side filter builder: builds a WHERE expression using parameterized values
 function buildWhereClause(params: URLSearchParams) {
   const clauses: any[] = [];
@@ -249,8 +253,8 @@ function buildWhereClause(params: URLSearchParams) {
   }
 
   if (country) {
-    const lowered = `%${country.toLowerCase()}%`;
-    clauses.push(sql`(LOWER(${hackathons.countryCode}) LIKE ${lowered} OR LOWER(${hackathons.location}) LIKE ${lowered})`);
+    const lowered = `%${escapeLikePattern(country.toLowerCase())}%`;
+    clauses.push(sql`(LOWER(${hackathons.countryCode}) LIKE ${lowered} ESCAPE '\\' OR LOWER(${hackathons.location}) LIKE ${lowered} ESCAPE '\\')`);
   }
 
   if (platform) {
@@ -263,14 +267,14 @@ function buildWhereClause(params: URLSearchParams) {
   }
 
   if (theme) {
-    const t = theme.toLowerCase();
+    const t = escapeLikePattern(theme.toLowerCase());
     // match against joined themes string
-    clauses.push(sql`LOWER(array_to_string(${hackathons.themes}, ' ')) LIKE ${'%' + t + '%'}`);
+    clauses.push(sql`LOWER(array_to_string(${hackathons.themes}, ' ')) LIKE ${'%' + t + '%'} ESCAPE '\\'`);
   }
 
   if (q) {
-    const like = `%${q}%`;
-    clauses.push(sql`(${hackathons.title} ILIKE ${like} OR ${hackathons.description} ILIKE ${like} OR ${hackathons.organizerName} ILIKE ${like} OR array_to_string(${hackathons.themes}, ' ') ILIKE ${like})`);
+    const like = `%${escapeLikePattern(q)}%`;
+    clauses.push(sql`(${hackathons.title} ILIKE ${like} ESCAPE '\\' OR ${hackathons.description} ILIKE ${like} ESCAPE '\\' OR ${hackathons.organizerName} ILIKE ${like} ESCAPE '\\' OR array_to_string(${hackathons.themes}, ' ') ILIKE ${like} ESCAPE '\\')`);
   }
 
   if (clauses.length === 0) return null;
@@ -579,8 +583,12 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
     let where;
     let requestedStatus: DbHackathon['status'] | null;
+    let limit: number | null;
+    let offset: number;
 
     try {
+      limit = parseOptionalBoundedInt(url.searchParams.get('limit'), 'limit', 1, 100);
+      offset = parseOptionalBoundedInt(url.searchParams.get('offset'), 'offset', 0, 100_000) ?? 0;
       where = buildWhereClause(url.searchParams);
       requestedStatus = normalizeStatusFilter(url.searchParams.get('status'));
     } catch (err) {
@@ -592,13 +600,19 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       ? await db.select().from(hackathons).where(where)
       : await getHackathons();
 
-    const filtered = sortHackathons(rows, sort)
+    const allFiltered = sortHackathons(rows, sort)
       .map((row) => ({ row, status: getStatus(row) }))
       .filter(({ status }) => {
         if (requestedStatus && status.replace('-', '_') !== requestedStatus) return false;
         if (status === 'ended' && requestedStatus !== 'ended') return false;
         return true;
       });
+
+    const filtered = limit !== null
+      ? allFiltered.slice(offset, offset + limit)
+      : offset > 0
+        ? allFiltered.slice(offset)
+        : allFiltered;
 
     sendJson(res, 200, filtered.map(({ row, status }) => toApiHackathon(row, status)), origin);
 
@@ -666,6 +680,31 @@ server.listen(PORT, HOST, () => {
   console.info(`Internal endpoints available at /internal/* (requires INTERNAL_SECRET)`);
   console.info(`Health endpoints: /health, /crawler/status, /crawler/history, /crawler/metrics, /crawler/queue, /crawler/cache`);
 });
+
+function parseOptionalBoundedInt(
+  value: string | null,
+  parameter: string,
+  min: number,
+  max: number,
+): number | null {
+  if (value === null) return null;
+
+  const normalized = value.trim();
+  if (!normalized || !/^\d+$/.test(normalized)) {
+    throw new Error(
+      `Invalid ${parameter} parameter: must be an integer between ${min} and ${max}.`,
+    );
+  }
+
+  const parsed = Number(normalized);
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+    throw new Error(
+      `Invalid ${parameter} parameter: must be an integer between ${min} and ${max}.`,
+    );
+  }
+
+  return parsed;
+}
 
 let localSchedulerInterval: NodeJS.Timeout | null = null;
 if (process.env.LOCAL_SCHEDULER === 'true' && process.env.NODE_ENV !== 'production') {

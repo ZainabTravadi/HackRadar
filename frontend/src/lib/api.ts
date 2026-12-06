@@ -60,6 +60,10 @@ async function readErrorMessage(
 }
 
 export async function apiFetchJson<T>(path: string, init?: RequestInit): Promise<T> {
+  if (init?.signal?.aborted) {
+    throw init.signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+  }
+
   const controller = new AbortController();
   let timedOut = false;
 
