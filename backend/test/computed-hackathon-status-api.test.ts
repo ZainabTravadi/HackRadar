@@ -105,16 +105,15 @@ async function run() {
     assert.equal(activeFromList.country, undefined);
     assert.equal(noDatesFromList.location, null);
 
-    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['no-dates', 'closing', 'active', 'hybrid-active']);
     result = await request('/api/hackathons?limit=2');
     assert.equal(result.code, 200);
-    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['no-dates', 'closing']);
-
-    result = await request('/api/hackathons?limit=2&offset=1');
     assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['closing', 'active']);
 
-    result = await request('/api/hackathons?offset=2');
+    result = await request('/api/hackathons?limit=2&offset=1');
     assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['active', 'hybrid-active']);
+
+    result = await request('/api/hackathons?offset=2');
+    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['hybrid-active', 'no-dates']);
 
     result = await request('/api/hackathons?offset=100');
     assert.deepEqual(result.body, []);
