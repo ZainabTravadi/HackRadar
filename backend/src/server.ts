@@ -1,6 +1,8 @@
 import { handleHealthRoute } from './api/healthRoutes';
 import { handleCrawlerRoute } from './api/crawlerRoutes';
 import 'dotenv/config';
+import { handleHackathonRoute } from './api/hackathonRoutes';
+import { handleInitiativeConclusionRoute } from './api/initiativeConclusionRoutes';
 import { handleInitiativeApplicationRoute } from './api/handleInitiativeApplicationRoute';
 import { handleFellowshipRoute } from './api/handleFellowshipRoute';
 import { handleInternalCrawlerRoute } from './api/handleInternalCrawlerRoute';
@@ -9,35 +11,10 @@ import { createServer, type ServerResponse, type IncomingMessage } from 'node:ht
 import { URL } from 'node:url';
 
 
-import { db, getPool } from './db';
 import { consumePublicRateLimit, getClientIp, getRateLimitWindowSeconds } from './middleware/publicRateLimit';
-import { hackathons, type Hackathon as DbHackathon } from './db/schema';
-import { computeHackathonStatus, resolveHackathonDeadline } from './pipeline/status';
-import { parseHackathonSort, sortHackathons } from './utils/hackathonSorting';
-import { eq, count, sql } from 'drizzle-orm';
 import { isMaintainerBearer } from './utils/maintainerAuth';
 import { logPrivacySafeFailure } from './utils/safeLog';
 import { handleNotificationRoute } from './notificationRoutes';
-
-type ApiHackathon = {
-  slug: string;
-  title: string;
-  platform: string;
-  description: string;
-  imageUrl: string | null;
-  registrationDeadline: string | null;
-  submissionDeadline: string | null;
-  eventEndDate: string | null;
-  mode: string;
-  status: 'open' | 'closing-soon' | 'ended' | 'upcoming';
-  country?: string;
-  location: string | null;
-  prize?: string;
-  tags: string[];
-  organizer: string;
-  url: string;
-  updatedHoursAgo: number;
-};
 
 const PORT = Number(process.env.PORT || 3001);
 const HOST = '0.0.0.0';
@@ -48,67 +25,6 @@ const FRONTEND_ORIGINS = new Set([
 ].filter((value): value is string => Boolean(value)));
 const INTERNAL_SECRET = process.env.HACKRADAR_INTERNAL_SECRET || process.env.INTERNAL_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'dev-secret-change-in-production');
 const MAINTAINER_SECRET = process.env.HACKRADAR_MAINTAINER_SECRET || '';
-
-function toApiDate(value: Date | null): string | null {
-  return value && !Number.isNaN(value.getTime()) ? value.toISOString() : null;
-}
-
-function toApiHackathon(
-  row: DbHackathon,
-  computedStatus: 'open' | 'closing-soon' | 'ended' | 'upcoming' = getStatus(row),
-): ApiHackathon {
-  const updatedAt = row.updatedAt ?? row.scrapedAt ?? new Date();
-
-  return {
-    slug: row.slug,
-    title: row.title,
-    platform: toPlatformLabel(row.source),
-    description: row.description?.trim() || row.title,
-    imageUrl: row.imageUrl?.trim() || null,
-    registrationDeadline: toApiDate(row.registrationDeadline),
-    submissionDeadline: toApiDate(row.submissionDeadline),
-    eventEndDate: toApiDate(row.endDate),
-    mode: toModeLabel(row.mode),
-    status: computedStatus,
-    country: row.countryCode ?? undefined,
-    location: row.location ?? null,
-    prize: row.prizeDescription?.trim() || formatPrize(row.prizePool),
-    tags: Array.isArray(row.themes) ? row.themes.filter(Boolean) : [],
-    organizer: row.organizerName?.trim() || toPlatformLabel(row.source),
-    url: row.sourceUrl,
-    updatedHoursAgo: Math.max(0, Math.floor((Date.now() - updatedAt.getTime()) / 3_600_000)),
-  };
-}
-
-function toPlatformLabel(source: DbHackathon['source']): string {
-  const labels: Record<DbHackathon['source'], string> = {
-    devpost: 'Devpost', mlh: 'MLH', devfolio: 'Devfolio', unstop: 'Unstop', dorahacks: 'DoraHacks',
-    taikai: 'TAIKAI', hackerearth: 'HackerEarth', hack2skill: 'Hack2Skill', reskilll: 'Reskilll',
-    lablab: 'lablab.ai', ethglobal: 'ETHGlobal', angelhack: 'AngelHack', hackclub: 'Hack Club',
-    university: 'University', eventbrite: 'Eventbrite', luma: 'Luma', meetup: 'Meetup',
-    github: 'GitHub Events', reddit: 'Reddit', discord: 'Discord', telegram: 'Telegram',
-    linkedin: 'LinkedIn', twitter: 'X', facebook: 'Facebook', google: 'Google Events', manual: 'Manual',
-  };
-  return labels[source] ?? source;
-}
-
-function toModeLabel(mode: DbHackathon['mode']): string {
-  const labels: Record<DbHackathon['mode'], string> = { online: 'Online', in_person: 'In-person', hybrid: 'Hybrid', unknown: 'Unknown' };
-  return labels[mode];
-}
-
-function formatPrize(value: number | null): string | undefined {
-  if (value == null) return undefined;
-  return `$${Number(value).toLocaleString('en-US')}`;
-}
-
-function getStatus(row: DbHackathon): 'open' | 'closing-soon' | 'ended' | 'upcoming' {
-  return computeHackathonStatus({
-    registrationDeadline: row.registrationDeadline,
-    submissionDeadline: row.submissionDeadline,
-    eventEndDate: row.endDate,
-  }).replace('_', '-') as 'open' | 'closing-soon' | 'ended' | 'upcoming';
-}
 
 function isLocalOrigin(origin: string): boolean {
   return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) || /^https?:\/\/\[::1\](?::\d+)?$/.test(origin);
@@ -186,85 +102,10 @@ function parseBody(req: IncomingMessage, maxBytes = 32 * 1024): Promise<unknown>
   });
 }
 
-async function getHackathons(): Promise<DbHackathon[]> {
-  return db.select().from(hackathons);
-}
-
 async function getProductionScheduler() {
   const { productionScheduler } = await import('./crawler/core/productionScheduler');
   return productionScheduler;
 }
-function normalizeStatusFilter(status: string | null): DbHackathon['status'] | null {
-  const value = status?.toLowerCase().trim();
-  if (!value || value === 'all') return null;
-
-  const statusMap: Record<string, DbHackathon['status']> = {
-    open: 'open',
-    opening: 'open',
-    'closing-soon': 'closing_soon',
-    'closing soon': 'closing_soon',
-    closing_soon: 'closing_soon',
-    ended: 'ended',
-    upcoming: 'upcoming',
-    'not started': 'upcoming',
-  };
-
-  const normalized = Object.hasOwn(statusMap, value) ? statusMap[value] : undefined;
-  if (!normalized) throw new Error(`Invalid status parameter: ${status}`);
-
-  return normalized;
-}
-
-function escapeLikePattern(value: string): string {
-  return value.replace(/[\\%_]/g, '\\$&');
-}
-
-// Server-side filter builder: builds a WHERE expression using parameterized values
-function buildWhereClause(params: URLSearchParams) {
-  const clauses: any[] = [];
-  const q = params.get('q') || params.get('search');
-  const mode = params.get('mode');
-  const country = params.get('country');
-  const theme = params.get('theme');
-  const platform = params.get('platform') || params.get('source');
-
-  if (mode && mode !== 'all') {
-    const m = mode.toLowerCase().replace(/[-\s]/g, '_');
-    const allowedModes = ['online', 'in_person', 'hybrid', 'unknown'];
-    if (!allowedModes.includes(m)) throw new Error(`Invalid mode parameter: ${mode}`);
-    clauses.push(sql`${hackathons.mode} = ${m}`);
-  }
-
-  if (country) {
-    const lowered = `%${escapeLikePattern(country.toLowerCase())}%`;
-    clauses.push(sql`(LOWER(${hackathons.countryCode}) LIKE ${lowered} ESCAPE '\\' OR LOWER(${hackathons.location}) LIKE ${lowered} ESCAPE '\\')`);
-  }
-
-  if (platform) {
-    const p = platform.toLowerCase();
-    const allowed = [
-      'devpost', 'mlh', 'devfolio', 'unstop', 'dorahacks', 'taikai', 'hackerearth', 'hack2skill', 'reskilll', 'lablab', 'ethglobal', 'angelhack', 'hackclub', 'university', 'eventbrite', 'luma', 'meetup', 'github', 'reddit', 'discord', 'telegram', 'linkedin', 'twitter', 'facebook', 'google', 'manual'
-    ];
-    if (!allowed.includes(p)) throw new Error(`Invalid source/platform parameter: ${platform}`);
-    clauses.push(sql`${hackathons.source} = ${p}`);
-  }
-
-  if (theme) {
-    const t = escapeLikePattern(theme.toLowerCase());
-    // match against joined themes string
-    clauses.push(sql`LOWER(array_to_string(${hackathons.themes}, ' ')) LIKE ${'%' + t + '%'} ESCAPE '\\'`);
-  }
-
-  if (q) {
-    const like = `%${escapeLikePattern(q)}%`;
-    clauses.push(sql`(${hackathons.title} ILIKE ${like} ESCAPE '\\' OR ${hackathons.description} ILIKE ${like} ESCAPE '\\' OR ${hackathons.organizerName} ILIKE ${like} ESCAPE '\\' OR array_to_string(${hackathons.themes}, ' ') ILIKE ${like} ESCAPE '\\')`);
-  }
-
-  if (clauses.length === 0) return null;
-  // combine clauses with AND
-  return clauses.reduce((acc, c) => (acc ? sql`${acc} AND ${c}` : c), null as any);
-}
-
 function checkInternalAuth(req: IncomingMessage): boolean {
   if (!INTERNAL_SECRET) {
     return false;
@@ -306,18 +147,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   if (await handleInternalCrawlerRoute(req, res, url, origin, sendJson, checkInternalAuth)) return;
 
-  if (url.pathname === '/internal/initiatives/community-contributors/conclude' && req.method === 'POST') {
-    if (!checkMaintainerAuth(req)) { sendJson(res, 401, { error: 'Unauthorized' }, origin); return; }
-    const result = await getPool().query(
-      `UPDATE initiatives SET status = 'concluded', concluded_at = now(), updated_at = now()
-       WHERE slug = 'community-contributors' AND status = 'active' AND concluded_at IS NULL
-       RETURNING id`,
-    );
-    if (result.rowCount !== 1) { sendJson(res, 409, { error: 'Initiative missing or already concluded.' }, origin); return; }
-    console.info(JSON.stringify({ event: 'initiative_concluded', initiative: 'community-contributors' }));
-    sendJson(res, 200, { concluded: true }, origin);
-    return;
-  }
+  if (await handleInitiativeConclusionRoute(req, res, url, origin, sendJson, checkMaintainerAuth)) return;
 
   if (await handleHealthRoute(req, res, url, origin, sendJson)) return;
 
@@ -354,73 +184,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   if (await handleFellowshipRoute(req, res, url, origin, sendJson, checkInternalAuth, parseBody)) return;
 
-  if (url.pathname === '/api/hackathons') {
-    const sortValue = url.searchParams.get('sort');
-    const sort = parseHackathonSort(sortValue);
-
-    if (!sort) {
-      sendJson(res, 400, { error: `Invalid sort parameter: ${sortValue}` }, origin);
-      return;
-    }
-
-    let where;
-    let requestedStatus: DbHackathon['status'] | null;
-    let limit: number | null;
-    let offset: number;
-
-    try {
-      limit = parseOptionalBoundedInt(url.searchParams.get('limit'), 'limit', 1, 100);
-      offset = parseOptionalBoundedInt(url.searchParams.get('offset'), 'offset', 0, 100_000) ?? 0;
-      where = buildWhereClause(url.searchParams);
-      requestedStatus = normalizeStatusFilter(url.searchParams.get('status'));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Invalid parameters';
-      sendJson(res, 400, { error: message }, origin);
-      return;
-    }
-    const rows: DbHackathon[] = where
-      ? await db.select().from(hackathons).where(where)
-      : await getHackathons();
-
-    const allFiltered = sortHackathons(rows, sort)
-      .map((row) => ({ row, status: getStatus(row) }))
-      .filter(({ status }) => {
-        if (requestedStatus && status.replace('-', '_') !== requestedStatus) return false;
-        if (status === 'ended' && requestedStatus !== 'ended') return false;
-        return true;
-      });
-
-    const filtered = limit !== null
-      ? allFiltered.slice(offset, offset + limit)
-      : offset > 0
-        ? allFiltered.slice(offset)
-        : allFiltered;
-
-    sendJson(res, 200, filtered.map(({ row, status }) => toApiHackathon(row, status)), origin);
-
-    return;
-  }
+  if (await handleHackathonRoute(req, res, url, origin, sendJson)) return;
 
   if (await handleInitiativeApplicationRoute(req, res, url, origin, sendJson, parseBody)) return;
-
-  const match = url.pathname.match(/^\/api\/hackathons\/([^/]+)$/);
-  if (match) {
-    let slug: string;
-    try {
-      slug = decodeURIComponent(match[1]);
-    } catch {
-      sendJson(res, 400, { error: 'Malformed URL path encoding' }, origin);
-      return;
-    }
-    const [row] = await db
-      .select()
-      .from(hackathons)
-      .where(eq(hackathons.slug, slug))
-      .limit(1);
-    if (!row) { sendJson(res, 404, { error: 'Not found' }, origin); return; }
-    sendJson(res, 200, toApiHackathon(row), origin);
-    return;
-  }
 
   sendJson(res, 404, { error: 'Not found' }, origin);
 }
@@ -430,31 +196,6 @@ server.listen(PORT, HOST, () => {
   console.info(`Internal endpoints available at /internal/* (requires INTERNAL_SECRET)`);
   console.info(`Health endpoints: /health, /crawler/status, /crawler/history, /crawler/metrics, /crawler/queue, /crawler/cache`);
 });
-
-function parseOptionalBoundedInt(
-  value: string | null,
-  parameter: string,
-  min: number,
-  max: number,
-): number | null {
-  if (value === null) return null;
-
-  const normalized = value.trim();
-  if (!normalized || !/^\d+$/.test(normalized)) {
-    throw new Error(
-      `Invalid ${parameter} parameter: must be an integer between ${min} and ${max}.`,
-    );
-  }
-
-  const parsed = Number(normalized);
-  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
-    throw new Error(
-      `Invalid ${parameter} parameter: must be an integer between ${min} and ${max}.`,
-    );
-  }
-
-  return parsed;
-}
 
 let localSchedulerInterval: NodeJS.Timeout | null = null;
 if (process.env.LOCAL_SCHEDULER === 'true' && process.env.NODE_ENV !== 'production') {
