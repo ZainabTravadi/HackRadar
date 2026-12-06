@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 
 import Leaderboard from "@/pages/Leaderboard";
@@ -132,10 +132,40 @@ describe("community pages", () => {
   });
 
   it("renders leaderboard error state", () => {
-    leaderboardState.isError = true;
-    renderWithRouter(<Leaderboard />);
+  leaderboardState.isError = true;
+  renderWithRouter(<Leaderboard />);
 
-    expect(screen.getByText(/could not be loaded/i)).toBeInTheDocument();
+  expect(screen.getAllByText(/could not be loaded/i)).toHaveLength(2);
+  });
+
+  it("renders an error state in the podium when leaderboard request fails", () => {
+  leaderboardState.isError = true;
+  renderWithRouter(<Leaderboard />);
+
+  const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
+
+  expect(podium).not.toBeNull();
+  expect(podium).toHaveTextContent(/could not be loaded/i);
+  expect(podium).not.toHaveTextContent(/No Fellowship points yet/i);
+  });
+
+  it("retries leaderboard fetch from the podium error state", () => {
+  leaderboardState.isError = true;
+  const refetch = vi.fn();
+  leaderboardState.refetch = refetch;
+
+  renderWithRouter(<Leaderboard />);
+
+  const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
+  expect(podium).not.toBeNull();
+
+  const retryButton = within(podium as HTMLElement).getByRole("button", {
+    name: /try again/i,
+  });
+
+  fireEvent.click(retryButton);
+
+  expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it("renders leaderboard loading state", () => {
