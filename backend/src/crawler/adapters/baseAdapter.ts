@@ -150,7 +150,7 @@ export abstract class BaseAdapter implements SourceAdapter {
             continue;
           }
           if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
-          const outcome = await this.persistListing(normalized, signal);
+          const outcome = await this.persistListing(normalized, signal, item);
           seen.add(identity);
           if (outcome === 'new') newItems += 1;
           else updatedItems += 1;
@@ -213,7 +213,7 @@ export abstract class BaseAdapter implements SourceAdapter {
 
   // Insert against the database identity first so concurrent crawls cannot both
   // count the same listing as new. Preserve unrelated fields on existing listings.
-  protected async persistListing(item: NewHackathon, signal?: AbortSignal): Promise<'new' | 'updated'> {
+  protected async persistListing(item: NewHackathon, signal?: AbortSignal, sourceItem?: RawHackathon): Promise<'new' | 'updated'> {
     const insert = (value: NewHackathon) => {
       signal?.throwIfAborted();
       return db.insert(hackathons).values(value).onConflictDoNothing({
@@ -235,14 +235,60 @@ export abstract class BaseAdapter implements SourceAdapter {
     }
     if (inserted.length) return 'new';
 
+    // Refresh only fields owned by the upstream source. An explicit null clears
+    // nullable source data, while undefined means the partial scrape omitted it.
+    // Keep identity, locally curated, deduplication, and crawl metadata untouched.
+    const sourceOwnedFields = [
+      'sourceUrl',
+      'title',
+      'description',
+      'imageUrl',
+      'organizerName',
+      'registrationDeadline',
+      'submissionDeadline',
+      'startDate',
+      'endDate',
+      'mode',
+      'status',
+      'themes',
+      'location',
+      'prizePool',
+      'prizeType',
+      'prizeDescription',
+      'participantCount',
+    ] as const satisfies readonly (keyof NewHackathon)[];
+    const sourceFieldByColumn: Partial<Record<keyof NewHackathon, keyof RawHackathon>> = {
+      imageUrl: 'imageUrl',
+      organizerName: 'organizerName',
+      registrationDeadline: 'registrationDeadline',
+      submissionDeadline: 'submissionDeadline',
+      startDate: 'startDate',
+      endDate: 'endDate',
+      location: 'locationText',
+      prizePool: 'prizeText',
+      prizeType: 'prizeText',
+      prizeDescription: 'prizeText',
+      participantCount: 'participantCount',
+    };
+    const refresh: Partial<NewHackathon> = {};
+    for (const field of sourceOwnedFields) {
+      const sourceField = sourceFieldByColumn[field];
+      if (sourceItem && sourceField && sourceItem[sourceField] === undefined) {
+        if (item.source === 'unstop' && field === 'registrationDeadline') {
+          refresh.registrationDeadline = null;
+        }
+        continue;
+      }
+      if (item[field] !== undefined) {
+        Object.assign(refresh, { [field]: item[field] });
+      } else if (item.source === 'unstop' && field === 'registrationDeadline') {
+        refresh.registrationDeadline = null;
+      }
+    }
+
     signal?.throwIfAborted();
     await db.update(hackathons)
-      .set({
-        updatedAt: new Date(),
-        rawData: item.rawData ?? null,
-        // Clear deadlines previously inferred from Unstop's update timestamp.
-        ...(item.source === 'unstop' && { registrationDeadline: item.registrationDeadline ?? null }),
-      })
+      .set({ ...refresh, updatedAt: new Date(), rawData: item.rawData ?? null })
       .where(and(eq(hackathons.source, item.source), eq(hackathons.sourceId, item.sourceId)));
     return 'updated';
   }
@@ -349,7 +395,7 @@ export abstract class BaseAdapter implements SourceAdapter {
             continue;
           }
           if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
-          const outcome = await this.persistListing(normalized, signal);
+          const outcome = await this.persistListing(normalized, signal, item);
           seen.add(identity);
           if (outcome === 'new') newItems += 1;
           else updatedItems += 1;
