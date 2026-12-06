@@ -38,5 +38,6 @@ import './cache-refresh-status.test';
 import '../src/crawler/adapters/taikai/adapter.test';
 import './deadline-alert-query.test';
 import './deadline-alert-pagination.test';
+import './participant-count-validation.test';
 import '../src/crawler/core/sourceLink.test';
 import './crawler-parser-link-hosts.test';
