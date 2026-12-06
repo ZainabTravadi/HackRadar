@@ -1,4 +1,4 @@
-﻿import type { NewHackathon } from '../db/schema';
+import type { NewHackathon } from '../db/schema';
 import { cleanHackathonDescription, cleanHackathonTitle, extractQualityHints, inferHackathonOrganizer } from './qualityCleanup';
 import { computeHackathonStatus } from './status';
 
@@ -126,7 +126,7 @@ const HYBRID_KEYWORDS = [
 
 const TITLE_PREFIX_PATTERNS = [
   /^(?:view|save this event|share this event|sales end soon|just added|tomorrow at|today at|this weekend|this week|next week|next weekend|starting soon)\b/i,
-  /^(?:tomorrow|today|this weekend|this week|next week|next weekend)\s+at\b[^|â€¢\-:]*?(?:[|â€¢\-:]\s*)?/i,
+  /^(?:tomorrow|today|this weekend|this week|next week|next weekend)\s+at\b[^|•\-:]*?(?:[|•\-:]\s*)?/i,
 ];
 
 const GENERIC_DESCRIPTION_TERMS = [
@@ -328,7 +328,7 @@ function cleanTitleText(value: string): string {
 
   const normalized = cleaned.replace(/\s+/g, ' ').trim();
   const segments = normalized
-    .split(/(?:\s*[|â€¢:-]\s*|\s{2,})/)
+    .split(/(?:\s*[|•:-]\s*|\s{2,})/)
     .map((segment) => segment.trim())
     .filter(Boolean);
 
@@ -341,10 +341,10 @@ function cleanTitleText(value: string): string {
     title = title.replace(pattern, '').trim();
   }
 
-  title = title.replace(/^(?:view|save this event|share this event|sales end soon|just added|tomorrow at|today at|this weekend|this week|next week|next weekend|starting soon)\b[\s:â€¢|-]*/i, '').trim();
+  title = title.replace(/^(?:view|save this event|share this event|sales end soon|just added|tomorrow at|today at|this weekend|this week|next week|next weekend|starting soon)\b[\s:•|-]*/i, '').trim();
   title = title.replace(/^(?:at|on|for)\b/i, '').trim();
-  title = title.replace(/^[\sâ€¢|:\-]+/, '').trim();
-  title = title.replace(/[|â€¢\-]+$/, '').trim();
+  title = title.replace(/^[\s•|:\-]+/, '').trim();
+  title = title.replace(/[|•\-]+$/, '').trim();
   return title.replace(/\s+/g, ' ').trim();
 }
 
@@ -358,8 +358,8 @@ function cleanDescriptionText(value: string): string {
     .replace(/\s+/g, ' ')
     .replace(/^(?:view|save this event|share this event|sales end soon|just added|tomorrow at|today at)\b/i, '')
     .replace(/\s+/g, ' ')
-    .replace(/^[\sâ€¢|:\-]+/, '')
-    .replace(/[\sâ€¢|:\-]+$/, '')
+    .replace(/^[\s•|:\-]+/, '')
+    .replace(/[\s•|:\-]+$/, '')
     .trim();
 }
 
@@ -407,19 +407,19 @@ function buildMeaningfulDescription(
     : normalizedTitle || 'Hackathon opportunity';
 
   if (location && !summary.includes(location)) {
-    summary = `${summary} â€¢ ${location}`;
+    summary = `${summary} • ${location}`;
   }
 
   if (participantCount && participantCount > 0 && !summary.includes(formatParticipantCount(participantCount))) {
-    summary = `${summary} â€¢ ${formatParticipantCount(participantCount)}`;
+    summary = `${summary} • ${formatParticipantCount(participantCount)}`;
   }
 
   if (mode !== 'unknown' && !summary.includes(formatModeLabel(mode))) {
-    summary = `${summary} â€¢ ${formatModeLabel(mode)}`;
+    summary = `${summary} • ${formatModeLabel(mode)}`;
   }
 
   if (organizer && !summary.includes(organizer)) {
-    summary = `${summary} â€¢ Hosted by ${organizer}`;
+    summary = `${summary} • Hosted by ${organizer}`;
   }
 
   return summary.slice(0, 500);
@@ -562,4 +562,3 @@ function toIntegerOrNull(value: number | undefined): number | null {
 
   return Math.trunc(value);
 }
-
