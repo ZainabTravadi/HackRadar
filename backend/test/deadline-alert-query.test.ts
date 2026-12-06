@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 
 const source = readFileSync(
-  new URL('../src/services/deadlineAlerts.ts', import.meta.url),
+  join(__dirname, '../src/services/deadlineAlerts.ts'),
   'utf8',
 );
 
