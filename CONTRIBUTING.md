@@ -60,6 +60,10 @@ The Join page on the site also accepts broader interest areas such as outreach, 
 5. The workflow will only assign the issue if it is still unassigned and eligible for contributor ownership.
 6. If someone else already owns the issue, the workflow will leave a clear comment and keep the current assignment intact.
 
+### Five active issue assignments
+
+Every contributor may have up to five assigned open issues across the repository at a time. This limit applies regardless of issue track, labels, or contribution history. Closed issues, unassigned issues, and pull requests do not count. Closing an assigned issue or being unassigned from it immediately frees a slot; reopening an assigned issue makes it count again. GitHub Actions checks the current issue assignments when an issue is assigned or claimed.
+
 ## 6. 72-hour ownership rule
 
 When an issue is assigned to a contributor, they have 72 hours to open a PR that shows real progress.

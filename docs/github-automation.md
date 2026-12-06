@@ -14,13 +14,24 @@ HackRadar uses GitHub-native workflows to keep contributor work organized and ma
 
 ## `issues.yml`
 
-- Purpose: ensure labels exist, apply canonical labels, detect duplicates, and auto-assign issue creators.
-- Trigger: `issues` opened, reopened, edited, plus `issue_comment` created for `/claim` and `/assign`.
+- Purpose: ensure labels exist, apply canonical labels, detect duplicates, auto-assign issue creators, and process `/claim` and `/assign`.
+- Trigger: `issues` opened, reopened, or edited, plus `issue_comment` created.
 - Permissions: `contents: read`, `issues: write`.
 - What it changes: labels, comments, and assignees on issues.
-- Behavior: contribution issues that are open and unassigned gain the `up-for-grabs` label; issue creators are auto-assigned when appropriate; contributors can claim via `/assign` or `/claim` if the issue is eligible and unclaimed.
-- Failure behavior: logs permission failures and leaves the issue open.
+- Behavior: contribution issues that are open and unassigned gain the `up-for-grabs` label; issue creators are auto-assigned when appropriate; contributors can claim via `/assign` or `/claim` if the issue is eligible and unclaimed. These claim and auto-assignment paths check the contributor's current repository-wide open issue assignments before assigning.
+- Concurrency: runs are grouped by the claim commenter or issue creator, with cancellation disabled, so same-contributor claim and auto-assignment checks are serialized.
 - Debugging: inspect the workflow logs and the event payload. The shared logic lives in `scripts/hackradar-contributor-automation.mjs`.
+
+## `assignment-limit.yml`
+
+- Purpose: enforce a maximum of five active open issue assignments for every contributor.
+- Trigger: `issues` assigned.
+- Permissions: `contents: read`, `issues: write` (`issues: write` includes read access).
+- What it changes: removes only the triggering assignee when the current active assignment count exceeds five, then posts a marked explanatory comment. It never closes the issue or changes labels or descriptions.
+- Counting: reads the current GitHub state through the paginated issues API, counting only open issues assigned to the contributor. Pull requests, closed issues, and unassigned issues are excluded. Closing or unassigning an issue releases a slot naturally; reopening an assigned issue makes it count again.
+- Concurrency: assignment-only runs are grouped by assignee with cancellation disabled. Separating this from other issue/comment events prevents unrelated pending runs from replacing an assignment check.
+- Failure behavior: API errors are visible in the workflow logs. If assignment state or the count cannot be verified, the workflow attempts to remove the triggering assignee as a precaution and fails; cleanup errors are included in the failure. Duplicate notifications are suppressed with an HTML comment marker.
+- Repository setting: GitHub Actions must be enabled, and the repository's Actions setting for `GITHUB_TOKEN` must permit the workflow's declared `issues: write` permission. This is required to inspect assignments, remove an assignee, and post the notice.
 
 ## `pr-labels.yml`
 
