@@ -20,9 +20,9 @@ import { distributedLockService } from './crawler/core/distributedLock';
 import { sourceIntervalService } from './crawler/core/sourceIntervals';
 import { crawlQueueService } from './crawler/core/queueService';
 import { crawlerMetrics, cacheRefreshStatus } from './db/schema';
-import { computeHackathonStatus, resolveHackathonDeadline } from './pipeline/status';
-import { parseHackathonSort, sortHackathons } from './utils/hackathonSorting';
-import { eq, desc, count, sql } from 'drizzle-orm';
+import { computeHackathonStatus } from './pipeline/status';
+import { parseHackathonSort } from './utils/hackathonSorting';
+import { eq, desc, count, sql, and } from 'drizzle-orm';
 import { InitiativeSubmissionError, submitInitiativeApplication } from './services/initiativeApplications';
 import { completeCrawlJobRun, startCrawlJobRun } from './services/crawlJobRuns';
 import { isMaintainerBearer } from './utils/maintainerAuth';
@@ -203,9 +203,6 @@ function parseBody(req: IncomingMessage, maxBytes = 32 * 1024): Promise<unknown>
   });
 }
 
-async function getHackathons(): Promise<DbHackathon[]> {
-  return db.select().from(hackathons);
-}
 
 async function getProductionScheduler() {
   const { productionScheduler } = await import('./crawler/core/productionScheduler');
@@ -596,25 +593,33 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       sendJson(res, 400, { error: message }, origin);
       return;
     }
-    const rows: DbHackathon[] = where
-      ? await db.select().from(hackathons).where(where)
-      : await getHackathons();
-
-    const allFiltered = sortHackathons(rows, sort)
-      .map((row) => ({ row, status: getStatus(row) }))
-      .filter(({ status }) => {
-        if (requestedStatus && status.replace('-', '_') !== requestedStatus) return false;
-        if (status === 'ended' && requestedStatus !== 'ended') return false;
-        return true;
-      });
-
-    const filtered = limit !== null
-      ? allFiltered.slice(offset, offset + limit)
-      : offset > 0
-        ? allFiltered.slice(offset)
-        : allFiltered;
-
-    sendJson(res, 200, filtered.map(({ row, status }) => toApiHackathon(row, status)), origin);
+    const now = new Date();
+    const cutoff = new Date(now.getTime() + 3 * 86_400_000);
+    const deadline = sql`coalesce(${hackathons.registrationDeadline}, ${hackathons.submissionDeadline}, ${hackathons.endDate})`;
+    const computedStatus = sql`case
+      when ${deadline} is null then 'upcoming'
+      when ${deadline} < ${now.toISOString()} then 'ended'
+      when ${deadline} <= ${cutoff.toISOString()} then 'closing_soon'
+      else 'open' end`;
+    const statusCondition = requestedStatus
+      ? sql`${computedStatus} = ${requestedStatus}`
+      : sql`${computedStatus} <> 'ended'`;
+    const order = sort === 'newest'
+      ? sql`${hackathons.updatedAt} desc nulls last`
+      : sort === 'name-asc'
+        ? sql`lower(${hackathons.title}) asc`
+        : sort === 'name-desc'
+          ? sql`lower(${hackathons.title}) desc`
+          : sort === 'deadline-latest'
+            ? sql`${deadline} desc nulls last`
+            : sql`${deadline} asc nulls last`;
+    const query = db.select().from(hackathons)
+      .where(and(where ?? undefined, statusCondition))
+      .orderBy(order, sql`${hackathons.slug} asc`).$dynamic();
+    if (limit !== null) query.limit(limit);
+    if (offset > 0) query.offset(offset);
+    const rows = await query;
+    sendJson(res, 200, rows.map((row) => toApiHackathon(row)), origin);
 
     return;
   }
