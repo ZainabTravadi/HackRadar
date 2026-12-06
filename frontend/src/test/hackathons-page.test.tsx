@@ -3,15 +3,16 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Hackathons from "../pages/Hackathons";
+import { reconcileSavedSearches, type SavedSearch } from "../data/savedSearches";
 
-const mockState = vi.hoisted(() => ({ empty: false, query: "" }));
+const mockState = vi.hoisted(() => ({ empty: false, isLoading: false, noData: false, error: null as Error | null, retainData: false, query: "" }));
 
 vi.mock("../data/hackathons", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../data/hackathons")>();
   return {
     ...actual,
     useHackathons: (filters: { query: string }) => (mockState.query = filters.query, {
-      data: mockState.empty ? [] : [
+      data: mockState.isLoading || mockState.noData || (mockState.error && !mockState.retainData) ? undefined : mockState.empty ? [] : [
         {
           slug: "alpha",
           title: "Alpha Hackathon",
@@ -29,8 +30,8 @@ vi.mock("../data/hackathons", async (importOriginal) => {
           updatedHoursAgo: 1,
         },
       ],
-      isLoading: false,
-      error: null,
+      isLoading: mockState.isLoading,
+      error: mockState.error,
       refetch: vi.fn(),
     }),
   };
@@ -39,8 +40,110 @@ vi.mock("../data/hackathons", async (importOriginal) => {
 describe("Hackathons sorting control", () => {
   afterEach(() => {
     mockState.empty = false;
+    mockState.isLoading = false;
+    mockState.noData = false;
+    mockState.error = null;
+    mockState.retainData = false;
     localStorage.clear();
     vi.restoreAllMocks();
+  });
+
+  const makeSavedSearch = (id: string, name: string): SavedSearch => ({
+    id,
+    name,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    filters: { query: "", mode: "all", theme: "all", status: "all", country: "all", sort: "closing" },
+  });
+
+  it("merges independent searches created in two tabs", () => {
+    const first = makeSavedSearch("first", "First");
+    const second = makeSavedSearch("second", "Second");
+    const result = reconcileSavedSearches([], [first], [second]);
+    expect(result.conflict).toBe(false);
+    expect(result.searches).toEqual([second, first]);
+  });
+
+  it("preserves a remote rename when a stale tab also renames the same search", () => {
+    const original = makeSavedSearch("shared", "Original");
+    const local = { ...original, name: "Local rename" };
+    const remote = { ...original, name: "Remote rename" };
+    const result = reconcileSavedSearches([original], [local], [remote]);
+    expect(result.conflict).toBe(true);
+    expect(result.searches).toEqual([remote]);
+  });
+
+  it("merges independent rename and filter edits to the same search", () => {
+    const original = makeSavedSearch("shared", "Original");
+    const local = { ...original, name: "Local rename" };
+    const remote = { ...original, filters: { ...original.filters, query: "Rust" } };
+    const result = reconcileSavedSearches([original], [local], [remote]);
+    expect(result.conflict).toBe(false);
+    expect(result.searches).toEqual([
+      { ...remote, name: "Local rename" },
+    ]);
+  });
+
+  it("preserves a remote edit when a stale tab tries to delete it", () => {
+    const original = makeSavedSearch("shared", "Original");
+    const remote = { ...original, name: "Renamed elsewhere" };
+    const result = reconcileSavedSearches([original], [], [remote]);
+    expect(result.conflict).toBe(true);
+    expect(result.searches).toEqual([remote]);
+  });
+
+  it("preserves a remote deletion when a stale tab edits the search", () => {
+    const original = makeSavedSearch("shared", "Original");
+    const local = { ...original, name: "Stale rename" };
+    const result = reconcileSavedSearches([original], [local], []);
+    expect(result.conflict).toBe(true);
+    expect(result.searches).toEqual([]);
+  });
+
+  it("updates saved searches in both views after a cross-tab storage event", async () => {
+    const firstView = render(
+      <MemoryRouter>
+        <Hackathons />
+      </MemoryRouter>,
+    );
+    const secondView = render(
+      <MemoryRouter>
+        <Hackathons />
+      </MemoryRouter>,
+    );
+
+    const remoteSearch = makeSavedSearch("remote", "Remote search");
+    const newValue = JSON.stringify([remoteSearch]);
+    localStorage.setItem("hackradar:saved-searches", newValue);
+
+    fireEvent(
+      window,
+      new StorageEvent("storage", {
+        key: "hackradar:saved-searches",
+        newValue,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("button", { name: "Apply Remote search" })).toHaveLength(2);
+    });
+
+    firstView.unmount();
+    secondView.unmount();
+  });
+
+  it("reports a conflict and preserves the latest value when a stale tab renames a search", () => {
+    const original = makeSavedSearch("shared", "Original");
+    const remote = { ...original, name: "Remote rename" };
+    localStorage.setItem("hackradar:saved-searches", JSON.stringify([original]));
+    vi.spyOn(window, "prompt").mockReturnValueOnce("Local rename");
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+
+    localStorage.setItem("hackradar:saved-searches", JSON.stringify([remote]));
+    fireEvent.click(screen.getByRole("button", { name: "Rename Original" }));
+
+    expect(screen.getByRole("button", { name: "Apply Remote rename" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/latest value was kept/i);
+    expect(JSON.parse(localStorage.getItem("hackradar:saved-searches") ?? "[]")).toEqual([remote]);
   });
 
   it("saves, reapplies, renames and removes a search", async () => {
@@ -188,5 +291,127 @@ describe("Hackathons sorting control", () => {
 
     expect(screen.getByRole("heading", { name: "No hackathons found" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Clear search and filters" })).toBeInTheDocument();
+  });
+
+  it("exposes pressed state on quick-filter chips and updates it on selection", () => {
+    render(
+      <MemoryRouter>
+        <Hackathons />
+      </MemoryRouter>,
+    );
+
+    const allModes = screen.getByRole("button", { name: "All modes" });
+    const online = screen.getByRole("button", { name: "Online" });
+    const allStatus = screen.getByRole("button", { name: "All status" });
+    const open = screen.getByRole("button", { name: "Open" });
+    const upcoming = screen.getByRole("button", { name: "Upcoming" });
+
+    expect(allModes).toHaveAttribute("aria-pressed", "true");
+    expect(online).toHaveAttribute("aria-pressed", "false");
+    expect(allStatus).toHaveAttribute("aria-pressed", "true");
+    expect(open).toHaveAttribute("aria-pressed", "false");
+    expect(upcoming).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(online);
+    expect(online).toHaveAttribute("aria-pressed", "true");
+    expect(allModes).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(open);
+    expect(open).toHaveAttribute("aria-pressed", "true");
+    expect(allStatus).toHaveAttribute("aria-pressed", "false");
+    expect(online).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(allModes);
+    expect(allModes).toHaveAttribute("aria-pressed", "true");
+    expect(online).toHaveAttribute("aria-pressed", "false");
+    expect(open).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(allStatus);
+    expect(allStatus).toHaveAttribute("aria-pressed", "true");
+    expect(open).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(upcoming);
+    expect(upcoming).toHaveAttribute("aria-pressed", "true");
+    expect(allStatus).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("provides distinct accessible names for discovery search and mobile filter selects", () => {
+    render(
+      <MemoryRouter>
+        <Hackathons />
+      </MemoryRouter>,
+    );
+
+    const searchInput = screen.getByRole("textbox", { name: "Search hackathons" });
+    expect(searchInput).toHaveAttribute("placeholder", "Search by title, theme, organizer, or keyword...");
+
+    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+
+    expect(screen.getByRole("combobox", { name: "Mode" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Theme" })).toBeInTheDocument();
+    const status = screen.getByRole("combobox", { name: "Status" });
+    expect(status).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Country" })).toBeInTheDocument();
+    fireEvent.click(status);
+    expect(screen.getByRole("option", { name: "Upcoming" })).toBeInTheDocument();
+  });
+
+  it("hides the result count while loading", () => {
+    mockState.isLoading = true;
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("Loading live hackathons...")).toBeInTheDocument();
+    expect(screen.queryByText(/0\s*hackathons/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Showing$/i)).not.toBeInTheDocument();
+  });
+
+  it("hides the result count when the request fails", () => {
+    mockState.error = new Error("Request failed");
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("Failed to load live hackathons.")).toBeInTheDocument();
+    expect(screen.queryByText(/0\s*hackathons/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Showing$/i)).not.toBeInTheDocument();
+  });
+
+  it("does not show a count when a query has no data and is not fetching", () => {
+    mockState.noData = true;
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("Loading live hackathons...")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "No hackathons found" })).not.toBeInTheDocument();
+    expect(screen.queryByText("0 hackathons")).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 0 hackathons")).not.toBeInTheDocument();
+  });
+
+  it("hides both counts when a refetch fails with cached data", () => {
+    mockState.error = new Error("Request failed");
+    mockState.retainData = true;
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("Failed to load live hackathons.")).toBeInTheDocument();
+    expect(screen.queryByText("1 hackathons")).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 1 hackathons")).not.toBeInTheDocument();
+  });
+
+  it("hides the previous count while a changed search is being debounced", async () => {
+    mockState.empty = true;
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("0 hackathons")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Search by title, theme, organizer, or keyword..."), { target: { value: "AI" } });
+    expect(screen.queryByText("0 hackathons")).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 0 hackathons")).not.toBeInTheDocument();
+    await waitFor(() => expect(mockState.query).toBe("AI"));
+    expect(await screen.findByText("0 hackathons")).toBeInTheDocument();
+  });
+
+  it("shows the zero result count when a query succeeds with no matches", () => {
+    mockState.empty = true;
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "No hackathons found" })).toBeInTheDocument();
+    expect(screen.getAllByText(/0\s*hackathons/i)).toHaveLength(1);
+    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 0 hackathons")).toBeInTheDocument();
+  });
+
+  it("shows the non-zero result count when a query succeeds with results", () => {
+    render(<MemoryRouter><Hackathons /></MemoryRouter>);
+    expect(screen.getByText("1 hackathons")).toBeInTheDocument();
+    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 1 hackathons")).toBeInTheDocument();
   });
 });

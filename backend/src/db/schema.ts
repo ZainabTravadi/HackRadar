@@ -273,7 +273,7 @@ export const cacheRefreshStatus = pgTable('cache_refresh_status', {
   cacheType: text('cache_type').notNull().unique(), // 'statistics', 'homepage_counters', 'search_cache', 'aggregated_filters'
   lastRefreshedAt: timestamp('last_refreshed_at', { withTimezone: true }).notNull().defaultNow(),
   lastSuccessfulAt: timestamp('last_successful_at', { withTimezone: true }),
-  status: text('status').notNull().default('pending'), // 'pending', 'refreshing', 'completed', 'failed'
+  status: text('status').notNull().default('pending'), // 'pending', 'refreshing', 'completed', 'failed', 'unsupported'
   errorMessage: text('error_message'),
   itemsRefreshed: integer('items_refreshed').notNull().default(0),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
