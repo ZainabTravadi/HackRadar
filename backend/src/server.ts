@@ -573,38 +573,6 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (url.pathname === '/api/hackathons') {
-    const limitValue = url.searchParams.get('limit');
-    const offsetValue = url.searchParams.get('offset');
-
-    const parsePaginationInteger = (
-      value: string | null,
-      name: string,
-      minimum: number,
-      maximum: number,
-    ): number | null => {
-      if (value === null) return null;
-      if (!/^\d+$/.test(value)) throw new Error(`Invalid ${name} parameter`);
-
-      const parsed = Number(value);
-      if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) {
-        throw new Error(`Invalid ${name} parameter`);
-      }
-
-      return parsed;
-    };
-
-    let limit: number | null;
-    let offset: number | null;
-
-    try {
-      limit = parsePaginationInteger(limitValue, 'limit', 1, 100);
-      offset = parsePaginationInteger(offsetValue, 'offset', 0, Number.MAX_SAFE_INTEGER);
-    } catch (error) {
-      sendJson(res, 400, {
-        error: error instanceof Error ? error.message : 'Invalid pagination parameters',
-      }, origin);
-      return;
-    }
     const sortValue = url.searchParams.get('sort');
     const sort = parseHackathonSort(sortValue);
 
@@ -640,7 +608,6 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         return true;
       });
 
- fix/current-computed-status-deadline-alerts
     const filtered = limit !== null
       ? allFiltered.slice(offset, offset + limit)
       : offset > 0
@@ -649,11 +616,6 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
     sendJson(res, 200, filtered.map(({ row, status }) => toApiHackathon(row, status)), origin);
 
-    const paginated = limit === null && offset === null
-      ? filtered
-      : filtered.slice(offset ?? 0, limit === null ? undefined : (offset ?? 0) + limit);
-
-    sendJson(res, 200, paginated.map(({ row, status }) => toApiHackathon(row, status)), origin);
 
 
     return;
