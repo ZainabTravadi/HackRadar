@@ -1,4 +1,4 @@
-import type { NewHackathon } from '../db/schema';
+﻿import type { NewHackathon } from '../db/schema';
 import { cleanHackathonDescription, cleanHackathonTitle, extractQualityHints, inferHackathonOrganizer } from './qualityCleanup';
 import { computeHackathonStatus } from './status';
 
@@ -126,7 +126,7 @@ const HYBRID_KEYWORDS = [
 
 const TITLE_PREFIX_PATTERNS = [
   /^(?:view|save this event|share this event|sales end soon|just added|tomorrow at|today at|this weekend|this week|next week|next weekend|starting soon)\b/i,
-  /^(?:tomorrow|today|this weekend|this week|next week|next weekend)\s+at\b[^|•\-:]*?(?:[|•\-:]\s*)?/i,
+  /^(?:tomorrow|today|this weekend|this week|next week|next weekend)\s+at\b[^|â€¢\-:]*?(?:[|â€¢\-:]\s*)?/i,
 ];
 
 const GENERIC_DESCRIPTION_TERMS = [
@@ -328,7 +328,7 @@ function cleanTitleText(value: string): string {
 
   const normalized = cleaned.replace(/\s+/g, ' ').trim();
   const segments = normalized
-    .split(/(?:\s*[|•:-]\s*|\s{2,})/)
+    .split(/(?:\s*[|â€¢:-]\s*|\s{2,})/)
     .map((segment) => segment.trim())
     .filter(Boolean);
 
@@ -341,10 +341,10 @@ function cleanTitleText(value: string): string {
     title = title.replace(pattern, '').trim();
   }
 
-  title = title.replace(/^(?:view|save this event|share this event|sales end soon|just added|tomorrow at|today at|this weekend|this week|next week|next weekend|starting soon)\b[\s:•|-]*/i, '').trim();
+  title = title.replace(/^(?:view|save this event|share this event|sales end soon|just added|tomorrow at|today at|this weekend|this week|next week|next weekend|starting soon)\b[\s:â€¢|-]*/i, '').trim();
   title = title.replace(/^(?:at|on|for)\b/i, '').trim();
-  title = title.replace(/^[\s•|:\-]+/, '').trim();
-  title = title.replace(/[|•\-]+$/, '').trim();
+  title = title.replace(/^[\sâ€¢|:\-]+/, '').trim();
+  title = title.replace(/[|â€¢\-]+$/, '').trim();
   return title.replace(/\s+/g, ' ').trim();
 }
 
@@ -358,8 +358,8 @@ function cleanDescriptionText(value: string): string {
     .replace(/\s+/g, ' ')
     .replace(/^(?:view|save this event|share this event|sales end soon|just added|tomorrow at|today at)\b/i, '')
     .replace(/\s+/g, ' ')
-    .replace(/^[\s•|:\-]+/, '')
-    .replace(/[\s•|:\-]+$/, '')
+    .replace(/^[\sâ€¢|:\-]+/, '')
+    .replace(/[\sâ€¢|:\-]+$/, '')
     .trim();
 }
 
@@ -407,25 +407,59 @@ function buildMeaningfulDescription(
     : normalizedTitle || 'Hackathon opportunity';
 
   if (location && !summary.includes(location)) {
-    summary = `${summary} • ${location}`;
+    summary = `${summary} â€¢ ${location}`;
   }
 
   if (participantCount && participantCount > 0 && !summary.includes(formatParticipantCount(participantCount))) {
-    summary = `${summary} • ${formatParticipantCount(participantCount)}`;
+    summary = `${summary} â€¢ ${formatParticipantCount(participantCount)}`;
   }
 
   if (mode !== 'unknown' && !summary.includes(formatModeLabel(mode))) {
-    summary = `${summary} • ${formatModeLabel(mode)}`;
+    summary = `${summary} â€¢ ${formatModeLabel(mode)}`;
   }
 
   if (organizer && !summary.includes(organizer)) {
-    summary = `${summary} • Hosted by ${organizer}`;
+    summary = `${summary} â€¢ Hosted by ${organizer}`;
   }
 
   return summary.slice(0, 500);
 }
 
 // Converts source-specific raw data into a consistent database insert payload.
+export const CORE_SOURCES = [
+  'devpost',
+  'mlh',
+  'devfolio',
+  'unstop',
+  'dorahacks',
+  'taikai',
+  'hackerearth',
+  'hack2skill',
+  'reskilll',
+  'lablab',
+  'ethglobal',
+  'angelhack',
+  'hackclub',
+  'university',
+  'eventbrite',
+  'luma',
+  'meetup',
+  'github',
+  'reddit',
+  'discord',
+  'telegram',
+  'linkedin',
+  'twitter',
+  'facebook',
+  'google',
+  'manual',
+] as const;
+
+export function normalizeSource(source: string): string {
+  return CORE_SOURCES.includes(
+    source as (typeof CORE_SOURCES)[number]
+  ) ? source : 'manual';
+}
 export function normalize(raw: RawHackathon): NewHackathon {
   // Strip HTML tags and decode entities from all text fields
   const cleanTitle = cleanHackathonTitle(raw.title, raw.rawData, raw.sourceUrl);
@@ -434,30 +468,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
   const cleanLocationText = raw.locationText ? stripHtml(raw.locationText).trim() : '';
   const cleanOrganizerName = inferHackathonOrganizer(raw, cleanDescription, cleanLocationText);
 
-  // Conservative list of core sources expected to exist in older DB enums.
-  const CORE_SOURCES = [
-    'devpost',
-    'mlh',
-    'devfolio',
-    'unstop',
-    'dorahacks',
-    'taikai',
-    'hackerearth',
-    'hack2skill',
-    'reskilll',
-    'lablab',
-    'ethglobal',
-    'angelhack',
-    'hackclub',
-    'university',
-    'eventbrite',
-    'luma',
-    'meetup',
-    'manual',
-  ];
-
-  // Map less-critical/social sources to 'manual' to avoid DB enum insertion errors
-  const safeSource = CORE_SOURCES.includes(raw.source) ? raw.source : 'manual';
+  const safeSource = normalizeSource(raw.source);
 
   const analysisText = [cleanTitle, cleanDescription, cleanLocationText, raw.sourceUrl ?? '', cleanOrganizerName, extractQualityHints(raw.rawData)]
     .filter(Boolean)
@@ -551,3 +562,4 @@ function toIntegerOrNull(value: number | undefined): number | null {
 
   return Math.trunc(value);
 }
+
