@@ -189,10 +189,11 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
         `SELECT h.id, h.title, h.source_url, deadlines.deadline_at
          FROM hackathons h
          CROSS JOIN LATERAL (
-           VALUES
+           SELECT DISTINCT deadline_at FROM (VALUES
              (h.registration_deadline),
              (h.submission_deadline),
              (h.end_date)
+           ) AS candidates(deadline_at)
          ) AS deadlines(deadline_at)
          WHERE h.is_duplicate = false
            AND deadlines.deadline_at > $1
@@ -201,15 +202,6 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
            AND ($4::text = '' OR $4::text = 'all' OR h.title ILIKE '%' || $4 || '%' OR h.description ILIKE '%' || $4 || '%' OR h.organizer_name ILIKE '%' || $4 || '%' OR array_to_string(h.themes, ' ') ILIKE '%' || $4 || '%')
            AND ($5::text = 'all' OR $5::text = '' OR array_to_string(h.themes, ' ') ILIKE '%' || $5 || '%')
            AND ($6::text = 'all' OR $6::text = '' OR h.country_code ILIKE '%' || $6 || '%' OR h.location ILIKE '%' || $6 || '%')
-fix/deadline-alerts-batch-pagination
-           AND ($7::text IS NULL OR h.status::text = $7)
-           AND (
-             $8::timestamptz IS NULL
-             OR (CASE WHEN h.registration_deadline > $1 THEN h.registration_deadline ELSE h.submission_deadline END, h.id) > ($8::timestamptz, $9::uuid)
-           )
-         ORDER BY deadline_at ASC, h.id ASC LIMIT 100`,
-        [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status, lastDeadlineAt, lastHackathonId],
-
            AND (
              $7::text IS NULL
              OR CASE
@@ -219,8 +211,9 @@ fix/deadline-alerts-batch-pagination
                ELSE 'open'
              END = $7
            )
-         ORDER BY deadline_at ASC LIMIT 100`,
-        [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status],
+           AND ($8::timestamptz IS NULL OR (deadlines.deadline_at, h.id) > ($8::timestamptz, $9::uuid))
+         ORDER BY deadline_at ASC, h.id ASC LIMIT 100`,
+        [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status, lastDeadlineAt, lastHackathonId],
 
       );
       for (const item of matches.rows) {
