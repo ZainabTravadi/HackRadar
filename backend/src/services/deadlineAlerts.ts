@@ -181,6 +181,10 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
       const f = sub.filters || {};
       const mode = f.mode === 'Online' ? 'online' : f.mode === 'In-person' ? 'in_person' : f.mode === 'Hybrid' ? 'hybrid' : null;
       const status = f.status === 'Open' ? 'open' : f.status === 'Closing Soon' ? 'closing_soon' : f.status === 'Ended' ? 'ended' : null;
+      let lastDeadlineAt: Date | null = null;
+      let lastHackathonId: string | null = null;
+
+      while (true) {
       const matches = await client.query<{ id: string; title: string; source_url: string; deadline_at: Date }>(
         `SELECT h.id, h.title, h.source_url,
            CASE WHEN h.registration_deadline > $1 THEN h.registration_deadline ELSE h.submission_deadline END AS deadline_at
@@ -193,8 +197,12 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
            AND ($5::text = 'all' OR $5::text = '' OR array_to_string(h.themes, ' ') ILIKE '%' || $5 || '%')
            AND ($6::text = 'all' OR $6::text = '' OR h.country_code ILIKE '%' || $6 || '%' OR h.location ILIKE '%' || $6 || '%')
            AND ($7::text IS NULL OR h.status::text = $7)
-         ORDER BY deadline_at ASC LIMIT 100`,
-        [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status],
+           AND (
+             $8::timestamptz IS NULL
+             OR (CASE WHEN h.registration_deadline > $1 THEN h.registration_deadline ELSE h.submission_deadline END, h.id) > ($8::timestamptz, $9::uuid)
+           )
+         ORDER BY deadline_at ASC, h.id ASC LIMIT 100`,
+        [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status, lastDeadlineAt, lastHackathonId],
       );
       for (const item of matches.rows) {
         const claim = await client.query<{ id: string }>(
@@ -217,6 +225,12 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
           await client.query("UPDATE notification_deliveries SET status = 'failed', attempted_at = now() WHERE id = $1", [claim.rows[0].id]);
           summary.failed++;
         }
+      }
+        if (matches.rows.length === 0) break;
+        if (matches.rows.length < 100) break;
+        const lastMatch = matches.rows[matches.rows.length - 1];
+        lastDeadlineAt = lastMatch.deadline_at;
+        lastHackathonId = lastMatch.id;
       }
     }
     return summary;
