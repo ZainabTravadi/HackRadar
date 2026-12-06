@@ -62,5 +62,3 @@ test('normalize converts missing participant counts to null', () => {
   const result = normalize(baseHackathon);
   assert.equal(result.participantCount, null);
 });
-
-q
