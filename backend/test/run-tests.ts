@@ -35,5 +35,6 @@ import '../src/crawler/adapters/mlh/parser.test';
 import './crawl-job-summary-api.test';
 import './cache-refresh-status.test';
 import '../src/crawler/adapters/taikai/adapter.test';
+import './participant-count-validation.test';
 import '../src/crawler/core/sourceLink.test';
 import './crawler-parser-link-hosts.test';
