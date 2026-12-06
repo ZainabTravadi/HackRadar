@@ -46,7 +46,6 @@ const ONLINE_KEYWORDS = [
   'worldwide',
   'discord',
   'zoom',
-  'meet',
   'webinar',
   'virtual event',
   'remote event',
@@ -55,7 +54,8 @@ const ONLINE_KEYWORDS = [
   'live stream',
   'google meet',
   'microsoft teams',
-  'teams',
+  'stream',
+  'gather',
   'slack',
   'twitch',
   'youtube live',
@@ -75,6 +75,7 @@ const ONLINE_KEYWORDS = [
 
 const IN_PERSON_KEYWORDS = [
   'in person',
+  'in-person',
   'onsite',
   'on-site',
   'venue',
@@ -99,6 +100,7 @@ const IN_PERSON_KEYWORDS = [
   'campus',
   'arena',
   'stadium',
+  'museum',
   'expo center',
   'exhibition center',
   'tech hub',
@@ -197,6 +199,7 @@ export interface RawHackathon {
   endDate?: Date;
   prizeText?: string;
   locationText?: string;
+  themeText?: string;
   participantCount?: number;
   mode?: 'online' | 'in_person' | 'hybrid' | 'unknown';
   applicationUrl?: string;
@@ -206,6 +209,7 @@ export interface RawHackathon {
 // Returns all matching themes from text; falls back to 'open' when no match is found.
 export function classifyThemes(text: string): string[] {
   const normalizedText = text.toLowerCase();
+  const words = new Set(normalizedText.split(/[^\p{L}\p{M}\p{N}_]+/u));
   const matchedThemes: Theme[] = [];
 
   for (const [theme, keywords] of Object.entries(THEME_KEYWORDS) as [Theme, string[]][]) {
@@ -213,7 +217,13 @@ export function classifyThemes(text: string): string[] {
       continue;
     }
 
-    const hasMatch = keywords.some((keyword) => normalizedText.includes(keyword));
+    const hasMatch = keywords.some((keyword) => {
+      if (keyword.length <= 3) {
+        return words.has(keyword);
+      }
+
+      return normalizedText.includes(keyword);
+    });
     if (hasMatch) {
       matchedThemes.push(theme);
     }
@@ -222,23 +232,21 @@ export function classifyThemes(text: string): string[] {
   return matchedThemes.length > 0 ? matchedThemes : ['open'];
 }
 
+// Match complete words or phrases, not incidental substrings.
+function matchesModeKeyword(text: string, keyword: string): boolean {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}_])${escaped}(?=$|[^\\p{L}\\p{M}\\p{N}_])`, 'u').test(text);
+}
+
 // Detects participation mode from location/description language.
 export function detectMode(text: string): Mode {
   const normalizedText = text.toLowerCase();
 
-  const hasHybrid = HYBRID_KEYWORDS.some((keyword) => normalizedText.includes(keyword)) ||
-    /(online|virtual|remote).*(in[- ]person|onsite|venue|location|campus|city|address|room|hall|hotel|office|studio)/i.test(normalizedText) ||
-    /(in[- ]person|onsite|venue|location|campus|city|address|room|hall|hotel|office|studio).*(online|virtual|remote)/i.test(normalizedText);
-  if (hasHybrid) {
-    return 'hybrid';
-  }
+  const hasExplicitHybrid = HYBRID_KEYWORDS.some((keyword) => matchesModeKeyword(normalizedText, keyword));
+  const hasOnline = ONLINE_KEYWORDS.some((keyword) => matchesModeKeyword(normalizedText, keyword));
+  const hasInPerson = IN_PERSON_KEYWORDS.some((keyword) => matchesModeKeyword(normalizedText, keyword));
 
-  const hasOnline = ONLINE_KEYWORDS.some((keyword) => normalizedText.includes(keyword)) ||
-    /(remote|virtual|online|zoom|discord|teams|livestream|stream|youtube live|twitch|airmeet|hopin|gather)/i.test(normalizedText);
-  const hasInPerson = IN_PERSON_KEYWORDS.some((keyword) => normalizedText.includes(keyword)) ||
-    /(venue|address|location|city|campus|room|hall|building|hotel|office|studio|lab|center|centre|university|college|arena|stadium|museum|coworking)/i.test(normalizedText);
-
-  if (hasOnline && hasInPerson) {
+  if (hasExplicitHybrid || (hasOnline && hasInPerson)) {
     return 'hybrid';
   }
 
@@ -467,7 +475,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
   const analysisText = [cleanTitle, cleanDescription, cleanLocationText, raw.sourceUrl ?? '', cleanOrganizerName, extractQualityHints(raw.rawData)]
     .filter(Boolean)
     .join(' ');
-  const themes = classifyThemes(analysisText);
+  const themes = classifyThemes(`${analysisText} ${stripHtml(raw.themeText ?? '')}`);
   const mode = raw.mode && raw.mode !== 'unknown'
     ? raw.mode
     : detectMode(analysisText);
@@ -525,7 +533,8 @@ function calculateStatus(raw: RawHackathon): NewHackathon['status'] {
 
 function extractDollarAmounts(text: string): number[] {
   const amounts: number[] = [];
-  const regex = /\$\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)(\s*[kK])?/g;
+  // A comma or period only continues the amount when followed by a digit.
+  const regex = /\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(\s*k\b)?(?!\d|[.,]\d)/gi;
 
   for (const match of text.matchAll(regex)) {
     const numericPart = match[1].replace(/,/g, '');

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+﻿import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookmarkPlus, FolderOpen, Pencil, RefreshCw, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
@@ -11,11 +11,12 @@ import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle, 
 import { sortHackathons, useHackathons } from "@/data/hackathons";
 import {
   readSavedSearches,
-  writeSavedSearches,
+  commitSavedSearches,
   type SavedSearch,
   type SavedSearchFilters,
 } from "@/data/savedSearches";
 import FilterChip from "@/components/ui/FilterChip";
+import { DeadlineAlertsForm } from "@/components/DeadlineAlertsForm";
 
 type Props = {
   presetTitle?: string;
@@ -49,11 +50,13 @@ const Hackathons = ({
   const [tempStatus, setTempStatus] = useState(status);
   const [tempCountry, setTempCountry] = useState(country);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const savedSearchesRef = useRef<SavedSearch[]>([]);
   const [savedSearchError, setSavedSearchError] = useState("");
   const [storageBlocked, setStorageBlocked] = useState(false);
 
   useEffect(() => {
     const result = readSavedSearches();
+    savedSearchesRef.current = result.searches;
     setSavedSearches(result.searches);
     if (result.error) {
       setStorageBlocked(true);
@@ -61,14 +64,38 @@ const Hackathons = ({
     }
   }, []);
 
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== "hackradar:saved-searches" && event.key !== null) return;
+      const result = readSavedSearches();
+      if (result.error) {
+        setStorageBlocked(true);
+        setSavedSearchError("Saved searches changed in another tab, but the stored data is invalid. Changes are disabled to protect your data.");
+        return;
+      }
+      savedSearchesRef.current = result.searches;
+      setSavedSearches(result.searches);
+      setStorageBlocked(false);
+      setSavedSearchError("");
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
   const updateSavedSearches = (next: SavedSearch[]) => {
     if (storageBlocked) return;
-    if (!writeSavedSearches(next)) {
-      setSavedSearchError("Could not save changes in this browser. Check storage permissions or available space.");
+    const result = commitSavedSearches(savedSearchesRef.current, next);
+    if (result.error) {
+      setSavedSearchError("Could not save changes safely. Browser storage may be unavailable or contain invalid data; your existing searches were preserved.");
       return;
     }
-    setSavedSearchError("");
-    setSavedSearches(next);
+    savedSearchesRef.current = result.searches;
+    setSavedSearches(result.searches);
+    setSavedSearchError(
+      result.conflict
+        ? "Another tab changed this saved search. Independent changes were combined and the latest value was kept for conflicting fields; review your saved searches."
+        : "",
+    );
   };
 
   const currentFilters: SavedSearchFilters = {
@@ -139,8 +166,22 @@ const Hackathons = ({
     sort: "closing",
   };
 
-  const { data: hackathons = [], isLoading, error, refetch } = useHackathons(apiFilters);
+  const { data, isLoading, error, refetch } = useHackathons(apiFilters);
+  const hackathons = useMemo(() => data ?? [], [data]);
+
+  const filterOptionsFilters = {
+    ...apiFilters,
+    theme: "all",
+    country: "all",
+  };
+
+  const { data: filterOptionHackathons = [] } = useHackathons(filterOptionsFilters);
+
   const displayedHackathons = useMemo(() => sortHackathons(hackathons, sort), [hackathons, sort]);
+  const filtersMatchQuery = query === (searchParams.get("q") ?? "") &&
+    mode === apiFilters.mode && theme === apiFilters.theme &&
+    status === apiFilters.status && country === apiFilters.country;
+  const showResultCount = data !== undefined && !isLoading && !error && filtersMatchQuery;
 
   useEffect(() => {
     const qp = searchParams.get("q") ?? "";
@@ -180,15 +221,21 @@ const Hackathons = ({
 
   const themes = useMemo(() => {
     const values = new Set<string>();
-    hackathons.forEach((item) => item.tags.forEach((tag) => values.add(tag)));
+    filterOptionHackathons.forEach((item) => item.tags.forEach((tag) => values.add(tag)));
+    if (theme !== "all") values.add(theme);
+    if (sheetOpen && tempTheme !== "all") values.add(tempTheme);
     return Array.from(values).sort();
-  }, [hackathons]);
+  }, [filterOptionHackathons, theme, sheetOpen, tempTheme]);
 
   const countries = useMemo(() => {
     const values = new Set<string>();
-    hackathons.forEach((item) => item.country && values.add(item.country));
+    filterOptionHackathons.forEach((item) => {
+      if (item.country) values.add(item.country);
+    });
+    if (country !== "all") values.add(country);
+    if (sheetOpen && tempCountry !== "all") values.add(tempCountry);
     return Array.from(values).sort();
-  }, [hackathons]);
+  }, [filterOptionHackathons, country, sheetOpen, tempCountry]);
 
   const activeFilters = [query.trim(), mode !== "all", theme !== "all", status !== "all", country !== "all"].filter(Boolean).length;
 
@@ -212,7 +259,7 @@ const Hackathons = ({
   };
 
   const quickModes = ["all", "Online", "In-person", "Hybrid"];
-  const quickStatuses = ["all", "Open", "Closing Soon", "Ended"];
+  const quickStatuses = ["all", "Open", "Closing Soon", "Ended", "Upcoming"];
 
   return (
     <Layout>
@@ -240,6 +287,7 @@ const Hackathons = ({
               <div className="relative min-w-0">
                 <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  aria-label="Search hackathons"
                   placeholder="Search by title, theme, organizer, or keyword..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -283,13 +331,15 @@ const Hackathons = ({
               ))}
             </div>
 
-            <div className="mt-4 flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Showing</span>
-              <span className="inline-flex items-center rounded-full border border-border/70 bg-card/80 px-3 py-1.5 text-sm font-semibold backdrop-blur">
-                {hackathons.length} hackathons
-              </span>
-              {activeFilters > 0 ? <span className="text-sm text-muted-foreground">({activeFilters} active filters)</span> : null}
-            </div>
+            {showResultCount ? (
+              <div className="mt-4 flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">Showing</span>
+                <span className="inline-flex items-center rounded-full border border-border/70 bg-card/80 px-3 py-1.5 text-sm font-semibold backdrop-blur">
+                  {hackathons.length} hackathons
+                </span>
+                {activeFilters > 0 ? <span className="text-sm text-muted-foreground">({activeFilters} active filters)</span> : null}
+              </div>
+            ) : null}
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <Button
@@ -350,6 +400,7 @@ const Hackathons = ({
             </div>
             {savedSearches.length === 0 && !savedSearchError && <p className="mt-2 text-sm text-muted-foreground">No saved searches yet. Searches are stored in this browser.</p>}
             <p className="mt-2 text-sm text-muted-foreground">Saved searches stay in this browser and do not send alerts or sync across devices.</p>
+            <DeadlineAlertsForm filters={{ query, mode, theme, country, status }} />
             {savedSearchError && <p role="alert" className="mt-2 text-sm text-destructive">{savedSearchError}</p>}
 
             <div className="mt-4 md:hidden">
@@ -376,7 +427,7 @@ const Hackathons = ({
                   <div className="mt-5 space-y-4">
                     <FilterGroup label="Mode">
                       <Select value={tempMode} onValueChange={setTempMode}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Mode" className="w-full rounded-full">
                           <SelectValue placeholder="Mode" />
                         </SelectTrigger>
                         <SelectContent>
@@ -390,7 +441,7 @@ const Hackathons = ({
 
                     <FilterGroup label="Theme">
                       <Select value={tempTheme} onValueChange={setTempTheme}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Theme" className="w-full rounded-full">
                           <SelectValue placeholder="Theme" />
                         </SelectTrigger>
                         <SelectContent>
@@ -406,7 +457,7 @@ const Hackathons = ({
 
                     <FilterGroup label="Status">
                       <Select value={tempStatus} onValueChange={setTempStatus}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Status" className="w-full rounded-full">
                           <SelectValue placeholder="Status" />
                         </SelectTrigger>
                         <SelectContent>
@@ -414,13 +465,14 @@ const Hackathons = ({
                           <SelectItem value="Open">Open</SelectItem>
                           <SelectItem value="Closing Soon">Closing Soon</SelectItem>
                           <SelectItem value="Ended">Ended</SelectItem>
+                          <SelectItem value="Upcoming">Upcoming</SelectItem>
                         </SelectContent>
                       </Select>
                     </FilterGroup>
 
                     <FilterGroup label="Country">
                       <Select value={tempCountry} onValueChange={setTempCountry}>
-                        <SelectTrigger className="w-full rounded-full">
+                        <SelectTrigger aria-label="Country" className="w-full rounded-full">
                           <SelectValue placeholder="Country" />
                         </SelectTrigger>
                         <SelectContent>
@@ -500,11 +552,13 @@ const Hackathons = ({
           </div>
 
           <div className="mt-8">
-            <p className="mb-5 text-sm text-muted-foreground">
-              Showing <span className="font-semibold text-foreground">{hackathons.length}</span> hackathons
-            </p>
+            {showResultCount ? (
+              <p className="mb-5 text-sm text-muted-foreground">
+                Showing <span className="font-semibold text-foreground">{hackathons.length}</span> hackathons
+              </p>
+            ) : null}
 
-            {isLoading ? (
+            {isLoading || (data === undefined && !error) ? (
               <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center text-muted-foreground">
                 Loading live hackathons...
               </div>

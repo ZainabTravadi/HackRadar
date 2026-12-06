@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "../lib/api";
 import HackathonDetail from "../pages/HackathonDetail";
 
 const mockHackathon = {
@@ -16,6 +17,7 @@ const mockHackathon = {
   mode: "Online" as const,
   status: "Open" as const,
   country: "India",
+  location: "Jaipur",
   prize: "$500",
   tags: ["AI"],
   organizer: "Devpost",
@@ -23,15 +25,27 @@ const mockHackathon = {
   updatedHoursAgo: 4,
 };
 
+const { mockUseHackathon } = vi.hoisted(() => ({ mockUseHackathon: vi.fn() }));
+
 vi.mock("../data/hackathons", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../data/hackathons")>();
   return {
     ...actual,
-    useHackathon: () => ({ data: mockHackathon, isLoading: false, error: null }),
+    useHackathon: mockUseHackathon,
   };
 });
 
 describe("HackathonDetail copy link action", () => {
+  beforeEach(() => {
+    mockUseHackathon.mockReturnValue({
+      data: mockHackathon,
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
@@ -129,6 +143,180 @@ describe("HackathonDetail copy link action", () => {
     );
 
     expect(screen.getByRole("link", { name: /Visit Official Site/i })).toHaveAttribute("href", mockHackathon.url);
+    expect(screen.getByText("Jaipur")).toBeInTheDocument();
+    expect(screen.getByText("India")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy Link" })).toHaveAttribute("aria-describedby", "copy-link-status");
+  });
+
+  it("shows Upcoming consistently when deadline data is missing", () => {
+    const previous = { ...mockHackathon };
+    Object.assign(mockHackathon, {
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: null,
+    });
+
+    try {
+      render(
+        <MemoryRouter initialEntries={["/h/ai-builders"]}>
+          <HackathonDetail />
+        </MemoryRouter>,
+      );
+
+      expect(screen.getAllByText("Upcoming")).toHaveLength(2);
+      expect(screen.getByText("Deadline TBA")).toBeInTheDocument();
+    } finally {
+      Object.assign(mockHackathon, previous);
+    }
+  });
+
+  it("uses real line breaks and URL-encodes fields in the data issue report link", () => {
+    const originalTitle = mockHackathon.title;
+    const originalUrl = mockHackathon.url;
+    const originalPlatform = mockHackathon.platform;
+    const originalSlug = mockHackathon.slug;
+    mockHackathon.title = "AI & Builders + 100% #1 Café";
+    mockHackathon.platform = "Devpost & partners + 100%";
+    mockHackathon.slug = "ai+builders%20&friends";
+    mockHackathon.url = "https://devpost.com/hackathons/ai-builders?ref=radar%20team&tab=C%2B%2B#top";
+
+    try {
+      render(
+        <MemoryRouter initialEntries={["/h/ai-builders"]}>
+          <HackathonDetail />
+        </MemoryRouter>,
+      );
+
+      const reportLink = screen.getByRole("link", { name: "Report incorrect information" });
+      const href = reportLink.getAttribute("href");
+      expect(href).toBeTruthy();
+
+      const parsed = new URL(href!);
+      expect(parsed.origin + parsed.pathname).toBe("https://github.com/ZainabTravadi/HackRadar/issues/new");
+      expect(parsed.searchParams.get("title")).toBe("[Data Issue] AI & Builders + 100% #1 Café");
+      expect([...parsed.searchParams.keys()]).toEqual(["title", "body"]);
+
+      const body = parsed.searchParams.get("body") ?? "";
+      expect(body).not.toContain("\\n");
+      expect(body).toContain(
+        [
+          "I found a possible data issue with the following listing:",
+          "",
+          "- Title: AI & Builders + 100% #1 Café",
+          "- Source: Devpost & partners + 100%",
+          "- Source URL: https://devpost.com/hackathons/ai-builders?ref=radar%20team&tab=C%2B%2B#top",
+          "- Site slug: ai+builders%20&friends",
+          "",
+          "Please describe the problem and any supporting links or screenshots here.",
+        ].join("\n"),
+      );
+    } finally {
+      mockHackathon.title = originalTitle;
+      mockHackathon.url = originalUrl;
+      mockHackathon.platform = originalPlatform;
+      mockHackathon.slug = originalSlug;
+    }
+  });
+});
+
+
+describe("HackathonDetail request error handling", () => {
+  it("shows not found for a 404 response", () => {
+    mockUseHackathon.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isFetching: false,
+      error: new ApiError("Hackathon not found", 404),
+      refetch: vi.fn(),
+    });
+
+    render(<MemoryRouter initialEntries={["/h/missing-hackathon"]}><HackathonDetail /></MemoryRouter>);
+
+    expect(screen.getByText("Hackathon not found")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
+
+  it("shows a retryable error for a failed request", () => {
+    const refetch = vi.fn();
+
+    mockUseHackathon.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isFetching: false,
+      error: new Error("Network error"),
+      refetch,
+    });
+
+    render(<MemoryRouter initialEntries={["/h/ai-builders"]}><HackathonDetail /></MemoryRouter>);
+
+    expect(screen.getByText("Unable to load this hackathon")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a retryable state for server errors and avoids a not-found page title", () => {
+    mockUseHackathon.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isFetching: true,
+      error: new ApiError("Service unavailable", 503),
+      refetch: vi.fn(),
+    });
+
+    render(<MemoryRouter initialEntries={["/h/ai-builders"]}><HackathonDetail /></MemoryRouter>);
+
+    expect(screen.getByText("Unable to load this hackathon")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Please try again.");
+    expect(screen.getByRole("button", { name: "Retrying..." })).toBeDisabled();
+    expect(document.title).toBe("Unable to load hackathon | HackRadar");
+  });
+
+  it("keeps the existing loading state before the first response", () => {
+    mockUseHackathon.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isFetching: true,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(<MemoryRouter initialEntries={["/h/ai-builders"]}><HackathonDetail /></MemoryRouter>);
+
+    expect(screen.getByText("Loading hackathon...")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(document.title).toBe("Loading hackathon | HackRadar");
+  });
+
+  it("displays the hackathon after a successful retry", () => {
+    const refetch = vi.fn();
+
+    mockUseHackathon.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isFetching: false,
+      error: new Error("Network error"),
+      refetch,
+    });
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={["/h/ai-builders"]}><HackathonDetail /></MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+
+    mockUseHackathon.mockReturnValue({
+      data: mockHackathon,
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch,
+    });
+
+    rerender(
+      <MemoryRouter initialEntries={["/h/ai-builders"]}><HackathonDetail /></MemoryRouter>,
+    );
+
+    expect(screen.getByText("AI Builders")).toBeInTheDocument();
   });
 });
