@@ -64,7 +64,9 @@ async function run() {
     protected override parseResponse() { return this.items; }
     protected override async delay() { /* no network delay */ }
     allowFixtures() { this.validator.validate = (item) => item.sourceId?.trim() ? [] : [{ sourceId: '', reason: 'missing source id' }]; }
-    persistFixture(item: NewHackathon, signal?: AbortSignal) { return this.persistListing(item, signal); }
+    persistFixture(item: NewHackathon, signal?: AbortSignal, sourceItem?: RawHackathon) {
+      return this.persistListing(item, signal, sourceItem);
+    }
   }
   const cancelledInsert = new TestAdapter('devpost');
   const { normalize } = await import('../src/pipeline/normalizer');
@@ -95,6 +97,46 @@ async function run() {
     assert.equal(result.updatedItems, 1); assert.equal(result.newItems, 0);
     assert.notEqual(rows.get(JSON.stringify(['devpost', 'one'])), firstBefore);
     assert.equal(rows.get(JSON.stringify(['devpost', 'two'])), secondBefore);
+
+    // Source-owned values refresh; explicit null clears; undefined preserves.
+    const firstKey = JSON.stringify(['devpost', 'one']);
+    const firstRow = rows.get(firstKey)!;
+    const curatedRow: NewHackathon = {
+      ...firstRow,
+      imageUrl: 'https://curated.example/image.png',
+      slug: 'curated-slug',
+      canonicalId: '11111111-1111-4111-8111-111111111111',
+      isDuplicate: true,
+      eligibility: 'regional',
+      countryCode: 'CA',
+    };
+    rows.set(firstKey, curatedRow);
+    const siblingSnapshot = rows.get(JSON.stringify(['devpost', 'two']));
+    const refreshed = {
+      ...firstRow,
+      title: 'Refreshed source title',
+      description: null,
+      registrationDeadline: new Date('2027-03-01T00:00:00.000Z'),
+      imageUrl: undefined,
+    };
+    const refreshedSource = { ...raw('one'), registrationDeadline: refreshed.registrationDeadline };
+    await adapter.persistFixture(refreshed, undefined, refreshedSource);
+    const refreshedRow = rows.get(firstKey)!;
+    assert.equal(refreshedRow.title, 'Refreshed source title');
+    assert.equal(refreshedRow.description, null);
+    assert.equal(refreshedRow.registrationDeadline?.toISOString(), '2027-03-01T00:00:00.000Z');
+    assert.equal(refreshedRow.eligibility, 'regional');
+    assert.equal(refreshedRow.countryCode, 'CA');
+    assert.equal(refreshedRow.imageUrl, 'https://curated.example/image.png');
+    assert.equal(refreshedRow.slug, 'curated-slug');
+    assert.equal(refreshedRow.canonicalId, '11111111-1111-4111-8111-111111111111');
+    assert.equal(refreshedRow.isDuplicate, true);
+    assert.equal(rows.get(JSON.stringify(['devpost', 'two'])), siblingSnapshot);
+    assert.equal(rows.size, 2);
+
+    await adapter.persistFixture({ ...refreshed, description: undefined, title: 'Second refresh' });
+    assert.equal(rows.get(firstKey)?.description, null);
+    assert.equal(rows.get(firstKey)?.title, 'Second refresh');
     adapter.items = [raw('two', 'devpost', 'second-update')];
     result = await adapter[path](); assert.equal(result.updatedItems, 1);
     assert.ok(rows.get(JSON.stringify(['devpost', 'two']))?.updatedAt instanceof Date);
