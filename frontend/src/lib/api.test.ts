@@ -19,11 +19,15 @@ describe('apiFetchJson', () => {
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     const controller = new AbortController();
+    const addListenerSpy = vi.spyOn(controller.signal, 'addEventListener');
+    const setTimeoutSpy = vi.spyOn(window, 'setTimeout');
     const reason = new DOMException('Already aborted', 'AbortError');
     controller.abort(reason);
 
     await expect(apiFetchJson('/api/hackathons', { signal: controller.signal })).rejects.toBe(reason);
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(addListenerSpy).not.toHaveBeenCalled();
+    expect(setTimeoutSpy).not.toHaveBeenCalled();
   });
 
   it('aborts an in-flight request when caller signal aborts later and cleans up', async () => {
