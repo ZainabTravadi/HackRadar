@@ -8,7 +8,7 @@ Base URL: the deployed backend origin. The browser base URL is configured with `
 | --- | --- | --- |
 | GET | `/health` | Process liveness and uptime; does not assert database health. |
 | GET | `/health/ready` | PostgreSQL readiness check (`SELECT 1`); returns a generic 503 if unavailable. |
-| GET | `/api/hackathons` | List/filter/sort hackathons. Query parameters include `q`, `search`, `mode`, `status`, `country`, `theme`, `platform`/`source`, and `sort` (`closing`, `newest`, `deadline-latest`, `name-asc`, or `name-desc`; defaults to `closing` when omitted or empty). Invalid `sort` values return HTTP 400 with `{ "error": "Invalid sort parameter: <value>" }`. |
+| GET | `/api/hackathons` | List/filter/sort hackathons. Query parameters include `q`, `search`, `mode`, `status`, `country`, `theme`, `platform`/`source`, `sort` (`closing`, `newest`, `deadline-latest`, `name-asc`, or `name-desc`; defaults to `closing` when omitted or empty), and optional pagination (`limit`, `offset`). Invalid `sort` or pagination values return HTTP 400. |
 | GET | `/api/hackathons/:slug` | Fetch one hackathon. |
 | GET | `/api/contributors` | Public contributor list. |
 | GET | `/api/fellowship/leaderboard` | Public fellowship leaderboard. |
@@ -31,7 +31,11 @@ For `GET /api/hackathons`, sort values are case-sensitive:
 
 The resolved deadline is the first valid date among registration deadline, submission deadline, and event end date, in that order. Missing or invalid sort dates are last; ties are broken by slug in ascending order. If `sort` is repeated, only its first value is used.
 
+`GET /api/hackathons` also accepts optional `limit` (integer `1`–`100`) and `offset` (integer `0`–`100000`, defaults to `0`) parameters, applied after computed-status filtering and sorting. Requests without `limit` or `offset` retain the full unpaginated JSON array response for backward compatibility, and empty or out-of-range pages return `[]`. Invalid, negative, fractional, empty, or out-of-bounds values return HTTP 400. Note that pagination bounds opted-in response sizes but does not eliminate the current full database read.
+
 Monitoring endpoints accept bounded query parameters; invalid values return 400. Unknown paths return 404 and unsupported methods return 405. Initiative validation errors are returned as JSON with an appropriate 4xx status. The application-submission mail integration is optional at runtime but must be configured for email delivery.
+
+`GET /crawler/cache` returns cache refresh records with status `pending`, `refreshing`, `completed`, `failed`, or `unsupported`. `unsupported` means no refresh implementation exists for that cache type; it is not a successful refresh and reports `itemsRefreshed: 0`. `completed` records the handler's reported item count, while `failed` reports `itemsRefreshed: 0` and includes an error message.
 
 Public `/api/*` and `/crawler/*` requests share a PostgreSQL-backed per-IP rate limit. The default is 120 requests per 60 seconds. Responses include `RateLimit-*` headers; excess requests return JSON 429 with `Retry-After`. `/health*`, CORS preflight, and `/internal/*` are excluded from this public limiter. Internal routes still require bearer authentication.
 
