@@ -29,12 +29,14 @@ import '../src/crawler/core/distributedLock.test';
 import '../src/crawler/adapters/devfolio/parser.test';
 import '../src/crawler/adapters/devpost/parser.test';
 import '../src/crawler/adapters/unstop/parser.test';
+import '../src/crawler/adapters/dorahacks/parser.test';
+import '../src/crawler/adapters/hack2skill/parser.test';
+import '../src/crawler/adapters/hackerearth/parser.test';
+import '../src/crawler/adapters/mlh/parser.test';
 import './crawl-job-summary-api.test';
 import './cache-refresh-status.test';
 import '../src/crawler/adapters/taikai/adapter.test';
- fix/deadline-alerts-per-deadline
-
 import './deadline-alert-query.test';
-
 import './deadline-alert-pagination.test';
-
+import '../src/crawler/core/sourceLink.test';
+import './crawler-parser-link-hosts.test';
