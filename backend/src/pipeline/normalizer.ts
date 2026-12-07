@@ -324,17 +324,45 @@ export function generateSlug(title: string, source: string, sourceId: string): s
   return `${safeBase}-${sanitizedSource}-${sourceSuffix}`;
 }
 
-function stripHtml(value: string): string {
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  nbsp: ' ',
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+};
+
+export function decodeHtmlEntities(value: string): string {
   if (!value) return '';
-  return value
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"')
-    .replace(/'/g, "'")
-    .replace(/&apos;/g, "'")
+  return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]+));/gi, (match, dec, hex, named) => {
+    if (dec !== undefined || hex !== undefined) {
+      const codePoint = dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16);
+      if (!Number.isInteger(codePoint) || codePoint <= 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+        return match;
+      }
+      if (codePoint < 0x20 && codePoint !== 0x09 && codePoint !== 0x0a && codePoint !== 0x0d) {
+        return match;
+      }
+      return String.fromCodePoint(codePoint);
+    }
+
+    const entityName = String(named).toLowerCase();
+    return Object.hasOwn(NAMED_HTML_ENTITIES, entityName)
+      ? NAMED_HTML_ENTITIES[entityName]
+      : match;
+  });
+}
+
+export function stripHtml(value: string): string {
+  if (!value) return '';
+  return decodeHtmlEntities(value.replace(/<[^>]*>/g, ' '))
     .replace(/@media\b[^;{]*/gi, ' ')
     .replace(/\b(?:display|position|margin|padding|width|height|font-size|font-weight|line-height|color|background(?:-color)?|gap|align-items|justify-content|border(?:-[a-z-]+)?|opacity|transform)\s*:\s*[^;]+;?/gi, ' ')
     .replace(/\s+/g, ' ')

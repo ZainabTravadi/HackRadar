@@ -24,6 +24,7 @@ import '../src/crawler/core/fetcher.test';
 import '../src/crawler/adapters/taikai/parser.test';
 import './mode-classification.test';
 import './theme-classification.test';
+import './normalizer-entities.test';
 import './crawl-job-summary.test';
 import '../src/crawler/core/distributedLock.test';
 import '../src/crawler/adapters/devfolio/parser.test';
