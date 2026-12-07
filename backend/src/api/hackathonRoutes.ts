@@ -190,6 +190,46 @@ function parseOptionalBoundedInt(
 
 export async function handleHackathonRoute(req: IncomingMessage, res: ServerResponse, url: URL, origin: string | undefined, sendJson: SendJson): Promise<boolean> {
   if (req.method !== 'GET') return false;
+  if (url.pathname === '/api/hackathons/options') {
+    let where;
+    let requestedStatus: DbHackathon['status'] | null;
+    try {
+      where = buildWhereClause(url.searchParams);
+      requestedStatus = normalizeStatusFilter(url.searchParams.get('status'));
+    } catch (error) {
+      sendJson(res, 400, { error: error instanceof Error ? error.message : 'Invalid filter parameters.' }, origin);
+      return true;
+    }
+
+    const rows: DbHackathon[] = where
+      ? await db.select().from(hackathons).where(where)
+      : await getHackathons();
+    const matchingRows = rows.filter((row) => {
+      const status = getStatus(row);
+      if (requestedStatus && status.replace('-', '_') !== requestedStatus) return false;
+      if (status === 'ended' && requestedStatus !== 'ended') return false;
+      return true;
+    });
+
+    const themes = new Set<string>();
+    const countries = new Set<string>();
+    const platforms = new Set<string>();
+    for (const row of matchingRows) {
+      row.themes.forEach((theme) => {
+        if (theme) themes.add(theme);
+      });
+      if (row.countryCode) countries.add(row.countryCode);
+      platforms.add(toPlatformLabel(row.source));
+    }
+
+    sendJson(res, 200, {
+      themes: Array.from(themes).sort(),
+      countries: Array.from(countries).sort(),
+      platforms: Array.from(platforms).sort(),
+    }, origin);
+    return true;
+  }
+
   if (url.pathname === '/api/hackathons') {
     const sortValue = url.searchParams.get('sort');
     const sort = parseHackathonSort(sortValue);

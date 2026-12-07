@@ -1,6 +1,7 @@
+import 'dotenv/config';
+
 import { handleHealthRoute } from './api/healthRoutes';
 import { handleCrawlerRoute } from './api/crawlerRoutes';
-import 'dotenv/config';
 import { handleHackathonRoute } from './api/hackathonRoutes';
 import { handleInitiativeConclusionRoute } from './api/initiativeConclusionRoutes';
 import { handleInitiativeApplicationRoute } from './api/handleInitiativeApplicationRoute';
@@ -9,7 +10,6 @@ import { handleInternalCrawlerRoute } from './api/handleInternalCrawlerRoute';
 
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
 import { URL } from 'node:url';
-
 
 import { consumePublicRateLimit, getClientIp, getRateLimitWindowSeconds } from './middleware/publicRateLimit';
 import { isMaintainerBearer } from './utils/maintainerAuth';
