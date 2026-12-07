@@ -287,7 +287,7 @@ export abstract class BaseAdapter implements SourceAdapter {
     }
 
     // Refresh eligibility only when a source supplies a supported explicit value.
-    if (sourceItem?.eligibility && sourceItem.eligibility !== 'unknown') {
+    if (sourceItem?.eligibility && sourceItem.eligibility !== 'unknown' && item.eligibility !== 'unknown') {
       refresh.eligibility = item.eligibility;
     }
 

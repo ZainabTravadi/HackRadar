@@ -36,7 +36,7 @@ const HackathonDetail = () => {
       meta.content = content;
     };
     const canonical = h && slug ? `${SITE_URL}/h/${encodeURIComponent(h.slug)}` : `${SITE_URL}/h/${encodeURIComponent(slug || "")}`;
-    if (isLoading || !h || error) {
+    if (isLoading || !h) {
       const isNotFound = (error instanceof ApiError && error.status === 404) || (!h && !error && !isLoading);
       document.title = isLoading
         ? "Loading hackathon | HackRadar"
@@ -99,7 +99,7 @@ const HackathonDetail = () => {
     );
   }
 
-  if ((error instanceof ApiError && error.status === 404) || (!h && !error)) {
+  if (!h && ((error instanceof ApiError && error.status === 404) || !error)) {
     return (
       <Layout>
         <div className="container py-24 text-center">
@@ -112,7 +112,7 @@ const HackathonDetail = () => {
     );
   }
 
-  if (error || !h) {
+  if (!h) {
     return (
       <Layout>
         <div className="container py-24 text-center">
@@ -154,6 +154,25 @@ const HackathonDetail = () => {
           <Link to="/hackathons" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
             <ArrowLeft className="h-4 w-4" /> All hackathons
           </Link>
+
+          {error ? (
+            <div
+              role="alert"
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-foreground"
+            >
+              <span>Could not refresh this hackathon. Showing previously loaded details.</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void refetch()}
+                disabled={isFetching}
+                className="rounded-full"
+              >
+                {isFetching ? "Retrying..." : "Retry"}
+              </Button>
+            </div>
+          ) : null}
 
           <div className="mt-6 grid gap-6 lg:grid-cols-[1.08fr_0.92fr]">
             <div className="glass-surface-strong overflow-hidden rounded-[2rem] p-6 md:p-8">

@@ -319,6 +319,29 @@ describe("HackathonDetail request error handling", () => {
 
     expect(screen.getByText("AI Builders")).toBeInTheDocument();
   });
+
+  it("keeps previously loaded detail data visible with a retryable notice when a background refresh fails", () => {
+    const refetch = vi.fn();
+
+    mockUseHackathon.mockReturnValue({
+      data: mockHackathon,
+      isLoading: false,
+      isFetching: false,
+      error: new Error("Background refresh failed"),
+      refetch,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/h/ai-builders"]}><HackathonDetail /></MemoryRouter>,
+    );
+
+    expect(screen.getByText("AI Builders")).toBeInTheDocument();
+    expect(document.title).toBe("AI Builders | HackRadar");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not refresh this hackathon. Showing previously loaded details.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Unable to load this hackathon")).not.toBeInTheDocument();
+  });
 });
 
 

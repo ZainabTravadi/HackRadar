@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const server = readFileSync(
-  resolve(__dirname, '../src/server.ts'),
+  resolve(__dirname, '../src/api/hackathonRoutes.ts'),
   'utf8',
 );
 

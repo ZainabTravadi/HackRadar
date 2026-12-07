@@ -14,4 +14,35 @@ for (const [label, expected] of [
 }
 assert.equal(normalizeEligibility('invalid'), 'unknown');
 assert.equal(normalizeEligibility(undefined), 'unknown');
+assert.equal(parseUnstopPayload({
+  data: [{ id: 4, title: 'Explicit event', public_url: 'hackathons/explicit-event', eligibility: 'student_only' }],
+})[0].eligibility, 'student_only');
+
+const studentFilters = [
+  { type: 'eligible', name: 'Engineering Students' },
+  { type: 'eligible', name: 'Undergraduate' },
+];
+const [studentEvent] = parseUnstopPayload({
+  data: [{ id: 2, title: 'Student event', public_url: 'hackathons/student-event', filters: studentFilters }],
+});
+assert.equal(studentEvent.eligibility, 'student_only');
+
+const [mixedAudienceEvent] = parseUnstopPayload({
+  data: [{
+    id: 3,
+    title: 'Mixed audience event',
+    public_url: 'hackathons/mixed-event',
+    filters: [...studentFilters, { type: 'eligible', name: 'Experienced Professionals' }],
+  }],
+});
+assert.equal(mixedAudienceEvent.eligibility, 'unknown');
+const [incompleteEligibilityEvent] = parseUnstopPayload({
+  data: [{
+    id: 5,
+    title: 'Incomplete eligibility event',
+    public_url: 'hackathons/incomplete-event',
+    filters: [...studentFilters, { type: 'eligible' }],
+  }],
+});
+assert.equal(incompleteEligibilityEvent.eligibility, 'unknown');
 console.log('Eligibility tests passed.');

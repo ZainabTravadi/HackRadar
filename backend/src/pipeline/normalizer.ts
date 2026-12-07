@@ -486,12 +486,14 @@ export function normalize(raw: RawHackathon): NewHackathon {
     : detectMode(analysisText);
   const status = calculateStatus(raw);
   const { prizePool, prizeType } = parsePrize(cleanPrizeText);
+  const participantCount = toIntegerOrNull(raw.participantCount);
+  const validParticipantCount = participantCount ?? undefined;
   const safeDescription = buildMeaningfulDescription(
     cleanTitle,
     cleanDescription,
     cleanLocationText,
     cleanOrganizerName ?? '',
-    raw.participantCount,
+    validParticipantCount,
     mode,
   );
 
@@ -514,7 +516,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     prizePool,
     prizeType,
     prizeDescription: cleanPrizeText && prizeType !== 'none' ? cleanPrizeText : null,
-    participantCount: toIntegerOrNull(raw.participantCount),
+    participantCount,
     canonicalId: null,
     isDuplicate: false,
     scrapedAt: new Date(),
@@ -564,9 +566,16 @@ function toDateOrNull(value: Date | undefined): Date | null {
 }
 
 function toIntegerOrNull(value: number | undefined): number | null {
-  if (value === undefined || Number.isNaN(value)) {
+  if (
+    value === undefined ||
+    !Number.isFinite(value) ||
+    value < 0
+  ) {
     return null;
   }
-
-  return Math.trunc(value);
+  const integer = Math.trunc(value);
+  if (integer > 2_147_483_647) {
+    return null;
+  }
+  return integer;
 }
