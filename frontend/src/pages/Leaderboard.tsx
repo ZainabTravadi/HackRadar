@@ -44,6 +44,21 @@ function LeaderboardSkeleton() {
   );
 }
 
+function LeaderboardError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div>
+      <div className="rounded-[1.5rem] border border-destructive/20 bg-destructive/10 p-6 text-sm text-destructive">
+        {message}
+      </div>
+      <div className="mt-4">
+        <Button variant="outline" onClick={onRetry} className="rounded-full">
+          Try again
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export default function Leaderboard() {
   const { data, isLoading, isError, refetch } = useLeaderboard();
   const entries = data ?? [];
@@ -87,7 +102,9 @@ export default function Leaderboard() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-6">
-                  {isLoading ? (
+                  {isError ? (
+                    <LeaderboardError message="The top 3 podium could not be loaded right now." onRetry={() => refetch()} />
+                  ) : isLoading ? (
                     <LeaderboardSkeleton />
                   ) : podium.length === 0 ? (
                     <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-background/70 p-8 text-center">
@@ -205,14 +222,7 @@ export default function Leaderboard() {
               <CardContent className="p-0">
                 {isError ? (
                   <div className="p-6">
-                    <div className="rounded-[1.5rem] border border-destructive/20 bg-destructive/10 p-6 text-sm text-destructive">
-                      The leaderboard could not be loaded right now.
-                    </div>
-                    <div className="mt-4">
-                      <Button variant="outline" onClick={() => refetch()} className="rounded-full">
-                        Try again
-                      </Button>
-                    </div>
+                    <LeaderboardError message="The leaderboard could not be loaded right now." onRetry={() => refetch()} />
                   </div>
                 ) : isLoading ? (
                   <div className="space-y-3 p-6">

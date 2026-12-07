@@ -144,6 +144,10 @@ async function run() {
     assert.equal(rows.get(JSON.stringify(['devpost', 'two'])), siblingSnapshot);
     assert.equal(rows.size, 2);
 
+    const eligibilitySource = { ...refreshedSource, eligibility: 'student_only' as const };
+    await adapter.persistFixture({ ...refreshed, eligibility: 'student_only' }, undefined, eligibilitySource);
+    assert.equal(rows.get(firstKey)?.eligibility, 'student_only');
+
     await adapter.persistFixture({ ...refreshed, description: undefined, title: 'Second refresh' });
     assert.equal(rows.get(firstKey)?.description, null);
     assert.equal(rows.get(firstKey)?.title, 'Second refresh');

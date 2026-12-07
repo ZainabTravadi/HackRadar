@@ -1,4 +1,9 @@
+ fix/slug-source-id-collisions
 ﻿import assert from 'node:assert/strict';
+
+import { mockListQuery } from './helpers/mockListQuery';
+import assert from 'node:assert/strict';
+
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
@@ -26,6 +31,8 @@ async function run() {
     startDate: null, eligibility: 'unknown', location: null, prizeType: 'unknown', participantCount: null, canonicalId: null, isDuplicate: false, rawData: null,
   } as Hackathon);
   const rows = [row('active', days(10), 'ended'), row('closing', days(1), 'open'), row('past', days(-1), 'open'), row('no-dates', null, 'ended'), row('hybrid-active', days(20), 'ended', 'hybrid')];
+  rows[0].eligibility = 'student_only';
+  rows[1].eligibility = 'invite_only';
   rows[0].location = 'Jaipur';
   rows[1].location = 'New York City';
   rows[1].countryCode = 'US';
@@ -78,6 +85,7 @@ async function run() {
         });
       };
       return {
+        orderBy: (...orders: Parameters<PgDialect['sqlToQuery']>[0][]) => mockListQuery(rows, query, orders),
         then: (resolve: (items: Hackathon[]) => void, reject?: (err: unknown) => void) =>
           execute().then(resolve, reject),
         limit: async (count: number) => {
@@ -137,6 +145,12 @@ async function run() {
     assert.equal(activeFromList.location, 'Jaipur');
     assert.equal(activeFromList.country, undefined);
     assert.equal(noDatesFromList.location, null);
+ fix/slug-source-id-collisions
+
+
+    assert.equal(activeFromList.eligibility, 'student_only');
+    assert.equal(closingFromList.eligibility, 'invite_only');
+    assert.equal(noDatesFromList.eligibility, 'unknown');
 
     const expected: Record<string, string[]> = {
       closing: ['closing', 'active', 'hybrid-active', 'no-dates'],
@@ -178,6 +192,7 @@ async function run() {
     result = await request('/api/hackathons/closing');
     assert.equal(result.code, 200);
     assert.equal(result.body.slug, 'closing');
+    assert.equal(result.body.eligibility, 'invite_only');
     assert.equal(result.body.status, 'closing-soon');
     assert.equal(result.body.location, 'New York City');
     assert.equal(result.body.country, 'US');
