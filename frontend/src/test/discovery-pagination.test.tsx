@@ -12,7 +12,7 @@ vi.mock("../lib/api", () => ({ apiFetchJson: api }));
 const allRows = Array.from({ length: DISCOVERY_PAGE_SIZE + 6 }, (_, index) => ({
   slug: `hack-${index + 1}`,
   title: `Hackathon ${String(index + 1).padStart(2, "0")}`,
-  platform: "Devpost",
+  platform: index % 2 === 0 ? "Devpost" : "MLH",
   description: "Paginated hackathon",
   imageUrl: null,
   registrationDeadline: new Date(Date.UTC(2030, 0, index + 1)).toISOString(),
@@ -52,10 +52,17 @@ describe("Hackathons discovery pagination", () => {
   it("loads bounded pages via limit and offset without duplicates or missing entries, and resets on filter/sort changes", async () => {
     api.mockImplementation(async (path: string) => {
       const params = new URL(path, "https://example.com").searchParams;
+      if (new URL(path, "https://example.com").pathname === "/api/hackathons/options") {
+        return { themes: ["AI"], countries: ["IN"], platforms: ["Devpost", "MLH"] };
+      }
       const mode = params.get("mode");
+      const platform = params.get("platform")?.toLowerCase();
       const limit = Number(params.get("limit") ?? DISCOVERY_PAGE_SIZE);
       const offset = Number(params.get("offset") ?? 0);
-      const filtered = mode ? allRows.filter((row) => row.mode === mode) : allRows;
+      const filtered = allRows.filter((row) =>
+        (!mode || row.mode === mode) &&
+        (!platform || row.platform.toLowerCase() === platform),
+      );
       return filtered.slice(offset, offset + limit);
     });
 
@@ -89,6 +96,9 @@ describe("Hackathons discovery pagination", () => {
     let failSecondPage = true;
     api.mockImplementation(async (path: string) => {
       const params = new URL(path, "https://example.com").searchParams;
+      if (new URL(path, "https://example.com").pathname === "/api/hackathons/options") {
+        return { themes: ["AI"], countries: ["IN"], platforms: ["Devpost"] };
+      }
       const limit = Number(params.get("limit") ?? DISCOVERY_PAGE_SIZE);
       const offset = Number(params.get("offset") ?? 0);
       if (offset > 0 && failSecondPage) {
@@ -109,5 +119,38 @@ describe("Hackathons discovery pagination", () => {
     await screen.findByRole("link", { name: new RegExp(`view hackathon ${DISCOVERY_PAGE_SIZE + 6}`, "i") });
     const cards = screen.getAllByRole("link", { name: /^view hackathon \d+ hackathon details$/i });
     expect(cards).toHaveLength(DISCOVERY_PAGE_SIZE + 6);
+  });
+
+  it("resets the page offset when the platform filter changes", async () => {
+    api.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://example.com");
+      if (url.pathname === "/api/hackathons/options") {
+        return { themes: ["AI"], countries: ["IN"], platforms: ["Devpost", "MLH"] };
+      }
+      const params = url.searchParams;
+      const platform = params.get("platform")?.toLowerCase();
+      const limit = Number(params.get("limit") ?? DISCOVERY_PAGE_SIZE);
+      const offset = Number(params.get("offset") ?? 0);
+      const filtered = platform
+        ? allRows.filter((row) => row.platform.toLowerCase() === platform)
+        : allRows;
+      return filtered.slice(offset, offset + limit);
+    });
+
+    renderPage();
+    await screen.findByRole("link", { name: /view hackathon 01/i });
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await screen.findByRole("link", { name: /view hackathon 30/i });
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Platform" }));
+    fireEvent.click(await screen.findByRole("option", { name: "MLH" }));
+
+    await waitFor(() => {
+      expect(api.mock.calls.some(([path]) =>
+        path.includes("platform=mlh") && path.includes("limit=24") && path.includes("offset=0"),
+      )).toBe(true);
+    });
+    expect(screen.queryByRole("link", { name: /view hackathon 01/i })).not.toBeInTheDocument();
+    expect(await screen.findAllByRole("link", { name: /^view hackathon \d+ hackathon details$/i })).toHaveLength(15);
   });
 });

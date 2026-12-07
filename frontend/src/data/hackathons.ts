@@ -95,9 +95,16 @@ export interface HackathonFilters {
   theme: string;
   status: string;
   country: string;
+  platform?: string;
   sort: string;
   limit?: number;
   offset?: number;
+}
+
+export interface HackathonFilterOptions {
+  themes: string[];
+  countries: string[];
+  platforms: string[];
 }
 
 export type HackathonSort = "closing" | "newest" | "deadline-latest" | "name-asc" | "name-desc";
@@ -131,6 +138,7 @@ export function filterHackathons(hackathons: Hackathon[], filters: HackathonFilt
     if (filters.mode !== "all" && h.mode !== filters.mode) return false;
     if (filters.theme !== "all" && !h.tags.some((tag) => tag.toLowerCase() === filters.theme.toLowerCase())) return false;
     if (filters.country !== "all" && h.country !== filters.country) return false;
+    if (filters.platform && filters.platform !== "all" && h.platform.toLowerCase() !== filters.platform.toLowerCase()) return false;
     if (filters.status !== "all" && getStatus(h) !== filters.status) return false;
 
     return true;
@@ -185,6 +193,7 @@ export async function fetchHackathons(filters?: Partial<HackathonFilters>): Prom
     if (filters.theme && filters.theme !== "all") qs.set("theme", filters.theme);
     if (filters.status && filters.status !== "all") qs.set("status", filters.status);
     if (filters.country && filters.country !== "all") qs.set("country", filters.country);
+    if (filters.platform && filters.platform !== "all") qs.set("platform", filters.platform.toLowerCase());
     if (filters.sort) qs.set("sort", filters.sort);
     if (typeof filters.limit === "number") qs.set("limit", String(filters.limit));
     if (typeof filters.offset === "number") qs.set("offset", String(filters.offset));
@@ -193,6 +202,20 @@ export async function fetchHackathons(filters?: Partial<HackathonFilters>): Prom
   const path = `/api/hackathons${qs.toString() ? `?${qs.toString()}` : ""}`;
   const rows = await apiFetchJson<ApiHackathon[]>(path);
   return rows.map(toHackathon);
+}
+
+export async function fetchHackathonFilterOptions(
+  filters?: Pick<HackathonFilters, "query" | "mode" | "status">,
+): Promise<HackathonFilterOptions> {
+  const qs = new URLSearchParams();
+  if (filters) {
+    if (filters.query) qs.set("q", filters.query);
+    if (filters.mode && filters.mode !== "all") qs.set("mode", filters.mode);
+    if (filters.status && filters.status !== "all") qs.set("status", filters.status);
+  }
+
+  const path = `/api/hackathons/options${qs.toString() ? `?${qs.toString()}` : ""}`;
+  return apiFetchJson<HackathonFilterOptions>(path);
 }
 
 export async function fetchHackathon(slug: string): Promise<Hackathon | null> {
@@ -204,6 +227,16 @@ export function useHackathons(filters?: Partial<HackathonFilters>) {
   return useQuery({
     queryKey: ["hackathons", filters ?? {}],
     queryFn: () => fetchHackathons(filters),
+    staleTime: 60_000,
+  });
+}
+
+export function useHackathonFilterOptions(
+  filters?: Pick<HackathonFilters, "query" | "mode" | "status">,
+) {
+  return useQuery({
+    queryKey: ["hackathon-filter-options", filters ?? {}],
+    queryFn: () => fetchHackathonFilterOptions(filters),
     staleTime: 60_000,
   });
 }
