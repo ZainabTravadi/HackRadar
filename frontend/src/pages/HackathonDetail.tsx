@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { HackathonImage } from "@/components/HackathonImage";
-import { formatDate, getDeadlineInfo, useHackathon } from "@/data/hackathons";
+import { formatDate, formatEligibility, getDeadlineInfo, useHackathon } from "@/data/hackathons";
 import { SITE_URL } from "@/lib/site";
 import { ApiError } from "@/lib/api";
 
@@ -204,6 +204,7 @@ const HackathonDetail = () => {
                 {h.location && <MetaCard icon={MapPin} label="Location" value={h.location} />}
                 {h.country && <MetaCard icon={MapPin} label="Country" value={h.country} />}
                 <MetaCard icon={Users} label="Organizer" value={h.organizer} />
+                <MetaCard icon={Users} label="Eligibility" value={formatEligibility(h.eligibility)} />
               </div>
             </div>
 

@@ -343,3 +343,23 @@ describe("HackathonDetail request error handling", () => {
     expect(screen.queryByText("Unable to load this hackathon")).not.toBeInTheDocument();
   });
 });
+
+
+describe("HackathonDetail eligibility", () => {
+  it.each([
+    ["student_only", "Students only"],
+    ["unknown", "Eligibility not specified"],
+    [undefined, "Eligibility not specified"],
+  ])("renders eligibility %s", (eligibility, label) => {
+    mockUseHackathon.mockReturnValue({
+      data: { ...mockHackathon, eligibility },
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<MemoryRouter><HackathonDetail /></MemoryRouter>);
+    expect(screen.getByText("Eligibility", { exact: true })).toBeInTheDocument();
+    expect(screen.getByText(label!)).toBeInTheDocument();
+  });
+});

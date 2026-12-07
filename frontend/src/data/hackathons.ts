@@ -8,6 +8,18 @@ export type Platform = string;
 export type Mode = "Online" | "In-person" | "Hybrid" | "Unknown";
 export type Status = "Open" | "Closing Soon" | "Ended" | "Upcoming";
 
+export type Eligibility = "open" | "student_only" | "invite_only" | "regional" | "unknown";
+
+export function formatEligibility(value: unknown): string {
+  switch (value) {
+    case "open": return "Open to everyone";
+    case "student_only": return "Students only";
+    case "invite_only": return "Invitation only";
+    case "regional": return "Regional restrictions";
+    default: return "Eligibility not specified";
+  }
+}
+
 export interface Hackathon {
   slug: string;
   title: string;
@@ -25,6 +37,7 @@ export interface Hackathon {
   tags: string[];
   organizer: string;
   url: string;
+  eligibility?: Eligibility;
   updatedHoursAgo: number;
 }
 
@@ -45,6 +58,7 @@ type ApiHackathon = {
   tags: string[];
   organizer: string;
   url: string;
+  eligibility?: Eligibility;
   updatedHoursAgo: number;
 };
 
@@ -294,6 +308,7 @@ function toHackathon(row: ApiHackathon): Hackathon {
     tags: row.tags ?? [],
     organizer: row.organizer,
     url: row.url,
+    eligibility: row.eligibility ?? "unknown",
     updatedHoursAgo: row.updatedHoursAgo,
   };
 }
