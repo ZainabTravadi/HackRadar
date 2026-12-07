@@ -333,7 +333,7 @@ const NAMED_HTML_ENTITIES: Record<string, string> = {
   apos: "'",
   ndash: '–',
   mdash: '—',
-  hellip: '...',
+  hellip: '…',
   copy: '©',
   reg: '®',
   trade: '™',
@@ -341,7 +341,7 @@ const NAMED_HTML_ENTITIES: Record<string, string> = {
 
 export function decodeHtmlEntities(value: string): string {
   if (!value) return '';
-  return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]+));/g, (match, dec, hex, named) => {
+  return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]+));/gi, (match, dec, hex, named) => {
     if (dec !== undefined || hex !== undefined) {
       const codePoint = dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16);
       if (!Number.isInteger(codePoint) || codePoint <= 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
@@ -353,8 +353,10 @@ export function decodeHtmlEntities(value: string): string {
       return String.fromCodePoint(codePoint);
     }
 
-    const decoded = NAMED_HTML_ENTITIES[String(named).toLowerCase()];
-    return decoded !== undefined ? decoded : match;
+    const entityName = String(named).toLowerCase();
+    return Object.hasOwn(NAMED_HTML_ENTITIES, entityName)
+      ? NAMED_HTML_ENTITIES[entityName]
+      : match;
   });
 }
 

@@ -5,13 +5,15 @@ import { decodeHtmlEntities, normalize, stripHtml } from '../src/pipeline/normal
 // 1. Named HTML entities
 assert.equal(stripHtml('AI &amp; ML &quot;Builders&quot; &apos;26&apos;'), 'AI & ML "Builders" \'26\'');
 assert.equal(stripHtml('5 &lt; 10 &gt; 2&nbsp;ok'), '5 < 10 > 2 ok');
+assert.equal(decodeHtmlEntities('Wait&hellip;'), 'Wait…');
 
 // 2. Decimal and hexadecimal numeric entities
 assert.equal(stripHtml('Builder&#39;s Cup &#x2013; &#x24;500 &amp; &#8364;200'), "Builder's Cup \u2013 $500 & \u20ac200");
 assert.equal(decodeHtmlEntities('A&#x26;B &#38; C'), 'A&B & C');
+assert.equal(decodeHtmlEntities('&#X2013;'), '–');
 
 // 3. Single-pass decoding (prevents double-unescaping) and safe handling of malformed/unsupported entities
-assert.equal(stripHtml('&amp;lt;script&amp;gt; &unknown_entity; &#99999999; &#xD800; &#0; &amp'), '&lt;script&gt; &unknown_entity; &#99999999; &#xD800; &#0; &amp');
+assert.equal(stripHtml('&amp;lt;script&amp;gt; &unknown; &constructor; &#99999999; &#xD800; &#0; &amp'), '&lt;script&gt; &unknown; &constructor; &#99999999; &#xD800; &#0; &amp');
 
 // 4. End-to-end normalization for location, prize, and theme text
 const normalized = normalize({
