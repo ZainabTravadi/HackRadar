@@ -1,7 +1,9 @@
+import { mockListQuery } from './helpers/mockListQuery';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import type { Hackathon } from '../src/db/schema';
 
 if (!process.env.HACKRADAR_PAGINATION_TEST_CHILD) {
@@ -57,6 +59,11 @@ async function run() {
     makeRow('delta', 'Delta Hack', 2, 'online'),
     makeRow('ended-one', 'Ended Hack', -2, 'online'),
   ];
+  rows[0].themes = ['AI'];
+  rows[0].countryCode = 'IN';
+  rows[1].source = 'mlh';
+  rows[1].themes = ['Web'];
+  rows[1].countryCode = 'US';
 
   const dbModule = await import('../src/db');
   const rateLimit = await import('../src/middleware/publicRateLimit');
@@ -68,9 +75,8 @@ async function run() {
     select: () => ({
       from: () => ({
         then: (resolve: (items: Hackathon[]) => void) => resolve([...rows]),
-        where: () => ({
-          then: (resolve: (items: Hackathon[]) => void) =>
-            resolve(rows.filter((item) => item.mode === 'online')),
+        where: (condition: Parameters<PgDialect['sqlToQuery']>[0]) => ({
+          orderBy: (...orders: Parameters<PgDialect['sqlToQuery']>[0][]) => mockListQuery(rows, new PgDialect().sqlToQuery(condition), orders),
         }),
       }),
     }),
@@ -121,12 +127,21 @@ async function run() {
     assert.equal(maxOffsetRes.status, 200);
     assert.deepEqual(await maxOffsetRes.json(), []);
 
-    // 5. Out-of-range page returns empty array
+    // 5. Compact filter metadata includes options across the full matching catalog.
+    const optionsRes = await fetch(`${baseUrl}/api/hackathons/options`);
+    assert.equal(optionsRes.status, 200);
+    assert.deepEqual(await optionsRes.json(), {
+      themes: ['AI', 'Web'],
+      countries: ['IN', 'US'],
+      platforms: ['Devpost', 'MLH'],
+    });
+
+    // 6. Out-of-range page returns empty array
     const emptyRes = await fetch(`${baseUrl}/api/hackathons?limit=2&offset=50`);
     assert.equal(emptyRes.status, 200);
     assert.deepEqual(await emptyRes.json(), []);
 
-    // 6. Sort and filter interaction
+    // 7. Sort and filter interaction
     const sortedRes = await fetch(`${baseUrl}/api/hackathons?sort=name-asc&limit=2&offset=1`);
     assert.equal(sortedRes.status, 200);
     const sorted = (await sortedRes.json()) as Array<{ slug: string }>;
@@ -137,7 +152,7 @@ async function run() {
     const filtered = (await filteredRes.json()) as Array<{ slug: string }>;
     assert.deepEqual(filtered.map((h) => h.slug), ['delta']);
 
-    // 7. Invalid, negative, fractional, empty, and over-limit values return 400
+    // 8. Invalid, negative, fractional, empty, and over-limit values return 400
     for (const query of [
       'limit=0',
       'limit=-1',

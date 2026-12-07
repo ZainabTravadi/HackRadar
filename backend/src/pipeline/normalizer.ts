@@ -159,7 +159,17 @@ const GENERIC_DESCRIPTION_TERMS = [
 ];
 
 // Raw scraper contract consumed by the normalization pipeline.
+export type Eligibility = 'open' | 'student_only' | 'invite_only' | 'regional' | 'unknown';
+
+export function normalizeEligibility(value: unknown): Eligibility {
+  switch (value) {
+    case 'open': case 'student_only': case 'invite_only': case 'regional': return value;
+    default: return 'unknown';
+  }
+}
+
 export interface RawHackathon {
+  eligibility?: Eligibility;
   title: string;
   description: string;
   sourceUrl: string;
@@ -215,7 +225,14 @@ export function classifyThemes(text: string): string[] {
       continue;
     }
 
-    const hasMatch = keywords.some((keyword) => matchesKeyword(normalizedText, keyword));
+    const hasMatch = keywords.some((keyword) => {
+      const requireEndBoundary = keyword.length <= 3 || keyword.includes(' ');
+      if (matchesKeyword(normalizedText, keyword, requireEndBoundary)) return true;
+
+      return keyword.includes(' ')
+        && !keyword.endsWith('s')
+        && matchesKeyword(normalizedText, `${keyword}s`);
+    });
     if (hasMatch) {
       matchedThemes.push(theme);
     }
@@ -225,9 +242,12 @@ export function classifyThemes(text: string): string[] {
 }
 
 // Match complete words or phrases, not incidental substrings.
-function matchesKeyword(text: string, keyword: string): boolean {
+function matchesKeyword(text: string, keyword: string, requireEndBoundary = true): boolean {
   const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}_])${escaped}(?=$|[^\\p{L}\\p{M}\\p{N}_])`, 'u').test(text);
+  const endBoundary = requireEndBoundary
+    ? '(?=$|[^\\p{L}\\p{M}\\p{N}_])'
+    : '(?=$|[^\\p{M}\\p{N}_])';
+  return new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}_])${escaped}${endBoundary}`, 'u').test(text);
 }
 
 // Detects participation mode from location/description language.
@@ -508,7 +528,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     // Avoid retaining copied HTML/JSON or source response bodies in listings.
     rawData: null,
     countryCode: null,
-    eligibility: 'unknown',
+    eligibility: normalizeEligibility(raw.eligibility),
     status,
   } satisfies NewHackathon;
 }

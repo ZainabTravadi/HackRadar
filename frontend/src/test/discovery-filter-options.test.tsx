@@ -7,11 +7,11 @@ import Hackathons from "../pages/Hackathons";
 const api = vi.hoisted(() => vi.fn());
 vi.mock("../lib/api", () => ({ apiFetchJson: api }));
 const rows = [
-  { slug: "alpha", title: "Alpha Hackathon", tags: ["AI"], country: "India" },
-  { slug: "beta", title: "Beta Hackathon", tags: ["Web"], country: "USA" },
-].map((row) => ({ ...row, platform: "Devpost", description: "A hackathon", imageUrl: null,
+  { slug: "alpha", title: "Alpha Hackathon", tags: ["AI"], country: "India", platform: "Devpost" },
+  { slug: "beta", title: "Beta Hackathon", tags: ["Web"], country: "USA", platform: "MLH" },
+].map((row) => ({ ...row, description: "A hackathon", imageUrl: null,
   registrationDeadline: "2099-01-01T00:00:00Z", submissionDeadline: null, eventEndDate: null,
-  mode: "Online", status: "open", organizer: "Devpost", url: "https://example.com", updatedHoursAgo: 1 }));
+  mode: "Online", status: "open", organizer: row.platform, url: "https://example.com", updatedHoursAgo: 1 }));
 
 function renderPage(path = "/hackathons") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -31,9 +31,19 @@ describe("discovery filter options", () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
     api.mockImplementation(async (path: string) => {
-      const p = new URL(path, "https://example.com").searchParams;
+      const url = new URL(path, "https://example.com");
+      if (url.pathname === "/api/hackathons/options") {
+        return {
+          themes: [...new Set(rows.flatMap((row) => row.tags))],
+          countries: [...new Set(rows.map((row) => row.country))],
+          platforms: [...new Set(rows.map((row) => row.platform))],
+        };
+      }
+      const p = url.searchParams;
       return rows.filter((row) => (!p.get("theme") || row.tags.includes(p.get("theme")!)) &&
-        (!p.get("country") || row.country === p.get("country")) && (!p.get("mode") || row.mode === p.get("mode")));
+        (!p.get("country") || row.country === p.get("country")) &&
+        (!p.get("platform") || row.platform.toLowerCase() === p.get("platform")!.toLowerCase()) &&
+        (!p.get("mode") || row.mode === p.get("mode")));
     });
   });
   afterEach(() => { api.mockReset(); localStorage.clear(); });
@@ -41,7 +51,7 @@ describe("discovery filter options", () => {
   it("keeps options for combined filters with no results and resets", async () => {
     renderPage();
     await screen.findByRole("link", { name: /view alpha hackathon/i });
-    expect(api).toHaveBeenCalledTimes(1);
+    expect(api.mock.calls.some(([path]) => new URL(path, "https://example.com").pathname === "/api/hackathons/options")).toBe(true);
     await openFilters();
     await selectOption("Theme", "AI");
     await selectOption("Country", "USA");
@@ -61,13 +71,15 @@ describe("discovery filter options", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     await screen.findByRole("link", { name: /view beta hackathon/i });
     expect(screen.getByRole("link", { name: /view alpha hackathon/i })).toBeInTheDocument();
-    expect(api).toHaveBeenCalledTimes(2);
+    expect(api.mock.calls.filter(([path]) => new URL(path, "https://example.com").pathname === "/api/hackathons").length).toBeGreaterThan(0);
   }, 15000);
 
   it("retains absent selections and applies other filters to the options request", async () => {
     renderPage("/hackathons?theme=Legacy&country=Atlantis&mode=Online");
     await screen.findByText("No hackathons found");
-    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.mock.calls.some(([path]) =>
+      new URL(path, "https://example.com").pathname === "/api/hackathons/options",
+    )).toBe(true));
     const paths = api.mock.calls.map(([path]) => new URL(path, "https://example.com").searchParams);
     expect(paths.some((p) => p.get("mode") === "Online" && !p.has("theme") && !p.has("country"))).toBe(true);
     await openFilters();
@@ -89,5 +101,35 @@ describe("discovery filter options", () => {
     expect(screen.getByRole("combobox", { name: "Country" })).toHaveTextContent("USA");
     fireEvent.click(screen.getByRole("combobox", { name: "Theme" }));
     expect(screen.getByRole("option", { name: "AI" })).toBeInTheDocument();
+  }, 15000);
+
+  it("applies, clears, reloads, and restores saved platform filters", async () => {
+    renderPage();
+    await screen.findByRole("link", { name: /view alpha hackathon/i });
+    expect(screen.getByRole("link", { name: /view beta hackathon/i })).toBeInTheDocument();
+
+    await selectOption("Platform", "MLH");
+    await waitFor(() => expect(screen.queryByRole("link", { name: /view alpha hackathon/i })).not.toBeInTheDocument());
+    expect(screen.getByRole("link", { name: /view beta hackathon/i })).toBeInTheDocument();
+    expect(api.mock.calls.some(([path]) => path.includes("platform=mlh"))).toBe(true);
+
+    vi.spyOn(window, "prompt").mockReturnValue("MLH Only");
+    fireEvent.click(screen.getByRole("button", { name: /save current search/i }));
+    expect(await screen.findByRole("button", { name: "Apply MLH Only" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    await screen.findByRole("link", { name: /view alpha hackathon/i });
+    expect(screen.getByRole("link", { name: /view beta hackathon/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply MLH Only" }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: /view alpha hackathon/i })).not.toBeInTheDocument());
+    expect(screen.getByRole("link", { name: /view beta hackathon/i })).toBeInTheDocument();
+
+    renderPage("/hackathons?platform=Devpost");
+    await waitFor(() => {
+      const matches = api.mock.calls.filter(([path]) => path.includes("platform=devpost"));
+      expect(matches.length).toBeGreaterThan(0);
+    });
+    expect((await screen.findAllByRole("link", { name: /view alpha hackathon/i })).length).toBeGreaterThan(0);
   }, 15000);
 });

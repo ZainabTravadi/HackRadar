@@ -1,3 +1,4 @@
+import { mockListQuery } from './helpers/mockListQuery';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -70,6 +71,7 @@ async function run() {
           const query = dialect.sqlToQuery(condition);
           capturedQueries.push({ sql: query.sql, params: query.params });
           return {
+            orderBy: (...orders: Parameters<PgDialect['sqlToQuery']>[0][]) => mockListQuery(rows, query, orders),
             then: (resolve: (items: Hackathon[]) => void) => resolve([...rows]),
           };
         },

@@ -73,6 +73,11 @@ const cases: Array<{ input: string; expected: string[]; description: string }> =
     description: 'multiword Web3 keyword matches',
   },
   {
+    input: 'Smart contracts workshop',
+    expected: ['web3'],
+    description: 'plural multiword keywords remain supported',
+  },
+  {
     input: 'A ROBOTICS challenge',
     expected: ['robotics'],
     description: 'mixed-case longer keyword matches',
@@ -101,6 +106,11 @@ const cases: Array<{ input: string; expected: string[]; description: string }> =
     input: 'UNITY-based workshop',
     expected: ['gaming'],
     description: 'Unity matching is case-insensitive and supports punctuation',
+  },
+  {
+    input: 'Students build games with robots and robotic devices',
+    expected: ['gaming', 'robotics', 'education'],
+    description: 'word-start matches preserve plural keyword forms',
   },
   {
     input: 'opportunity and endgame',
