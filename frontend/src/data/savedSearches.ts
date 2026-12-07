@@ -4,6 +4,7 @@ export type SavedSearchFilters = {
   theme: string;
   status: string;
   country: string;
+  platform?: string;
   sort: string;
 };
 
@@ -15,7 +16,7 @@ export type SavedSearch = {
 };
 
 const STORAGE_KEY = "hackradar:saved-searches";
-const defaults: SavedSearchFilters = { query: "", mode: "all", theme: "all", status: "all", country: "all", sort: "closing" };
+const defaults: SavedSearchFilters = { query: "", mode: "all", theme: "all", status: "all", country: "all", platform: "all", sort: "closing" };
 const modes = ["all", "Online", "In-person", "Hybrid"];
 const statuses = ["all", "Open", "Closing Soon", "Ended", "Upcoming"];
 const sorts = ["closing", "newest", "deadline-latest", "name-asc", "name-desc"];
@@ -44,7 +45,7 @@ export function readSavedSearches(): { searches: SavedSearch[]; error: boolean }
         if (typeof value !== "string") { invalid = true; break; }
         filters[key] = value;
       }
-      if (invalid || !modes.includes(filters.mode) || !statuses.includes(filters.status) || !sorts.includes(filters.sort) || !filters.theme || !filters.country) {
+      if (invalid || !modes.includes(filters.mode) || !statuses.includes(filters.status) || !sorts.includes(filters.sort) || !filters.theme || !filters.country || !filters.platform) {
         error = true;
         continue;
       }
@@ -79,6 +80,7 @@ function sameSearch(a: SavedSearch | undefined, b: SavedSearch | undefined): boo
     a.filters.theme === b.filters.theme &&
     a.filters.status === b.filters.status &&
     a.filters.country === b.filters.country &&
+    (a.filters.platform ?? "all") === (b.filters.platform ?? "all") &&
     a.filters.sort === b.filters.sort
   );
 }
@@ -145,6 +147,7 @@ export function reconcileSavedSearches(
       "theme",
       "status",
       "country",
+      "platform",
       "sort",
     ];
     const filters = { ...remote.filters };
