@@ -159,7 +159,17 @@ const GENERIC_DESCRIPTION_TERMS = [
 ];
 
 // Raw scraper contract consumed by the normalization pipeline.
+export type Eligibility = 'open' | 'student_only' | 'invite_only' | 'regional' | 'unknown';
+
+export function normalizeEligibility(value: unknown): Eligibility {
+  switch (value) {
+    case 'open': case 'student_only': case 'invite_only': case 'regional': return value;
+    default: return 'unknown';
+  }
+}
+
 export interface RawHackathon {
+  eligibility?: Eligibility;
   title: string;
   description: string;
   sourceUrl: string;
@@ -476,12 +486,14 @@ export function normalize(raw: RawHackathon): NewHackathon {
     : detectMode(analysisText);
   const status = calculateStatus(raw);
   const { prizePool, prizeType } = parsePrize(cleanPrizeText);
+  const participantCount = toIntegerOrNull(raw.participantCount);
+  const validParticipantCount = participantCount ?? undefined;
   const safeDescription = buildMeaningfulDescription(
     cleanTitle,
     cleanDescription,
     cleanLocationText,
     cleanOrganizerName ?? '',
-    raw.participantCount,
+    validParticipantCount,
     mode,
   );
 
@@ -504,7 +516,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     prizePool,
     prizeType,
     prizeDescription: cleanPrizeText && prizeType !== 'none' ? cleanPrizeText : null,
-    participantCount: toIntegerOrNull(raw.participantCount),
+    participantCount,
     canonicalId: null,
     isDuplicate: false,
     scrapedAt: new Date(),
@@ -513,7 +525,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     // Avoid retaining copied HTML/JSON or source response bodies in listings.
     rawData: null,
     countryCode: null,
-    eligibility: 'unknown',
+    eligibility: normalizeEligibility(raw.eligibility),
     status,
   } satisfies NewHackathon;
 }
@@ -554,9 +566,16 @@ function toDateOrNull(value: Date | undefined): Date | null {
 }
 
 function toIntegerOrNull(value: number | undefined): number | null {
-  if (value === undefined || Number.isNaN(value)) {
+  if (
+    value === undefined ||
+    !Number.isFinite(value) ||
+    value < 0
+  ) {
     return null;
   }
-
-  return Math.trunc(value);
+  const integer = Math.trunc(value);
+  if (integer > 2_147_483_647) {
+    return null;
+  }
+  return integer;
 }

@@ -15,8 +15,7 @@ export function resolveHackathonDeadline(dates: StatusDates): Date | null {
     null;
 }
 
-export function computeHackathonStatus(dates: StatusDates): HackathonStatus {
-  const now = new Date();
+export function computeHackathonStatus(dates: StatusDates, now = new Date()): HackathonStatus {
   const deadline = resolveHackathonDeadline(dates);
 
   if (!deadline) {
