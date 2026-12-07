@@ -32,7 +32,7 @@ For `GET /api/hackathons`, sort values are case-sensitive:
 
 The resolved deadline is the first valid date among registration deadline, submission deadline, and event end date, in that order. Missing or invalid sort dates are last; ties are broken by slug in ascending order. If `sort` is repeated, only its first value is used.
 
-`GET /api/hackathons` also accepts optional `limit` (integer `1`–`100`) and `offset` (integer `0`–`100000`, defaults to `0`) parameters, applied after computed-status filtering and sorting. Requests without `limit` or `offset` retain the full unpaginated JSON array response for backward compatibility, and empty or out-of-range pages return `[]`. Invalid, negative, fractional, empty, or out-of-bounds values return HTTP 400. Note that pagination bounds opted-in response sizes but does not eliminate the current full database read.
+`GET /api/hackathons` also accepts optional `limit` (integer `1`–`100`) and `offset` (integer `0`–`100000`, defaults to `0`) parameters, applied after computed-status filtering and sorting in PostgreSQL. Requests without `limit` or `offset` retain the full unpaginated JSON array response for backward compatibility, and empty or out-of-range pages return `[]`. Invalid, negative, fractional, empty, or out-of-bounds values return HTTP 400.
 
 `GET /api/hackathons/options` returns distinct theme, country, and platform values for the requested discovery context without transferring full hackathon records.
 

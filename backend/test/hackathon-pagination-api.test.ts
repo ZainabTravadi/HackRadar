@@ -1,7 +1,9 @@
+import { mockListQuery } from './helpers/mockListQuery';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import type { Hackathon } from '../src/db/schema';
 
 if (!process.env.HACKRADAR_PAGINATION_TEST_CHILD) {
@@ -73,9 +75,8 @@ async function run() {
     select: () => ({
       from: () => ({
         then: (resolve: (items: Hackathon[]) => void) => resolve([...rows]),
-        where: () => ({
-          then: (resolve: (items: Hackathon[]) => void) =>
-            resolve(rows.filter((item) => item.mode === 'online')),
+        where: (condition: Parameters<PgDialect['sqlToQuery']>[0]) => ({
+          orderBy: (...orders: Parameters<PgDialect['sqlToQuery']>[0][]) => mockListQuery(rows, new PgDialect().sqlToQuery(condition), orders),
         }),
       }),
     }),
