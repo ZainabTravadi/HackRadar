@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import Hackathons from "../pages/Hackathons";
 import { reconcileSavedSearches, type SavedSearch } from "../data/savedSearches";
 
-const mockState = vi.hoisted(() => ({ empty: false, isLoading: false, noData: false, error: null as Error | null, retainData: false, multiple: false, query: "" }));
+const mockState = vi.hoisted(() => ({ empty: false, isLoading: false, isFetching: false, noData: false, error: null as Error | null, retainData: false, multiple: false, query: "", refetch: vi.fn() }));
 
 vi.mock("../data/hackathons", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../data/hackathons")>();
@@ -47,8 +47,9 @@ vi.mock("../data/hackathons", async (importOriginal) => {
         }] : []),
       ],
       isLoading: mockState.isLoading,
+      isFetching: mockState.isFetching,
       error: mockState.error,
-      refetch: vi.fn(),
+      refetch: mockState.refetch,
     }),
   };
 });
@@ -57,9 +58,11 @@ describe("Hackathons sorting control", () => {
   afterEach(() => {
     mockState.empty = false;
     mockState.isLoading = false;
+    mockState.isFetching = false;
     mockState.noData = false;
     mockState.error = null;
     mockState.retainData = false;
+    mockState.refetch.mockReset();
     mockState.multiple = false;
     localStorage.clear();
     vi.restoreAllMocks();
@@ -437,6 +440,8 @@ describe("Hackathons sorting control", () => {
     mockState.error = new Error("Request failed");
     render(<MemoryRouter><Hackathons /></MemoryRouter>);
     expect(screen.getByText("Failed to load live hackathons.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mockState.refetch).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/0\s*hackathons/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Showing$/i)).not.toBeInTheDocument();
   });
@@ -450,11 +455,15 @@ describe("Hackathons sorting control", () => {
     expect(screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 0 hackathons")).not.toBeInTheDocument();
   });
 
-  it("hides both counts when a refetch fails with cached data", () => {
+  it("keeps cached results visible and shows a retryable notice when a background refresh fails", () => {
     mockState.error = new Error("Request failed");
     mockState.retainData = true;
     render(<MemoryRouter><Hackathons /></MemoryRouter>);
-    expect(screen.getByText("Failed to load live hackathons.")).toBeInTheDocument();
+    expect(screen.getByText("Alpha Hackathon")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not refresh live hackathons. Showing previously loaded results.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mockState.refetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Failed to load live hackathons.")).not.toBeInTheDocument();
     expect(screen.queryByText("1 hackathons")).not.toBeInTheDocument();
     expect(screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 1 hackathons")).not.toBeInTheDocument();
   });
