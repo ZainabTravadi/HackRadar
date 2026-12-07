@@ -3,6 +3,7 @@ import './initiative.test';
 import './deadline-alerts.test';
 import './fellowship.test';
 import './crawler-query-params.test';
+import './crawler-metrics-api.test';
 import './discovery-queue.test';
 import './public-rate-limit.test';
 import './database-ssl.test';
