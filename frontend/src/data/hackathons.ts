@@ -8,6 +8,18 @@ export type Platform = string;
 export type Mode = "Online" | "In-person" | "Hybrid" | "Unknown";
 export type Status = "Open" | "Closing Soon" | "Ended" | "Upcoming";
 
+export type Eligibility = "open" | "student_only" | "invite_only" | "regional" | "unknown";
+
+export function formatEligibility(value: unknown): string {
+  switch (value) {
+    case "open": return "Open to everyone";
+    case "student_only": return "Students only";
+    case "invite_only": return "Invitation only";
+    case "regional": return "Regional restrictions";
+    default: return "Eligibility not specified";
+  }
+}
+
 export interface Hackathon {
   slug: string;
   title: string;
@@ -25,6 +37,7 @@ export interface Hackathon {
   tags: string[];
   organizer: string;
   url: string;
+  eligibility?: Eligibility;
   updatedHoursAgo: number;
 }
 
@@ -45,6 +58,7 @@ type ApiHackathon = {
   tags: string[];
   organizer: string;
   url: string;
+  eligibility?: Eligibility;
   updatedHoursAgo: number;
 };
 
@@ -87,13 +101,24 @@ export const getStatus = (h: DeadlineFields): Status => getDeadlineInfo(h).statu
 
 export const formatDate = (iso: string | null | undefined) => formatHackathonDate(iso);
 
+export const DISCOVERY_PAGE_SIZE = 24;
+
 export interface HackathonFilters {
   query: string;
   mode: string;
   theme: string;
   status: string;
   country: string;
+  platform?: string;
   sort: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface HackathonFilterOptions {
+  themes: string[];
+  countries: string[];
+  platforms: string[];
 }
 
 export type HackathonSort = "closing" | "newest" | "deadline-latest" | "name-asc" | "name-desc";
@@ -127,6 +152,7 @@ export function filterHackathons(hackathons: Hackathon[], filters: HackathonFilt
     if (filters.mode !== "all" && h.mode !== filters.mode) return false;
     if (filters.theme !== "all" && !h.tags.some((tag) => tag.toLowerCase() === filters.theme.toLowerCase())) return false;
     if (filters.country !== "all" && h.country !== filters.country) return false;
+    if (filters.platform && filters.platform !== "all" && h.platform.toLowerCase() !== filters.platform.toLowerCase()) return false;
     if (filters.status !== "all" && getStatus(h) !== filters.status) return false;
 
     return true;
@@ -181,12 +207,29 @@ export async function fetchHackathons(filters?: Partial<HackathonFilters>): Prom
     if (filters.theme && filters.theme !== "all") qs.set("theme", filters.theme);
     if (filters.status && filters.status !== "all") qs.set("status", filters.status);
     if (filters.country && filters.country !== "all") qs.set("country", filters.country);
+    if (filters.platform && filters.platform !== "all") qs.set("platform", filters.platform.toLowerCase());
     if (filters.sort) qs.set("sort", filters.sort);
+    if (typeof filters.limit === "number") qs.set("limit", String(filters.limit));
+    if (typeof filters.offset === "number") qs.set("offset", String(filters.offset));
   }
 
   const path = `/api/hackathons${qs.toString() ? `?${qs.toString()}` : ""}`;
   const rows = await apiFetchJson<ApiHackathon[]>(path);
   return rows.map(toHackathon);
+}
+
+export async function fetchHackathonFilterOptions(
+  filters?: Pick<HackathonFilters, "query" | "mode" | "status">,
+): Promise<HackathonFilterOptions> {
+  const qs = new URLSearchParams();
+  if (filters) {
+    if (filters.query) qs.set("q", filters.query);
+    if (filters.mode && filters.mode !== "all") qs.set("mode", filters.mode);
+    if (filters.status && filters.status !== "all") qs.set("status", filters.status);
+  }
+
+  const path = `/api/hackathons/options${qs.toString() ? `?${qs.toString()}` : ""}`;
+  return apiFetchJson<HackathonFilterOptions>(path);
 }
 
 export async function fetchHackathon(slug: string): Promise<Hackathon | null> {
@@ -198,6 +241,16 @@ export function useHackathons(filters?: Partial<HackathonFilters>) {
   return useQuery({
     queryKey: ["hackathons", filters ?? {}],
     queryFn: () => fetchHackathons(filters),
+    staleTime: 60_000,
+  });
+}
+
+export function useHackathonFilterOptions(
+  filters?: Pick<HackathonFilters, "query" | "mode" | "status">,
+) {
+  return useQuery({
+    queryKey: ["hackathon-filter-options", filters ?? {}],
+    queryFn: () => fetchHackathonFilterOptions(filters),
     staleTime: 60_000,
   });
 }
@@ -255,6 +308,7 @@ function toHackathon(row: ApiHackathon): Hackathon {
     tags: row.tags ?? [],
     organizer: row.organizer,
     url: row.url,
+    eligibility: row.eligibility ?? "unknown",
     updatedHoursAgo: row.updatedHoursAgo,
   };
 }

@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 
 import type { RawHackathon } from '../../../pipeline/normalizer';
+import { resolveSourceLink } from '../../core/sourceLink';
 
 export function parseDoraHacksPayload(html: string): RawHackathon[] {
   const $ = cheerio.load(html);
@@ -45,24 +46,11 @@ export function parseDoraHacksPayload(html: string): RawHackathon[] {
 }
 
 function normalizeUrl(href: string | undefined): string | null {
-  if (!href) {
-    return null;
-  }
-
-  const trimmed = href.trim();
-  if (!trimmed || trimmed.startsWith('javascript:') || trimmed.startsWith('mailto:')) {
-    return null;
-  }
-
-  try {
-    return new URL(trimmed, 'https://dorahacks.io').toString();
-  } catch {
-    return trimmed;
-  }
+  return resolveSourceLink(href, { baseUrl: 'https://dorahacks.io', domain: 'dorahacks.io' });
 }
 
 function looksLikeHackathon(title: string, url: string): boolean {
   const lowerTitle = title.toLowerCase();
   const lowerUrl = url.toLowerCase();
-  return lowerUrl.includes('dorahacks.io') && (lowerTitle.includes('hack') || lowerUrl.includes('/hackathons/') || lowerUrl.includes('/hackathon/'));
+  return lowerTitle.includes('hack') || lowerUrl.includes('/hackathons/') || lowerUrl.includes('/hackathon/');
 }
