@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 
 import type { RawHackathon } from '../../../pipeline/normalizer';
+import { resolveSourceLink } from '../../core/sourceLink';
 
 const HACKEREARTH_EVENT_PATTERNS = [
   /hackerearth\.com\/hackathon\/[a-z0-9-]+/i,
@@ -57,20 +58,7 @@ function isValidHackerEarthEventUrl(url: string): boolean {
 }
 
 function normalizeUrl(href: string | undefined): string | null {
-  if (!href) {
-    return null;
-  }
-
-  const trimmed = href.trim();
-  if (!trimmed || trimmed.startsWith('javascript:') || trimmed.startsWith('mailto:')) {
-    return null;
-  }
-
-  try {
-    return new URL(trimmed, 'https://www.hackerearth.com').toString();
-  } catch {
-    return trimmed;
-  }
+  return resolveSourceLink(href, { baseUrl: 'https://www.hackerearth.com', domain: 'hackerearth.com' });
 }
 
 export function parseHackerEarthPayload(html: string): RawHackathon[] {

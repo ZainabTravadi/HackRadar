@@ -302,6 +302,7 @@ const Hackathons = ({
                 <SelectContent>
                   <SelectItem value="closing">Deadline: Soonest first</SelectItem>
                   <SelectItem value="deadline-latest">Deadline: Latest first</SelectItem>
+                  <SelectItem value="newest">Newest</SelectItem>
                   <SelectItem value="name-asc">Name: A-Z</SelectItem>
                   <SelectItem value="name-desc">Name: Z-A</SelectItem>
                 </SelectContent>
