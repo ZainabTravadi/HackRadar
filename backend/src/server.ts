@@ -477,23 +477,43 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     }
 
     const since = new Date(Date.now() - hours * 60 * 60 * 1000);
-    const metrics = await db
-      .select()
-      .from(crawlerMetrics)
-      .where(sql`${crawlerMetrics.startedAt} >= ${since}`)
-      .orderBy(desc(crawlerMetrics.startedAt), desc(crawlerMetrics.id));
+    const [sourceMetrics, raw] = await Promise.all([
+      db
+        .select({
+          source: crawlerMetrics.source,
+          total: count(),
+          success: sql<number>`count(*) filter (where ${crawlerMetrics.success})`,
+          failed: sql<number>`count(*) filter (where not ${crawlerMetrics.success})`,
+          itemsFound: sql<number>`coalesce(sum(${crawlerMetrics.itemsFound}), 0)`,
+          itemsNew: sql<number>`coalesce(sum(${crawlerMetrics.itemsNew}), 0)`,
+          avgDuration: sql<number>`coalesce(avg(coalesce(${crawlerMetrics.durationMs}, 0)), 0)`,
+        })
+        .from(crawlerMetrics)
+        .where(sql`${crawlerMetrics.startedAt} >= ${since}`)
+        .groupBy(crawlerMetrics.source),
+      db
+        .select()
+        .from(crawlerMetrics)
+        .where(sql`${crawlerMetrics.startedAt} >= ${since}`)
+        .orderBy(desc(crawlerMetrics.startedAt), desc(crawlerMetrics.id))
+        .limit(limit)
+        .offset(offset),
+    ]);
 
-    const aggregated = metrics.reduce((acc, m) => {
-      if (!acc[m.source]) acc[m.source] = { total: 0, success: 0, failed: 0, itemsFound: 0, itemsNew: 0, avgDuration: 0 };
-      acc[m.source].total++;
-      if (m.success) acc[m.source].success++; else acc[m.source].failed++;
-      acc[m.source].itemsFound += m.itemsFound || 0;
-      acc[m.source].itemsNew += m.itemsNew || 0;
-      acc[m.source].avgDuration = ((acc[m.source].avgDuration * (acc[m.source].total - 1)) + (m.durationMs || 0)) / acc[m.source].total;
-      return acc;
-    }, {} as Record<string, any>);
-
-    const raw = metrics.slice(offset, offset + limit);
+    const aggregated = Object.fromEntries(
+      sourceMetrics.map((source) => [
+        source.source,
+        {
+          total: Number(source.total),
+          success: Number(source.success),
+          failed: Number(source.failed),
+          itemsFound: Number(source.itemsFound),
+          itemsNew: Number(source.itemsNew),
+          avgDuration: Number(source.avgDuration),
+        },
+      ]),
+    );
+    const total = sourceMetrics.reduce((sum, source) => sum + Number(source.total), 0);
     sendJson(
       res,
       200,
@@ -502,11 +522,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         sources: aggregated,
         raw,
         rawPagination: {
-          total: metrics.length,
+          total,
           limit,
           offset,
           returned: raw.length,
-          hasMore: offset + raw.length < metrics.length,
+          hasMore: offset + raw.length < total,
         },
       },
       origin,

@@ -50,13 +50,79 @@ async function run() {
     value: async () => ({ limit: 100, remaining: 99, resetAt: 0, limited: false }),
   });
   const fakeDb = {
-    select: () => ({
-      from: () => ({
-        where: () => ({
-          orderBy: async () => [...rows],
-        }),
-      }),
-    }),
+    select: (selection?: Record<string, unknown>) => {
+      let limit = rows.length;
+      let offset = 0;
+      const isAggregate = selection !== undefined && 'source' in selection;
+      const query = {
+        from() {
+          return this;
+        },
+        where() {
+          return this;
+        },
+        orderBy() {
+          return this;
+        },
+        groupBy() {
+          return this;
+        },
+        limit(value: number) {
+          limit = value;
+          return this;
+        },
+        offset(value: number) {
+          offset = value;
+          return this;
+        },
+        then<TResult1 = unknown, TResult2 = never>(
+          onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null,
+          onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+        ) {
+          let result: unknown;
+          if (isAggregate) {
+            const grouped = new Map<string, {
+              source: string;
+              total: number;
+              success: number;
+              failed: number;
+              itemsFound: number;
+              itemsNew: number;
+              avgDuration: number;
+            }>();
+            for (const row of rows) {
+              const stats = grouped.get(row.source) ?? {
+                source: row.source,
+                total: 0,
+                success: 0,
+                failed: 0,
+                itemsFound: 0,
+                itemsNew: 0,
+                avgDuration: 0,
+              };
+              stats.total++;
+              if (row.success) stats.success++;
+              else stats.failed++;
+              stats.itemsFound += row.itemsFound;
+              stats.itemsNew += row.itemsNew;
+              stats.avgDuration += row.durationMs;
+              grouped.set(row.source, stats);
+            }
+            result = [...grouped.values()].map((stats) => ({
+              ...stats,
+              avgDuration: stats.avgDuration / stats.total,
+            }));
+          } else {
+            const orderedRows = [...rows].sort((a, b) =>
+              b.startedAt.getTime() - a.startedAt.getTime() || b.id - a.id,
+            );
+            result = orderedRows.slice(offset, offset + limit);
+          }
+          return Promise.resolve(result).then(onfulfilled, onrejected);
+        },
+      };
+      return query;
+    },
   };
   Object.defineProperty(dbModule, 'db', { value: fakeDb });
 
@@ -86,8 +152,12 @@ async function run() {
     });
     assert.equal(defaultBody.sources.devpost.total, 75);
     assert.equal(defaultBody.sources.mlh.total, 75);
+    assert.equal(defaultBody.sources.devpost.success, 60);
+    assert.equal(defaultBody.sources.devpost.failed, 15);
     assert.equal(defaultBody.sources.devpost.itemsFound, 750);
     assert.equal(defaultBody.sources.mlh.itemsFound, 750);
+    assert.equal(defaultBody.sources.devpost.avgDuration, 100);
+    assert.deepEqual(defaultBody.raw.map((row) => row.id), rows.slice(0, 100).map((row) => row.id));
 
     // 2. Subsequent page via limit & offset preserves stable order without overlap/gaps and keeps full aggregation.
     const page2Res = await fetch(`${baseUrl}/crawler/metrics?limit=100&offset=100`);
@@ -105,6 +175,7 @@ async function run() {
     assert.equal(new Set(seenIds).size, 150);
     assert.equal(page2Body.sources.devpost.total, 75);
     assert.equal(page2Body.sources.mlh.total, 75);
+    assert.deepEqual(page2Body.raw.map((row) => row.id), rows.slice(100).map((row) => row.id));
 
     // 3. Maximum 30-day (720h) window is accepted; >720h and invalid limit/offset are rejected with 400.
     const maxHoursRes = await fetch(`${baseUrl}/crawler/metrics?hours=720&limit=500`);
