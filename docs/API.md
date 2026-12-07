@@ -9,6 +9,7 @@ Base URL: the deployed backend origin. The browser base URL is configured with `
 | GET | `/health` | Process liveness and uptime; does not assert database health. |
 | GET | `/health/ready` | PostgreSQL readiness check (`SELECT 1`); returns a generic 503 if unavailable. |
 | GET | `/api/hackathons` | List/filter/sort hackathons. Query parameters include `q`, `search`, `mode`, `status`, `country`, `theme`, `platform`/`source`, `sort` (`closing`, `newest`, `deadline-latest`, `name-asc`, or `name-desc`; defaults to `closing` when omitted or empty), and optional pagination (`limit`, `offset`). Invalid `sort` or pagination values return HTTP 400. |
+| GET | `/api/hackathons/options` | Compact theme, country, and platform filter options for the matching `q`, `mode`, and `status` filters. |
 | GET | `/api/hackathons/:slug` | Fetch one hackathon. |
 | GET | `/api/contributors` | Public contributor list. |
 | GET | `/api/fellowship/leaderboard` | Public fellowship leaderboard. |
@@ -32,6 +33,8 @@ For `GET /api/hackathons`, sort values are case-sensitive:
 The resolved deadline is the first valid date among registration deadline, submission deadline, and event end date, in that order. Missing or invalid sort dates are last; ties are broken by slug in ascending order. If `sort` is repeated, only its first value is used.
 
 `GET /api/hackathons` also accepts optional `limit` (integer `1`–`100`) and `offset` (integer `0`–`100000`, defaults to `0`) parameters, applied after computed-status filtering and sorting. Requests without `limit` or `offset` retain the full unpaginated JSON array response for backward compatibility, and empty or out-of-range pages return `[]`. Invalid, negative, fractional, empty, or out-of-bounds values return HTTP 400. Note that pagination bounds opted-in response sizes but does not eliminate the current full database read.
+
+`GET /api/hackathons/options` returns distinct theme, country, and platform values for the requested discovery context without transferring full hackathon records.
 
 `GET /crawler/metrics` accepts `hours` (positive number up to `720`, defaults to `24`), `limit` (integer `1`–`500`, defaults to `100`), and `offset` (integer `0`–`100000`, defaults to `0`). The `raw` array is database-paginated in descending `startedAt`, then descending `id` order; `rawPagination` includes the matching-row `total`, `limit`, `offset`, `returned`, and `hasMore` fields. `sources` aggregates cover the entire requested time window, independent of the raw page. Invalid values return HTTP 400.
 

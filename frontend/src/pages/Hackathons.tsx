@@ -8,7 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { sortHackathons, useHackathons } from "@/data/hackathons";
+import {
+  DISCOVERY_PAGE_SIZE,
+  sortHackathons,
+  useHackathons,
+  useHackathonFilterOptions,
+  type Hackathon,
+} from "@/data/hackathons";
 import {
   readSavedSearches,
   commitSavedSearches,
@@ -57,6 +63,9 @@ const Hackathons = ({
   const savedSearchesRef = useRef<SavedSearch[]>([]);
   const [savedSearchError, setSavedSearchError] = useState("");
   const [storageBlocked, setStorageBlocked] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [pages, setPages] = useState<Record<number, Hackathon[]>>({});
+  const [pageFilterKey, setPageFilterKey] = useState("");
 
   useEffect(() => {
     const result = readSavedSearches();
@@ -165,7 +174,7 @@ const Hackathons = ({
     updateSavedSearches(savedSearches.filter((item) => item.id !== id));
   };
 
-  const apiFilters = {
+  const baseApiFilters = {
     query: searchParams.get("q")?.trim() ? searchParams.get("q")! : "",
     mode: searchParams.get("mode") ?? presetMode,
     theme: searchParams.get("theme") ?? presetTheme,
@@ -175,23 +184,82 @@ const Hackathons = ({
     sort: "closing",
   };
 
-  const { data, isLoading, isFetching, error, refetch } = useHackathons(apiFilters);
-  const hackathons = useMemo(() => data ?? [], [data]);
+  const currentFilterKey = JSON.stringify([
+    baseApiFilters.query,
+    baseApiFilters.mode,
+    baseApiFilters.theme,
+    baseApiFilters.status,
+    baseApiFilters.country,
+    baseApiFilters.platform,
+    sort,
+  ]);
 
-  const filterOptionsFilters = {
-    ...apiFilters,
-    theme: "all",
-    country: "all",
-    platform: "all",
+  const activeOffset = pageFilterKey && pageFilterKey !== currentFilterKey ? 0 : offset;
+
+  useEffect(() => {
+    if (pageFilterKey !== currentFilterKey) {
+      setPageFilterKey(currentFilterKey);
+      setOffset(0);
+      setPages({});
+    }
+  }, [currentFilterKey, pageFilterKey]);
+
+  const apiFilters = {
+    ...baseApiFilters,
+    limit: DISCOVERY_PAGE_SIZE,
+    offset: activeOffset,
   };
 
-  const { data: filterOptionHackathons = [] } = useHackathons(filterOptionsFilters);
+  const { data, isLoading, isFetching, error, refetch } = useHackathons(apiFilters);
+
+  useEffect(() => {
+    if (data !== undefined && pageFilterKey === currentFilterKey) {
+      setPages((prev) => {
+        const existing = prev[activeOffset];
+        if (
+          existing &&
+          existing.length === data.length &&
+          existing.every((item, idx) => item.slug === data[idx]?.slug)
+        ) {
+          return prev;
+        }
+        return { ...prev, [activeOffset]: data };
+      });
+    }
+  }, [activeOffset, currentFilterKey, data, pageFilterKey]);
+
+  const hackathons = useMemo(() => {
+    const basePages = pageFilterKey === currentFilterKey ? pages : {};
+    const mergedPages = data !== undefined ? { ...basePages, [activeOffset]: data } : basePages;
+    const seen = new Set<string>();
+    const combined: Hackathon[] = [];
+    for (const pageOffset of Object.keys(mergedPages).map(Number).sort((a, b) => a - b)) {
+      for (const item of mergedPages[pageOffset] ?? []) {
+        if (!seen.has(item.slug)) {
+          seen.add(item.slug);
+          combined.push(item);
+        }
+      }
+    }
+    return combined;
+  }, [activeOffset, currentFilterKey, data, pageFilterKey, pages]);
+
+  const hasLoadedAnyPage = hackathons.length > 0 || data !== undefined;
+  const hasMore = data !== undefined && data.length >= DISCOVERY_PAGE_SIZE;
+
+  const filterOptionsFilters = {
+    query: baseApiFilters.query,
+    mode: baseApiFilters.mode,
+    status: baseApiFilters.status,
+  };
+  const { data: filterOptions = { themes: [], countries: [], platforms: [] } } =
+    useHackathonFilterOptions(filterOptionsFilters);
 
   const displayedHackathons = useMemo(() => sortHackathons(hackathons, sort), [hackathons, sort]);
   const filtersMatchQuery = query === (searchParams.get("q") ?? "") &&
-    mode === apiFilters.mode && theme === apiFilters.theme &&
-    status === apiFilters.status && country === apiFilters.country &&
-    platform === apiFilters.platform;
+    mode === baseApiFilters.mode && theme === baseApiFilters.theme &&
+    status === baseApiFilters.status && country === baseApiFilters.country &&
+    platform === baseApiFilters.platform;
   const showResultCount = data !== undefined && !isLoading && !error && filtersMatchQuery;
 
   useEffect(() => {
@@ -234,32 +302,25 @@ const Hackathons = ({
   }, [country, mode, debouncedQuery, platform, setSearchParams, sort, status, theme, presetMode, presetTheme, presetStatus, presetCountry, presetPlatform]);
 
   const themes = useMemo(() => {
-    const values = new Set<string>();
-    filterOptionHackathons.forEach((item) => item.tags.forEach((tag) => values.add(tag)));
+    const values = new Set(filterOptions.themes);
     if (theme !== "all") values.add(theme);
     if (sheetOpen && tempTheme !== "all") values.add(tempTheme);
     return Array.from(values).sort();
-  }, [filterOptionHackathons, theme, sheetOpen, tempTheme]);
+  }, [filterOptions.themes, theme, sheetOpen, tempTheme]);
 
   const countries = useMemo(() => {
-    const values = new Set<string>();
-    filterOptionHackathons.forEach((item) => {
-      if (item.country) values.add(item.country);
-    });
+    const values = new Set(filterOptions.countries);
     if (country !== "all") values.add(country);
     if (sheetOpen && tempCountry !== "all") values.add(tempCountry);
     return Array.from(values).sort();
-  }, [filterOptionHackathons, country, sheetOpen, tempCountry]);
+  }, [filterOptions.countries, country, sheetOpen, tempCountry]);
 
   const platforms = useMemo(() => {
-    const values = new Set<string>();
-    filterOptionHackathons.forEach((item) => {
-      if (item.platform) values.add(item.platform);
-    });
+    const values = new Set(filterOptions.platforms);
     if (platform !== "all") values.add(platform);
     if (sheetOpen && tempPlatform !== "all") values.add(tempPlatform);
     return Array.from(values).sort();
-  }, [filterOptionHackathons, platform, sheetOpen, tempPlatform]);
+  }, [filterOptions.platforms, platform, sheetOpen, tempPlatform]);
 
   const activeFilters = [query.trim(), mode !== "all", theme !== "all", status !== "all", country !== "all", platform !== "all"].filter(Boolean).length;
 
@@ -620,11 +681,11 @@ const Hackathons = ({
               </p>
             ) : null}
 
-            {isLoading || (data === undefined && !error) ? (
+            {isLoading || (!hasLoadedAnyPage && !error) ? (
               <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center text-muted-foreground">
                 Loading live hackathons...
               </div>
-            ) : error && data === undefined ? (
+            ) : error && !hasLoadedAnyPage ? (
               <div className="rounded-[1.5rem] border border-dashed border-border/70 bg-card/70 p-16 text-center text-muted-foreground">
                 <p role="alert">Failed to load live hackathons.</p>
                 <Button
@@ -645,7 +706,11 @@ const Hackathons = ({
                     role="alert"
                     className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-foreground"
                   >
-                    <span>Could not refresh live hackathons. Showing previously loaded results.</span>
+                    <span>
+                      {activeOffset === 0
+                        ? "Could not refresh live hackathons. Showing previously loaded results."
+                        : "Could not load more hackathons. Previously loaded results are still shown."}
+                    </span>
                     <Button
                       type="button"
                       variant="outline"
@@ -675,6 +740,19 @@ const Hackathons = ({
                     ))}
                   </div>
                 )}
+                {!error && (hasMore || (isFetching && activeOffset > 0)) ? (
+                  <div className="mt-8 flex justify-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setOffset(activeOffset + DISCOVERY_PAGE_SIZE)}
+                      disabled={isFetching}
+                      className="rounded-full"
+                    >
+                      {isFetching ? "Loading more..." : "Load more"}
+                    </Button>
+                  </div>
+                ) : null}
               </>
             )}
           </div>

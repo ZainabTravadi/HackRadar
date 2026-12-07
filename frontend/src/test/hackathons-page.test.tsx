@@ -11,6 +11,9 @@ vi.mock("../data/hackathons", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../data/hackathons")>();
   return {
     ...actual,
+    useHackathonFilterOptions: () => ({
+      data: { themes: ["AI"], countries: ["India"], platforms: ["Devpost"] },
+    }),
     useHackathons: (filters: { query: string }) => (mockState.query = filters.query, {
       data: mockState.isLoading || mockState.noData || (mockState.error && !mockState.retainData) ? undefined : mockState.empty ? [] : [
         {

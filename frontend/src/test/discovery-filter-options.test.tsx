@@ -31,7 +31,15 @@ describe("discovery filter options", () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
     api.mockImplementation(async (path: string) => {
-      const p = new URL(path, "https://example.com").searchParams;
+      const url = new URL(path, "https://example.com");
+      if (url.pathname === "/api/hackathons/options") {
+        return {
+          themes: [...new Set(rows.flatMap((row) => row.tags))],
+          countries: [...new Set(rows.map((row) => row.country))],
+          platforms: [...new Set(rows.map((row) => row.platform))],
+        };
+      }
+      const p = url.searchParams;
       return rows.filter((row) => (!p.get("theme") || row.tags.includes(p.get("theme")!)) &&
         (!p.get("country") || row.country === p.get("country")) &&
         (!p.get("platform") || row.platform.toLowerCase() === p.get("platform")!.toLowerCase()) &&
@@ -43,7 +51,7 @@ describe("discovery filter options", () => {
   it("keeps options for combined filters with no results and resets", async () => {
     renderPage();
     await screen.findByRole("link", { name: /view alpha hackathon/i });
-    expect(api).toHaveBeenCalledTimes(1);
+    expect(api.mock.calls.some(([path]) => new URL(path, "https://example.com").pathname === "/api/hackathons/options")).toBe(true);
     await openFilters();
     await selectOption("Theme", "AI");
     await selectOption("Country", "USA");
@@ -63,13 +71,15 @@ describe("discovery filter options", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     await screen.findByRole("link", { name: /view beta hackathon/i });
     expect(screen.getByRole("link", { name: /view alpha hackathon/i })).toBeInTheDocument();
-    expect(api).toHaveBeenCalledTimes(2);
+    expect(api.mock.calls.filter(([path]) => new URL(path, "https://example.com").pathname === "/api/hackathons").length).toBeGreaterThan(0);
   }, 15000);
 
   it("retains absent selections and applies other filters to the options request", async () => {
     renderPage("/hackathons?theme=Legacy&country=Atlantis&mode=Online");
     await screen.findByText("No hackathons found");
-    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.mock.calls.some(([path]) =>
+      new URL(path, "https://example.com").pathname === "/api/hackathons/options",
+    )).toBe(true));
     const paths = api.mock.calls.map(([path]) => new URL(path, "https://example.com").searchParams);
     expect(paths.some((p) => p.get("mode") === "Online" && !p.has("theme") && !p.has("country"))).toBe(true);
     await openFilters();
