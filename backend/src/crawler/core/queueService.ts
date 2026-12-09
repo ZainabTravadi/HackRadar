@@ -75,6 +75,32 @@ export class CrawlQueueService {
     return result[0]?.id || '';
   }
 
+  async claimNextJob(): Promise<QueueJob | null> {
+    const now = new Date();
+    const result = await db.execute(sql`
+      WITH next_job AS (
+        SELECT id
+        FROM ${crawlQueue}
+        WHERE ${crawlQueue.status} = 'queued'
+          AND ${crawlQueue.scheduledAt} <= ${now}
+        ORDER BY ${crawlQueue.priority} ASC, ${crawlQueue.scheduledAt} ASC
+        FOR UPDATE SKIP LOCKED
+        LIMIT 1
+      )
+      UPDATE ${crawlQueue}
+      SET status = 'processing',
+          started_at = ${now},
+          attempts = ${crawlQueue.attempts} + 1
+      FROM next_job
+      WHERE ${crawlQueue.id} = next_job.id
+      RETURNING ${crawlQueue}.*
+    `);
+
+    const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? [];
+    if (rows.length === 0) return null;
+    return this.mapJob(rows[0] as typeof crawlQueue.$inferSelect);
+  }
+
   async getNextJob(): Promise<QueueJob | null> {
     const now = new Date();
     const job = await db.select()
