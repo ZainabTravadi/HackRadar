@@ -173,6 +173,7 @@ async function run() {
   assert.strictEqual(recordResult.duplicate, false);
   assert.strictEqual(insertedRows[0].points, 15);
 
+  const fallbackRows: any[] = [];
   const fallbackDifficultyResult = await recordMergedContributionWithDeps(
     {
       repository: 'owner/repo',
@@ -189,10 +190,39 @@ async function run() {
     },
     {
       applications: [makeApplication()],
-      insertContribution: async (row) => [{ id: 'row-2', ...row }] as any,
+      insertContribution: async (row) => {
+        fallbackRows.push(row);
+        return [{ id: 'row-2', ...row }] as any;
+      },
     },
   );
   assert.strictEqual(fallbackDifficultyResult.recorded, true);
+  assert.strictEqual(fallbackRows[0].difficulty, null);
+  assert.strictEqual(fallbackRows[0].points, 0);
+
+  const noIssueRows: any[] = [];
+  const noIssueResult = await recordMergedContributionWithDeps(
+    {
+      repository: 'owner/repo',
+      prNumber: 44,
+      prUrl: 'https://github.com/owner/repo/pull/44',
+      githubUsername: 'charlie',
+      mergedAt: '2026-08-15T00:00:00.000Z',
+    },
+    {
+      applications: [],
+      insertContribution: async (row) => {
+        noIssueRows.push(row);
+        return [{ id: 'row-3', ...row }] as any;
+      },
+    },
+  );
+
+  assert.strictEqual(noIssueResult.recorded, true);
+  assert.strictEqual(noIssueRows[0].applicationId, null);
+  assert.strictEqual(noIssueRows[0].issueNumber, null);
+  assert.strictEqual(noIssueRows[0].difficulty, null);
+  assert.strictEqual(noIssueRows[0].points, 0);
 
   const duplicateResult = await recordMergedContributionWithDeps(
     {
@@ -379,7 +409,10 @@ async function run() {
     listRepositoryContributors: async () => [],
     loadGithubUser: async () => null,
   });
-  assert.strictEqual(nonMemberLeaderboard.length, 0);
+  assert.strictEqual(nonMemberLeaderboard.length, 1);
+  assert.strictEqual(nonMemberLeaderboard[0].githubUsername, 'charlie');
+  assert.strictEqual(nonMemberLeaderboard[0].points, 50);
+  assert.strictEqual(nonMemberLeaderboard[0].isFellowshipMember, false);
 
   const contributorProfile = await getFellowshipContributorWithDeps('alice', {
     loadApplications: async () => [makeApplication()],

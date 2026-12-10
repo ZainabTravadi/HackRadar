@@ -34,6 +34,7 @@ const TRACK_LABELS = new Set([
 
 const GITHUB_API_BASE = process.env.GITHUB_API_URL || "https://api.github.com";
 const GITHUB_REPOSITORY = process.env.GITHUB_REPOSITORY || "";
+const HACKRADAR_UPSTREAM_REPOSITORY = process.env.HACKRADAR_UPSTREAM_REPOSITORY || "";
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
 
 type CachedValue<T> = {
@@ -58,7 +59,7 @@ type GitHubUser = {
 };
 
 type ContributionAggregate = {
-  applicationId: string;
+  applicationId: string | null;
   githubUsername: string;
   points: number;
   mergedPrs: number;
@@ -102,6 +103,7 @@ export type FellowshipLeaderboardEntry = {
   profileUrl: string;
   points: number;
   mergedPrs: number;
+  isFellowshipMember: boolean;
   easy: number;
   medium: number;
   hard: number;
@@ -139,7 +141,7 @@ export type RecordContributionInput = {
   prNumber: number;
   prUrl: string;
   githubUsername: string;
-  issueNumber: number;
+  issueNumber?: number | null;
   linkedIssueNumbers?: number[];
   issueLabels?: string[];
   issueBody?: string | null;
@@ -294,7 +296,7 @@ function publicDisplayName(
 }
 
 async function githubRequest<T>(route: string): Promise<T> {
-  if (!GITHUB_REPOSITORY && !route.startsWith("/users/")) {
+  if (!GITHUB_REPOSITORY && !HACKRADAR_UPSTREAM_REPOSITORY && !route.startsWith("/users/")) {
     throw new Error(
       "GITHUB_REPOSITORY is required for GitHub repository requests",
     );
@@ -471,7 +473,8 @@ export function aggregateContributions(rows: FellowshipContribution[]) {
     current.applicationId = row.applicationId;
     current.points += row.points;
     current.mergedPrs += 1;
-    current[currentDifficultyKey(row.difficulty)] += 1;
+    const difficultyKey = currentDifficultyKey(row.difficulty);
+    if (difficultyKey) current[difficultyKey] += 1;
     current.additions += row.additions || 0;
     current.deletions += row.deletions || 0;
     if (mergedAt < current.firstAwardedAt) {
@@ -480,7 +483,9 @@ export function aggregateContributions(rows: FellowshipContribution[]) {
     if (mergedAt > current.lastAwardedAt) {
       current.lastAwardedAt = mergedAt;
     }
-    current.issueNumbers.add(row.issueNumber);
+    if (row.issueNumber !== null && row.issueNumber !== undefined) {
+      current.issueNumbers.add(row.issueNumber);
+    }
     current.prNumbers.add(row.prNumber);
     aggregates.set(key, current);
   }
@@ -489,13 +494,14 @@ export function aggregateContributions(rows: FellowshipContribution[]) {
 }
 
 function currentDifficultyKey(
-  difficulty: string,
-): "easy" | "medium" | "hard" | "expert" {
-  return difficulty === "medium" ||
+  difficulty: string | null,
+): "easy" | "medium" | "hard" | "expert" | null {
+  return difficulty === "easy" ||
+    difficulty === "medium" ||
     difficulty === "hard" ||
     difficulty === "expert"
     ? difficulty
-    : "easy";
+    : null;
 }
 
 export function buildProfileFromAggregate(
@@ -505,9 +511,6 @@ export function buildProfileFromAggregate(
   contributorInfo?: GitHubContributor,
   userInfo?: GitHubUser | null,
 ): ContributorProfile | null {
-  if (!application) {
-    return null;
-  }
 
   const displayName = publicDisplayName(username, contributorInfo, userInfo);
   const profileUrl =
@@ -521,9 +524,7 @@ export function buildProfileFromAggregate(
   const totalContributions =
     contributorInfo?.contributions || aggregate?.mergedPrs || 0;
   const mergedPrs = aggregate?.mergedPrs || 0;
-  const contributionAreas = Array.isArray(application.contributionAreas)
-    ? application.contributionAreas.filter(Boolean)
-    : [];
+  const contributionAreas = application?.contributionAreas?.filter(Boolean) ?? [];
 
   return {
     githubUsername: username,
@@ -532,7 +533,7 @@ export function buildProfileFromAggregate(
     profileUrl,
     contributions: totalContributions,
     mergedPrs,
-    isFellowshipMember: true,
+    isFellowshipMember: Boolean(application),
     contributionAreas,
     points: aggregate?.points,
     easy: aggregate?.easy,
@@ -589,9 +590,102 @@ export async function getFellowshipContributor(
   return getFellowshipContributorWithDeps(username, {});
 }
 
+const KNOWN_AUTOMATION_ACCOUNTS = new Set([
+  "copilot", "copilot-swe-agent", "cursor", "devin",
+  "openai-codex", "chatgpt-codex", "sweep", "coderabbitai",
+  "dependabot", "renovate", "github-actions",
+]);
+
+type GitHubPullRequestVerification = {
+  merged_at?: string | null;
+  user?: { login?: string; type?: string } | null;
+  base?: { repo?: { full_name?: string } | null } | null;
+  head?: { user?: { type?: string } | null } | null;
+};
+
+function isKnownAutomationAccount(username: string): boolean {
+  const normalized = username.trim().toLowerCase();
+  return KNOWN_AUTOMATION_ACCOUNTS.has(normalized) || /\[bot\]$/i.test(normalized);
+}
+
+async function verifyMergedUpstreamPullRequest(
+  input: RecordContributionInput,
+): Promise<{ valid: true } | { valid: false; reason: string }> {
+  const upstream = HACKRADAR_UPSTREAM_REPOSITORY.trim();
+  const submittedRepository = String(input.repository || "").trim();
+  const username = normalizeGithubUsername(input.githubUsername);
+  const prNumber = Number(input.prNumber);
+
+  if (!/^[^/\s]+\/[^/\s]+$/.test(upstream)) {
+    return { valid: false, reason: "HACKRADAR_UPSTREAM_REPOSITORY is not configured correctly" };
+  }
+
+  if (submittedRepository.toLowerCase() !== upstream.toLowerCase()) {
+    return { valid: false, reason: "Contribution repository is not the configured upstream" };
+  }
+
+  try {
+    const submittedPrUrl = new URL(input.prUrl);
+    const expectedPath = `/${upstream}/pull/${prNumber}`;
+    if (
+      submittedPrUrl.protocol !== "https:" ||
+      submittedPrUrl.hostname !== "github.com" ||
+      submittedPrUrl.pathname.replace(/\/$/, "") !== expectedPath ||
+      submittedPrUrl.search ||
+      submittedPrUrl.hash
+    ) {
+      return { valid: false, reason: "Pull request URL does not match the upstream PR" };
+    }
+  } catch {
+    return { valid: false, reason: "Invalid pull request URL" };
+  }
+
+  if (!username || isKnownAutomationAccount(username)) {
+    return { valid: false, reason: "Automated contributors are not eligible" };
+  }
+
+  if (!Number.isSafeInteger(prNumber) || prNumber <= 0) {
+    return { valid: false, reason: "Invalid pull request number" };
+  }
+
+  try {
+    const encodedRepository = upstream.split("/").map(encodeURIComponent).join("/");
+    const pullRequest = await githubRequest<GitHubPullRequestVerification>(
+      `/repos/${encodedRepository}/pulls/${prNumber}`,
+    );
+
+    if (!pullRequest.merged_at) {
+      return { valid: false, reason: "Pull request is not merged" };
+    }
+
+    if (pullRequest.base?.repo?.full_name?.toLowerCase() !== upstream.toLowerCase()) {
+      return { valid: false, reason: "Pull request was not merged into the configured upstream" };
+    }
+
+    const author = pullRequest.user;
+    if (
+      !author?.login ||
+      author.login.toLowerCase() !== username.toLowerCase() ||
+      author.type !== "User" ||
+      isKnownAutomationAccount(author.login)
+    ) {
+      return { valid: false, reason: "Pull request author could not be verified as a human contributor" };
+    }
+
+
+    return { valid: true };
+  } catch {
+    return { valid: false, reason: "Unable to verify merged pull request with GitHub" };
+  }
+}
 export async function recordMergedContribution(
   input: RecordContributionInput,
 ): Promise<RecordContributionResult> {
+  const verification = await verifyMergedUpstreamPullRequest(input);
+  if (!verification.valid) {
+    return { recorded: false, duplicate: false, reason: verification.reason };
+  }
+
   const applicationRows = await loadApplications();
   return recordMergedContributionWithDeps(input, {
     applications: applicationRows,
@@ -615,13 +709,13 @@ export async function recordMergedContributionWithDeps(
     applications: InitiativeApplication[];
     insertContribution: (row: {
       repository: string;
-      applicationId: string;
+      applicationId: string | null;
       githubUsername: string;
-      issueNumber: number;
+      issueNumber: number | null;
       linkedIssueNumbers: string[];
       prNumber: number;
       prUrl: string;
-      difficulty: ContributionDifficulty;
+      difficulty: ContributionDifficulty | null;
       points: number;
       additions: number;
       deletions: number;
@@ -635,7 +729,8 @@ export async function recordMergedContributionWithDeps(
   const issueBody = input.issueBody ?? "";
   const mergedAt = new Date(input.mergedAt);
   const linkedIssueNumbers = uniqueNumberList(input.linkedIssueNumbers ?? []);
-  const issueNumber = Number(input.issueNumber || linkedIssueNumbers[0] || 0);
+  const parsedIssueNumber = Number(input.issueNumber || linkedIssueNumbers[0] || 0);
+  const issueNumber = Number.isFinite(parsedIssueNumber) && parsedIssueNumber > 0 ? Math.trunc(parsedIssueNumber) : null;
   const prNumber = Number(input.prNumber || 0);
 
   if (!repository) {
@@ -643,13 +738,6 @@ export async function recordMergedContributionWithDeps(
   }
   if (!Number.isFinite(prNumber) || prNumber <= 0) {
     return { recorded: false, duplicate: false, reason: "Missing PR number" };
-  }
-  if (!Number.isFinite(issueNumber) || issueNumber <= 0) {
-    return {
-      recorded: false,
-      duplicate: false,
-      reason: "Missing issue number",
-    };
   }
   if (!normalizedUsername) {
     return {
@@ -665,7 +753,7 @@ export async function recordMergedContributionWithDeps(
       reason: "Invalid merged timestamp",
     };
   }
-  if (!issueLooksLikeHackRadar(issueLabels, issueBody)) {
+  if (issueNumber !== null && !issueLooksLikeHackRadar(issueLabels, issueBody)) {
     return {
       recorded: false,
       duplicate: false,
@@ -677,21 +765,14 @@ export async function recordMergedContributionWithDeps(
     (item) =>
       normalizeGithubUsername(item.githubUsername) === normalizedUsername,
   );
-  if (!application) {
-    return {
-      recorded: false,
-      duplicate: false,
-      reason: "GitHub username is not linked to a Fellowship application",
-    };
-  }
 
-  const difficulty = pickDifficultyFromLabels(issueLabels) ?? "easy";
-  const points = difficultyToPoints(difficulty);
+  const difficulty = issueNumber === null ? null : pickDifficultyFromLabels(issueLabels);
+  const points = difficulty ? difficultyToPoints(difficulty) : 0;
   const additions = Math.max(0, Math.trunc(Number(input.additions ?? 0)));
   const deletions = Math.max(0, Math.trunc(Number(input.deletions ?? 0)));
   const row = {
     repository,
-    applicationId: application.id,
+    applicationId: application?.id ?? null,
     githubUsername: normalizedUsername,
     issueNumber,
     linkedIssueNumbers: linkedIssueNumbers.map((value) => String(value)),
@@ -870,15 +951,13 @@ export async function getFellowshipLeaderboardWithDeps(
   }
 
   const aggregateByUsername = aggregateContributions(contributions);
-  const usernames = [...aggregateByUsername.keys()].filter((username) =>
-    applicationByUsername.has(username),
-  );
+  const usernames = [...aggregateByUsername.keys()];
 
   const leaderboard = await Promise.all(
     usernames.map(async (username) => {
       const application = applicationByUsername.get(username);
       const aggregate = aggregateByUsername.get(username);
-      if (!application || !aggregate) {
+      if (!aggregate) {
         return null;
       }
 
@@ -897,9 +976,7 @@ export async function getFellowshipLeaderboardWithDeps(
         contributorInfo?.html_url ||
         userInfo?.html_url ||
         `https://github.com/${encodeURIComponent(username)}`;
-      const contributionAreas = Array.isArray(application.contributionAreas)
-        ? application.contributionAreas.filter(Boolean)
-        : [];
+      const contributionAreas = application?.contributionAreas?.filter(Boolean) ?? [];
 
       return {
         githubUsername: username,
@@ -908,6 +985,7 @@ export async function getFellowshipLeaderboardWithDeps(
         profileUrl,
         points: aggregate.points,
         mergedPrs: aggregate.mergedPrs,
+        isFellowshipMember: Boolean(application),
         easy: aggregate.easy,
         medium: aggregate.medium,
         hard: aggregate.hard,
