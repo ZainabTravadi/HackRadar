@@ -27,6 +27,43 @@ For an existing database, follow the backup and schema/history reconciliation pr
 
 After migration and release, verify `https://<heroku-app>.herokuapp.com/health`, `/health/ready`, and public API routes.
 
+## Deployed API and image smoke check
+
+Check the API origin configured in the deployed frontend's `VITE_API_BASE_URL`.
+Use a slug from the list response for the detail request.
+
+```sh
+api='https://<your-heroku-app>.herokuapp.com'
+slug='<slug-from-list>'
+curl --fail-with-body "$api/health"
+curl --fail-with-body "$api/health/ready"
+curl --fail-with-body "$api/api/hackathons"
+curl --fail-with-body "$api/api/hackathons/$slug"
+```
+
+All four requests should return HTTP 200 and JSON. If `/health` returns a
+Heroku error page, check the router error code, web dyno status, and release
+logs before changing application code. If liveness succeeds but readiness
+returns `not_ready`, check database connectivity and configuration.
+
+After deploying the current frontend source, open `/hackathons` and
+`/h/<slug>` on that deployment. Compare the same event's `imageUrl` in its
+list item and detail response. The field should be the same URL string or
+`null` in both. Check the following in a browser:
+
+| Case | Expected on discovery and detail |
+| --- | --- |
+| Valid image URL | The event image renders. |
+| Null image URL | The neutral “Hackathon image unavailable” fallback renders. |
+| Broken image URL | The same fallback renders after the image request fails. |
+| API request fails | A page-level loading error appears on a fresh visit. |
+
+Use real events where available. For a missing case, use browser-local
+response overrides for the matching list and detail requests, or block
+only the image request to exercise a broken image. Block the event API
+request on a fresh load to exercise the page-level error. These checks
+can be run without modifying production records.
+
 ## Custom domain and HTTPS
 
 The current official origin is `https://hackradar-nine.vercel.app`. If a project-owned domain is added later, add it in Vercel and follow its DNS instructions; then set `VITE_SITE_URL` and backend `FRONTEND_URL` to the exact canonical HTTPS origin and update the sitemap, robots directive, static prerender output, metadata, and Search Console/Bing properties. Vercel provisions TLS after DNS validation. Keep one canonical host and redirect alternate hosts.
