@@ -42,7 +42,7 @@ The formal GitHub tracks are:
 - Testing
 - Accessibility
 
-The Join page on the site also accepts broader interest areas such as outreach, translation, and partnerships, but the GitHub issue templates use the formal tracks above.
+The Join page directs contributors to GitHub issues and highlights four broad areas: crawler and data, frontend and UX, documentation and community, and testing and reliability. The GitHub issue templates use the formal tracks above.
 
 ## 4. How to find an issue
 
@@ -274,7 +274,7 @@ Follow `SECURITY.md` for responsible disclosure. If the issue could expose user 
 
 ## Contributor notes
 
-- Use the Join page if you want to introduce yourself before choosing an issue.
+- Use the Join page to find contribution areas and go directly to GitHub issues.
 - Keep PRs focused.
 - Update docs when your change affects behavior.
 - Prefer small, reviewable contributions.

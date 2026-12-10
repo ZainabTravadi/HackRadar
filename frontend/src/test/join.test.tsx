@@ -1,6 +1,6 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import Join from '@/pages/Join';
-import { MemoryRouter } from 'react-router-dom';
+﻿import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import Join from "@/pages/Join";
 
 function renderJoin() {
   return render(
@@ -10,171 +10,57 @@ function renderJoin() {
   );
 }
 
-function fillBasics() {
-  fireEvent.change(screen.getByLabelText(/Email \*/i), { target: { value: 'test@example.com' } });
-}
-
-async function goToStepFour() {
-  fillBasics();
-  fireEvent.click(screen.getByRole('button', { name: /next/i }));
-  const engineering = await screen.findByRole('button', { name: /engineering/i });
-  fireEvent.click(engineering);
-  fireEvent.click(screen.getByRole('button', { name: /next/i }));
-  fireEvent.click(screen.getByRole('button', { name: /next/i }));
-  fireEvent.click(screen.getByRole('checkbox', { name: /Privacy Policy/i }));
-}
-
-describe('Join page', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-
-  test('role selection toggles and requires at least one area', async () => {
-    renderJoin();
-    // advance to contribution step and find a role button
-    const next = screen.getByRole('button', { name: /next/i });
-    fireEvent.click(next);
-    const eng = await screen.findByRole('button', { name: /engineering/i });
-    expect(eng).toBeInTheDocument();
-    fireEvent.click(eng);
-    expect(eng).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(eng);
-    expect(eng).toHaveAttribute('aria-pressed', 'false');
-  });
-
-  test('only the final step exposes a single submit action', async () => {
+describe("Join page", () => {
+  test("explains that contributors do not need to submit an application", () => {
     renderJoin();
 
-    expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    await screen.findByRole('button', { name: /engineering/i });
-    expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    expect(screen.getAllByRole('button', { name: /submit/i })).toHaveLength(1);
+    expect(screen.getByText(/No application or registration is required/i)).toBeInTheDocument();
+    expect(screen.getByText(/You do not need to submit an application/i)).toBeInTheDocument();
   });
 
-  test('discloses that contributor applications are private and sent to project storage and mail', async () => {
+  test("links directly to GitHub issues, repository, and contribution guidelines", () => {
     renderJoin();
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    await screen.findByRole('button', { name: /engineering/i });
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
 
-    expect(screen.getByText(/This application is private and is not displayed publicly/i)).toBeInTheDocument();
-    expect(screen.getByText(/If you are under 18, consider talking with a parent or trusted adult/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
-  });
-
-  test('shows client validation for missing fields after reaching the final step', async () => {
-    renderJoin();
-    // Advance to the final step without filling in the required details.
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    await screen.findByRole('button', { name: /engineering/i });
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /Privacy Policy/i }));
-    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
-
-    await waitFor(() => expect(screen.getByText(/Provide a valid email/)).toBeInTheDocument());
-  });
-
-  test('blocks submission without a selected contribution area', async () => {
-    renderJoin();
-    fillBasics();
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    await screen.findByRole('button', { name: /engineering/i });
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    fireEvent.click(screen.getByRole('button', { name: /next/i }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /Privacy Policy/i }));
-    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
-
-    await waitFor(() => expect(screen.getByText(/Select at least one contribution area/)).toBeInTheDocument());
-  });
-
-  test('successful submission shows success state and sends the expected payload', async () => {
-    const fetchMock = vi.fn(() =>
-      Promise.resolve({ ok: true, json: () => Promise.resolve({ success: true }) } as unknown as Response),
+    expect(screen.getByRole("link", { name: /Browse open issues/i })).toHaveAttribute(
+      "href",
+      "https://github.com/ZainabTravadi/HackRadar/issues",
     );
-    vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch);
 
-    renderJoin();
-    await goToStepFour();
-    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
-
-    await waitFor(() => expect(screen.getByText(/You are on the radar/i)).toBeInTheDocument());
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(String(url)).toContain('/api/initiative/applications');
-    const payload = JSON.parse(String(init.body));
-    expect(payload).toMatchObject({
-      email: 'test@example.com',
-      contributionAreas: ['engineering'],
-      privacyAcknowledged: true,
-    });
-    expect(payload).not.toHaveProperty('name');
-    expect(payload).not.toHaveProperty('linkedinUrl');
-    expect(payload).not.toHaveProperty('websiteUrl');
-    expect(payload).not.toHaveProperty('contributionTypes');
-  });
-
-  test('shows loading feedback while the submission is in flight', async () => {
-    let resolveFetch: (value: Response) => void = () => {};
-    vi.stubGlobal('fetch', vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveFetch = resolve;
-        }),
-    ) as unknown as typeof fetch);
-
-    renderJoin();
-    await goToStepFour();
-    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
-
-    expect(screen.getByRole('button', { name: /submitting/i })).toBeDisabled();
-
-    resolveFetch({ ok: true, json: () => Promise.resolve({ success: true }) } as unknown as Response);
-    await waitFor(() => expect(screen.getByText(/You are on the radar/i)).toBeInTheDocument());
-  });
-
-  test('rapid repeated clicks trigger only one submission request', async () => {
-    let resolveFetch: (value: Response) => void = () => {};
-    const fetchMock = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveFetch = resolve;
-        }),
+    expect(screen.getByRole("link", { name: /Read contributing guidelines/i })).toHaveAttribute(
+      "href",
+      "https://github.com/ZainabTravadi/HackRadar/blob/main/CONTRIBUTING.md",
     );
-    vi.stubGlobal('fetch', fetchMock as unknown as typeof fetch);
 
-    renderJoin();
-    await goToStepFour();
-    const submit = screen.getByRole('button', { name: /submit/i });
-    fireEvent.click(submit);
-    fireEvent.click(submit);
-    fireEvent.click(submit);
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    resolveFetch({ ok: true, json: () => Promise.resolve({ success: true }) } as unknown as Response);
-    await waitFor(() => expect(screen.getByText(/You are on the radar/i)).toBeInTheDocument());
+    expect(screen.getByRole("link", { name: /Visit repository/i })).toHaveAttribute(
+      "href",
+      "https://github.com/ZainabTravadi/HackRadar",
+    );
   });
 
-  test('surfaces a submission error', async () => {
-    vi.stubGlobal('fetch', vi.fn(() =>
-      Promise.reject(new Error('Request failed with status 500')),
-    ) as unknown as typeof fetch);
-
+  test("shows all four contribution areas", () => {
     renderJoin();
-    await goToStepFour();
-    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
 
-    await waitFor(() => expect(screen.getByText(/Request failed with status 500/i)).toBeInTheDocument());
+    expect(screen.getByText("Crawler & Data")).toBeInTheDocument();
+    expect(screen.getByText("Frontend & UX")).toBeInTheDocument();
+    expect(screen.getByText("Documentation & Community")).toBeInTheDocument();
+    expect(screen.getByText("Testing & Reliability")).toBeInTheDocument();
+  });
+
+  test("explains the GitHub-first contribution workflow", () => {
+    renderJoin();
+
+    expect(screen.getByText("1. Find an issue")).toBeInTheDocument();
+    expect(screen.getByText("2. Request assignment")).toBeInTheDocument();
+    expect(screen.getByText(/comment \/assign/i)).toBeInTheDocument();
+    expect(screen.getByText("3. Follow the guidelines")).toBeInTheDocument();
+    expect(screen.getByText("4. Open a pull request")).toBeInTheDocument();
+  });
+
+  test("does not render the retired application form", () => {
+    renderJoin();
+
+    expect(screen.queryByLabelText(/Email/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Submit|Start my application/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Application progress/i)).not.toBeInTheDocument();
   });
 });
