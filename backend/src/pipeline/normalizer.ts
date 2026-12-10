@@ -1,3 +1,4 @@
+import { sourceEnum } from '../db/schema';
 import { createHash } from 'node:crypto';
 import type { NewHackathon } from '../db/schema';
 import { cleanHackathonDescription, cleanHackathonTitle, extractQualityHints, inferHackathonOrganizer } from './qualityCleanup';
@@ -479,6 +480,19 @@ function buildMeaningfulDescription(
   return summary.slice(0, 500);
 }
 
+const CORE_SOURCES = sourceEnum.enumValues;
+
+function isCoreSource(source: string): source is typeof CORE_SOURCES[number] {
+  return CORE_SOURCES.includes(source as typeof CORE_SOURCES[number]);
+}
+
+export function normalizeSource(source: string): typeof CORE_SOURCES[number] {
+  const normalizedSource = source.trim().toLowerCase();
+  return isCoreSource(normalizedSource)
+    ? normalizedSource
+    : 'manual';
+}
+
 // Converts source-specific raw data into a consistent database insert payload.
 export function normalize(raw: RawHackathon): NewHackathon {
   // Strip HTML tags and decode entities from all text fields
@@ -488,30 +502,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
   const cleanLocationText = raw.locationText ? stripHtml(raw.locationText).trim() : '';
   const cleanOrganizerName = inferHackathonOrganizer(raw, cleanDescription, cleanLocationText);
 
-  // Conservative list of core sources expected to exist in older DB enums.
-  const CORE_SOURCES = [
-    'devpost',
-    'mlh',
-    'devfolio',
-    'unstop',
-    'dorahacks',
-    'taikai',
-    'hackerearth',
-    'hack2skill',
-    'reskilll',
-    'lablab',
-    'ethglobal',
-    'angelhack',
-    'hackclub',
-    'university',
-    'eventbrite',
-    'luma',
-    'meetup',
-    'manual',
-  ];
-
-  // Map less-critical/social sources to 'manual' to avoid DB enum insertion errors
-  const safeSource = CORE_SOURCES.includes(raw.source) ? raw.source : 'manual';
+  const safeSource = normalizeSource(raw.source);
 
   const analysisText = [cleanTitle, cleanDescription, cleanLocationText, raw.sourceUrl ?? '', cleanOrganizerName, extractQualityHints(raw.rawData)]
     .filter(Boolean)
