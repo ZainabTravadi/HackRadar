@@ -19,6 +19,7 @@ HackRadar uses GitHub-native workflows to keep contributor work organized and ma
 - Permissions: `contents: read`, `issues: write`.
 - What it changes: labels, comments, and assignees on issues.
 - Behavior: contribution issues that are open and unassigned gain the `up-for-grabs` label; issue creators are auto-assigned when appropriate; contributors can claim via `/assign` or `/claim` if the issue is eligible and unclaimed. These claim and auto-assignment paths check the contributor's current repository-wide open issue assignments before assigning.
+- Maintainer exception applies to issues authored by the `maintainerIssueAuthor` account in `.github/hackradar-contributor-config.json`. Those issues skip the seven-open-contribution-issue check and author auto-assignment. Labeling, duplicate detection, and contributor claims still apply.
 - Concurrency: runs are grouped by the claim commenter or issue creator, with cancellation disabled, so same-contributor claim and auto-assignment checks are serialized.
 - Debugging: inspect the workflow logs and the event payload. The shared logic lives in `scripts/hackradar-contributor-automation.mjs`.
 
