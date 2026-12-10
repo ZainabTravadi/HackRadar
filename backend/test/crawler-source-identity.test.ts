@@ -24,6 +24,10 @@ async function run() {
   const ordinarySlug = generateSlug('My Hackathon Event', 'devpost', 'event-987654');
   assert.match(ordinarySlug, /^my-hackathon-event-devpost-987654-[a-f0-9]{10}$/);
   assert.equal(ordinarySlug, generateSlug('My Hackathon Event', 'devpost', 'event-987654'));
+  assert.notEqual(
+    generateSlug('Same event title', 'devpost', '---'),
+    generateSlug('Same event title', 'devpost', '___'),
+  );
 
   const database = await import('../src/db');
   const rows = new Map<string, NewHackathon>();

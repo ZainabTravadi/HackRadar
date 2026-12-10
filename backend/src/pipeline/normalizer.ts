@@ -321,7 +321,7 @@ export function generateSlug(title: string, source: string, sourceId: string): s
   const sanitizedSource = source.toLowerCase().replace(/[^a-z0-9]/g, '');
   const normalizedSourceId = sourceId.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
   const sourceSuffix = normalizedSourceId.slice(-6) || 'unknown';
-  const sourceIdHash = normalizedSourceId
+  const sourceIdHash = sourceId
     ? createHash('sha256').update(sourceId).digest('hex').slice(0, 10)
     : 'unknown0000';
 
