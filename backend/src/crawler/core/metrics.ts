@@ -1,4 +1,4 @@
-import { eq, desc, gte } from 'drizzle-orm';
+import { eq, desc, gte, and } from 'drizzle-orm';
 
 import { db } from '../../db';
 import { crawlerMetrics, scrapeLogs } from '../../db/schema';
@@ -112,13 +112,13 @@ export async function getQualityReport(
   }
   const since = new Date(Date.now() - hours * 60 * 60 * 1000);
   const whereClause = source
-    ? eq(crawlerMetrics.source, source as any)
+    ? and(eq(crawlerMetrics.source, source as any), gte(crawlerMetrics.startedAt, since))
     : gte(crawlerMetrics.startedAt, since);
   const results = await db
     .select()
     .from(crawlerMetrics)
     .where(whereClause)
-    .orderBy(desc(crawlerMetrics.startedAt))
+    .orderBy(desc(crawlerMetrics.startedAt), desc(crawlerMetrics.id))
     .limit(limit)
     .offset(offset);
 
