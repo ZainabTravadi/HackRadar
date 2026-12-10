@@ -51,20 +51,20 @@ async function run() {
 
   const { crawlQueueService: queueService } = await import('../src/crawler/core/queueService');
 
-  // 1. Concurrent claimNextJob calls: only one winner
+  // Concurrent dequeue calls: only one worker can claim the job.
   const [first, second] = await Promise.all([
-    queueService.claimNextJob(),
-    queueService.claimNextJob(),
+    queueService.getNextJob(),
+    queueService.getNextJob(),
   ]);
 
   const winners = [first, second].filter((j) => j !== null);
   assert.equal(winners.length, 1);
   assert.equal(winners[0]?.id, 'job-1');
   assert.equal(winners[0]?.status, 'processing');
-  assert.match(capturedSql[0], /FOR UPDATE SKIP LOCKED/i);
-  assert.match(capturedSql[0], /RETURNING/i);
+  assert.match(capturedSql[0], /LIMIT 1\s+FOR UPDATE SKIP LOCKED/i);
+  assert.match(capturedSql[0], /UPDATE[\s\S]*RETURNING/i);
 
-  // 2. Empty queue returns null
+  // An empty queue returns null cleanly.
   const empty = await queueService.claimNextJob();
   assert.equal(empty, null);
 

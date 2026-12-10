@@ -84,8 +84,8 @@ export class CrawlQueueService {
         WHERE ${crawlQueue.status} = 'queued'
           AND ${crawlQueue.scheduledAt} <= ${now}
         ORDER BY ${crawlQueue.priority} ASC, ${crawlQueue.scheduledAt} ASC
-        FOR UPDATE SKIP LOCKED
         LIMIT 1
+        FOR UPDATE SKIP LOCKED
       )
       UPDATE ${crawlQueue}
       SET status = 'processing',
@@ -102,18 +102,7 @@ export class CrawlQueueService {
   }
 
   async getNextJob(): Promise<QueueJob | null> {
-    const now = new Date();
-    const job = await db.select()
-      .from(crawlQueue)
-      .where(and(
-        eq(crawlQueue.status, 'queued'),
-        lte(crawlQueue.scheduledAt, now)
-      ))
-      .orderBy(asc(crawlQueue.priority), asc(crawlQueue.scheduledAt))
-      .limit(1);
-
-    if (job.length === 0) return null;
-    return this.mapJob(job[0]);
+    return this.claimNextJob();
   }
 
   async getDueJobs(limit = 50): Promise<QueueJob[]> {
