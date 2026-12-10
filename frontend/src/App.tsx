@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+﻿import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -11,10 +11,7 @@ const SeoHackathons = lazy(() => import("./pages/SeoHackathons.tsx"));
 const Submit = lazy(() => import("./pages/Submit.tsx"));
 const Api = lazy(() => import("./pages/Api.tsx"));
 const Transparency = lazy(() => import("./pages/Transparency.tsx"));
-const Roadmap = lazy(() => import("./pages/Roadmap.tsx"));
 const Docs = lazy(() => import("./pages/Docs.tsx"));
-const Governance = lazy(() => import("./pages/Governance.tsx"));
-const Impact = lazy(() => import("./pages/Impact.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 const About = lazy(() => import("./pages/About.tsx"));
 const Organizers = lazy(() => import("./pages/Organizers.tsx"));
@@ -43,9 +40,6 @@ const App = () => (
           <Route path="/h/:slug" element={<HackathonDetail />} />
           <Route path="/about" element={<About />} />
           <Route path="/transparency" element={<Transparency />} />
-          <Route path="/roadmap" element={<Roadmap />} />
-          <Route path="/governance" element={<Governance />} />
-          <Route path="/impact" element={<Impact />} />
           <Route path="/docs" element={<Docs />} />
           <Route path="/join" element={<Join />} />
           <Route path="/contributors" element={<Contributors />} />

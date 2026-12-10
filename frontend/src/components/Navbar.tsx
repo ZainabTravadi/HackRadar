@@ -1,4 +1,4 @@
-import { Link, NavLink, useLocation } from "react-router-dom";
+﻿import { Link, NavLink, useLocation } from "react-router-dom";
 import { Radar, Menu, Github, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,9 +16,6 @@ const community = [
 const project = [
   { to: '/about', label: 'About' },
   { to: '/transparency', label: 'Transparency' },
-  { to: '/roadmap', label: 'Roadmap' },
-  { to: '/governance', label: 'Governance' },
-  { to: '/impact', label: 'Impact' },
   { to: '/docs', label: 'Docs' },
 ];
 
