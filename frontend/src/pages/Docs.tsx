@@ -29,7 +29,7 @@ export default function Docs() {
                   href={d.href}
                   target={d.href.startsWith("http") ? "_blank" : undefined}
                   rel={d.href.startsWith("http") ? "noreferrer" : undefined}
-                  className="group"
+                  className="group block h-full"
                 >
                   <FeatureCard icon={d.icon} title={d.title} desc={d.desc} />
                 </a>
