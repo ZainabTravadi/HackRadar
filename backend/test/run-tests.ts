@@ -8,6 +8,7 @@ import './database-ssl.test';
 import './retention.test';
 import './crawler-source-config.test';
 import './privacy-logging-auth.test';
+import '../src/pipeline/qualityCleanup.test';
 import '../src/crawler/core/parser.test';
 import '../src/crawler/core/validator.test';
 import './crawler-source-identity.test';

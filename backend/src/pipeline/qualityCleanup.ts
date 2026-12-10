@@ -1,3 +1,4 @@
+import { load } from 'cheerio';
 import type { RawHackathon } from './normalizer';
 
 const GENERIC_TITLE_TERMS = [
@@ -131,7 +132,7 @@ export function inferHackathonOrganizer(raw: RawHackathon, description: string, 
   ];
 
   for (const candidate of candidates) {
-    const cleaned = normalizeText(candidate);
+    const cleaned = sanitizeOrganizerName(candidate);
     if (cleaned && !isGenericOrganizer(cleaned)) {
       return cleaned.slice(0, 120);
     }
@@ -144,6 +145,20 @@ export function extractQualityHints(rawData: Record<string, unknown>): string {
   return collectStrings(rawData, 0, new Set()).join(' ');
 }
 
+function sanitizeOrganizerName(value: string | undefined): string {
+  if (!value) {
+    return '';
+  }
+
+  const $ = load(value, {}, false);
+
+  $('script, style, iframe, object, embed, template, noscript, svg, math').remove();
+
+  return $.root()
+    .text()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 function normalizeText(value: string | undefined): string {
   if (!value) {
     return '';
