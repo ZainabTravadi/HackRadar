@@ -36,6 +36,7 @@ import '../src/crawler/adapters/hack2skill/parser.test';
 import '../src/crawler/adapters/hackerearth/parser.test';
 import '../src/crawler/adapters/mlh/parser.test';
 import './crawl-job-summary-api.test';
+import './metrics-pagination.test';
 import './cache-refresh-status.test';
 import '../src/crawler/adapters/taikai/adapter.test';
 import './eligibility.test';

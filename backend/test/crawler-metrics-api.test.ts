@@ -180,8 +180,21 @@ async function run() {
     // 3. Maximum 30-day (720h) window is accepted; >720h and invalid limit/offset are rejected with 400.
     const maxHoursRes = await fetch(`${baseUrl}/crawler/metrics?hours=720&limit=500`);
     assert.equal(maxHoursRes.status, 200);
+    const maxOffsetRes = await fetch(`${baseUrl}/crawler/metrics?limit=500&offset=100000`);
+    assert.equal(maxOffsetRes.status, 200);
+    const firstItemRes = await fetch(`${baseUrl}/crawler/metrics?limit=1&offset=0`);
+    assert.equal(firstItemRes.status, 200);
 
-    for (const badQuery of ['hours=721', 'limit=501', 'limit=0', 'offset=-1', 'offset=abc']) {
+    for (const badQuery of [
+      'hours=721',
+      'limit=501',
+      'limit=0',
+      'limit=1.5',
+      'offset=-1',
+      'offset=1.5',
+      'offset=100001',
+      'offset=abc',
+    ]) {
       const badRes = await fetch(`${baseUrl}/crawler/metrics?${badQuery}`);
       assert.equal(badRes.status, 400, `Expected 400 for ${badQuery}`);
     }
