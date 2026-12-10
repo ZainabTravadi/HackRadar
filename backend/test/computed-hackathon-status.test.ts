@@ -12,13 +12,8 @@ assert.match(server, /function normalizeStatusFilter/);
 assert.match(server, /const value = status\?\.toLowerCase\(\)\.trim\(\)/);
 assert.match(server, /statusMap\[value\]/);
 assert.match(server, /status: computedStatus/);
- fix/preserve-database-sources
-assert.match(server, /status\.replace\('-', '_'\) !== requestedStatus/);
-assert.match(server, /paginated\.map\(\(\{ row, status \}\) => toApiHackathon\(row, status\)\)/);
-
 assert.ok(server.includes('${computedStatus} = ${requestedStatus}'));
 assert.ok(server.includes('rows.map((row) => toApiHackathon(row, getStatus(row, now)))'));
-
 
 const whereBuilder = server.match(
   /function buildWhereClause\(params: URLSearchParams\) \{([\s\S]*?)\n\}/,

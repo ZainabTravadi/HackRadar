@@ -1,3 +1,4 @@
+import { sourceEnum } from '../db/schema';
 import type { NewHackathon } from '../db/schema';
 import { cleanHackathonDescription, cleanHackathonTitle, extractQualityHints, inferHackathonOrganizer } from './qualityCleanup';
 import { computeHackathonStatus } from './status';
@@ -474,41 +475,20 @@ function buildMeaningfulDescription(
   return summary.slice(0, 500);
 }
 
-// Converts source-specific raw data into a consistent database insert payload.
-export const CORE_SOURCES = [
-  'devpost',
-  'mlh',
-  'devfolio',
-  'unstop',
-  'dorahacks',
-  'taikai',
-  'hackerearth',
-  'hack2skill',
-  'reskilll',
-  'lablab',
-  'ethglobal',
-  'angelhack',
-  'hackclub',
-  'university',
-  'eventbrite',
-  'luma',
-  'meetup',
-  'github',
-  'reddit',
-  'discord',
-  'telegram',
-  'linkedin',
-  'twitter',
-  'facebook',
-  'google',
-  'manual',
-] as const;
+const CORE_SOURCES = sourceEnum.enumValues;
 
-export function normalizeSource(source: string): string {
-  return CORE_SOURCES.includes(
-    source as (typeof CORE_SOURCES)[number]
-  ) ? source : 'manual';
+function isCoreSource(source: string): source is typeof CORE_SOURCES[number] {
+  return CORE_SOURCES.includes(source as typeof CORE_SOURCES[number]);
 }
+
+export function normalizeSource(source: string): typeof CORE_SOURCES[number] {
+  const normalizedSource = source.trim().toLowerCase();
+  return isCoreSource(normalizedSource)
+    ? normalizedSource
+    : 'manual';
+}
+
+// Converts source-specific raw data into a consistent database insert payload.
 export function normalize(raw: RawHackathon): NewHackathon {
   // Strip HTML tags and decode entities from all text fields
   const cleanTitle = cleanHackathonTitle(raw.title, raw.rawData, raw.sourceUrl);
