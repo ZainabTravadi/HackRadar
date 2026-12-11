@@ -14,6 +14,7 @@
     "heroku-postbuild": "npm run build",
     "start": "node dist/server.js",
     "smoke:production": "node scripts/health-smoke.mjs",
+    "smoke:deployed": "node scripts/deployed-smoke.mjs",
     "db:migrate": "drizzle-kit migrate",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 
 import Leaderboard from "@/pages/Leaderboard";
@@ -119,9 +119,21 @@ describe("community pages", () => {
     expect(
       screen.getAllByRole("link", { name: /@alpha/i }).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByText("+5", { selector: "div" })).toBeInTheDocument();
+    ["+5", "+15", "+30", "+50"].forEach((points) => {
+      expect(screen.getByText(points, { selector: "div" })).toBeInTheDocument();
+    });
+    const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
+    expect(podium).not.toBeNull();
     expect(
-      screen.getByText(/Points are awarded for merged, difficulty-rated work/i),
+      within(podium as HTMLElement)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["@beta", "@alpha", "@gamma"]);
+    expect(
+      screen.getByText(/Points are awarded for merged upstream pull requests/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Every verified human contributor/i),
     ).toBeInTheDocument();
     expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/No Fellowship points yet/i)).not.toBeInTheDocument();
@@ -176,10 +188,12 @@ describe("community pages", () => {
     expect(
       screen.queryByRole("button", { name: "Try again" }),
     ).not.toBeInTheDocument();
-    const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
+    const podium = screen.getByRole("status", {
+      name: "Loading leaderboard podium",
+    });
 
-    expect(podium).not.toBeNull();
-    expect(podium?.querySelectorAll(".animate-pulse")).toHaveLength(2);
+    expect(podium.children).toHaveLength(3);
+    expect(podium.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0);
   });
 
   it("renders contributor cards and fellowship badge", () => {
