@@ -121,7 +121,10 @@ describe("community pages", () => {
     ).toBeGreaterThan(0);
     expect(screen.getByText("+5", { selector: "div" })).toBeInTheDocument();
     expect(
-      screen.getByText(/Points are awarded for merged, difficulty-rated work/i),
+      screen.getByText(/Points are awarded for merged upstream pull requests/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Every verified human contributor/i),
     ).toBeInTheDocument();
     expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/No Fellowship points yet/i)).not.toBeInTheDocument();

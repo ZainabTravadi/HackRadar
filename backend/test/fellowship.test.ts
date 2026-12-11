@@ -15,6 +15,7 @@ import {
   pickDifficultyFromLabels,
   recordMergedContributionWithDeps,
   sortLeaderboardEntries,
+  verifyMergedUpstreamPullRequestWithDeps,
 } from '../src/services/fellowship';
 
 function makeApplication(overrides: Partial<InitiativeApplication> = {}): InitiativeApplication {
@@ -53,6 +54,56 @@ async function run() {
   assert.strictEqual(difficultyToPoints('hard'), 30);
   assert.strictEqual(difficultyToPoints('expert'), 50);
   assert.strictEqual(pickDifficultyFromLabels(['backend', 'difficulty: medium']), 'medium');
+
+  const validContribution = {
+    repository: 'ZainabTravadi/HackRadar',
+    prNumber: 42,
+    prUrl: 'https://github.com/ZainabTravadi/HackRadar/pull/42',
+    githubUsername: 'alice',
+    mergedAt: '2026-08-14T00:00:00.000Z',
+  };
+
+  const verify = (pullRequest: Record<string, unknown>) =>
+    verifyMergedUpstreamPullRequestWithDeps(validContribution, {
+      upstreamRepository: 'ZainabTravadi/HackRadar',
+      requestPullRequest: async () => pullRequest as any,
+    });
+
+  assert.deepStrictEqual(
+    await verify({
+      merged_at: '2026-08-14T00:00:00.000Z',
+      base: { repo: { full_name: 'ZainabTravadi/HackRadar' } },
+      user: { login: 'alice', type: 'User' },
+    }),
+    { valid: true },
+  );
+
+  assert.strictEqual(
+    (await verify({
+      merged_at: null,
+      base: { repo: { full_name: 'ZainabTravadi/HackRadar' } },
+      user: { login: 'alice', type: 'User' },
+    })).valid,
+    false,
+  );
+
+  assert.strictEqual(
+    (await verify({
+      merged_at: '2026-08-14T00:00:00.000Z',
+      base: { repo: { full_name: 'alice/HackRadar' } },
+      user: { login: 'alice', type: 'User' },
+    })).valid,
+    false,
+  );
+
+  assert.strictEqual(
+    (await verify({
+      merged_at: '2026-08-14T00:00:00.000Z',
+      base: { repo: { full_name: 'ZainabTravadi/HackRadar' } },
+      user: { login: 'copilot', type: 'User' },
+    })).valid,
+    false,
+  );
 
   const aggregates = aggregateContributions([
     {
@@ -276,7 +327,7 @@ async function run() {
   });
   assert.strictEqual(publicContributors.length, 2);
   assert.strictEqual(publicContributors[0].githubUsername, 'bob');
-  assert.strictEqual(publicContributors[0].isFellowshipMember, false);
+  assert.strictEqual(publicContributors[0].isFellowshipMember, true);
   assert.strictEqual(publicContributors[1].githubUsername, 'alice');
   assert.strictEqual(publicContributors[1].isFellowshipMember, true);
   assert.strictEqual((publicContributors[1] as Record<string, unknown>).email, undefined);
@@ -414,7 +465,68 @@ async function run() {
   assert.strictEqual(nonMemberLeaderboard.length, 1);
   assert.strictEqual(nonMemberLeaderboard[0].githubUsername, 'charlie');
   assert.strictEqual(nonMemberLeaderboard[0].points, 50);
-  assert.strictEqual(nonMemberLeaderboard[0].isFellowshipMember, false);
+  assert.strictEqual(nonMemberLeaderboard[0].isFellowshipMember, true);
+
+  const filteredExistingRows = await getFellowshipLeaderboardWithDeps({
+    loadApplications: async () => [],
+    loadContributions: async () => [
+      {
+        id: 'bot-row',
+        repository: 'owner/repo',
+        applicationId: null,
+        githubUsername: 'copilot',
+        issueNumber: null,
+        linkedIssueNumbers: [],
+        prNumber: 60,
+        prUrl: 'https://github.com/owner/repo/pull/60',
+        difficulty: null,
+        points: 50,
+        additions: 100,
+        deletions: 10,
+        mergedAt: new Date('2026-08-16T00:00:00.000Z'),
+        createdAt: new Date('2026-08-16T00:00:00.000Z'),
+      } as any,
+      {
+        id: 'duplicate-row',
+        repository: 'owner/repo',
+        applicationId: null,
+        githubUsername: 'charlie',
+        issueNumber: null,
+        linkedIssueNumbers: [],
+        prNumber: 61,
+        prUrl: 'https://github.com/owner/repo/pull/61',
+        difficulty: null,
+        points: 0,
+        additions: 10,
+        deletions: 2,
+        mergedAt: new Date('2026-08-17T00:00:00.000Z'),
+        createdAt: new Date('2026-08-17T00:00:00.000Z'),
+      } as any,
+      {
+        id: 'duplicate-row-copy',
+        repository: 'owner/repo',
+        applicationId: null,
+        githubUsername: 'charlie',
+        issueNumber: null,
+        linkedIssueNumbers: [],
+        prNumber: 61,
+        prUrl: 'https://github.com/owner/repo/pull/61',
+        difficulty: null,
+        points: 0,
+        additions: 10,
+        deletions: 2,
+        mergedAt: new Date('2026-08-17T00:00:00.000Z'),
+        createdAt: new Date('2026-08-17T00:00:00.000Z'),
+      } as any,
+    ],
+    listRepositoryContributors: async () => [],
+    loadGithubUser: async () => null,
+  });
+  assert.deepStrictEqual(
+    filteredExistingRows.map((entry) => entry.githubUsername),
+    ['charlie'],
+  );
+  assert.strictEqual(filteredExistingRows[0].mergedPrs, 1);
 
   const contributorProfile = await getFellowshipContributorWithDeps('alice', {
     loadApplications: async () => [makeApplication()],

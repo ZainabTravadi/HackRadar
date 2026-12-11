@@ -73,6 +73,7 @@ type ContributionAggregate = {
   lastAwardedAt: Date;
   issueNumbers: Set<number>;
   prNumbers: Set<number>;
+  pullRequests: Set<string>;
 };
 
 type CommunityDataDeps = {
@@ -447,10 +448,11 @@ export function aggregateContributions(rows: FellowshipContribution[]) {
 
   for (const row of rows) {
     const key = normalizeGithubUsername(row.githubUsername);
-    if (!key) {
+    if (!key || isKnownAutomationAccount(key)) {
       continue;
     }
 
+    const pullRequestKey = `${String(row.repository || "").toLowerCase()}:${Number(row.prNumber)}`;
     const mergedAt =
       row.mergedAt instanceof Date ? row.mergedAt : new Date(row.mergedAt);
     const current = aggregates.get(key) || {
@@ -468,7 +470,12 @@ export function aggregateContributions(rows: FellowshipContribution[]) {
       lastAwardedAt: mergedAt,
       issueNumbers: new Set<number>(),
       prNumbers: new Set<number>(),
+      pullRequests: new Set<string>(),
     };
+
+    if (current.pullRequests.has(pullRequestKey)) {
+      continue;
+    }
 
     current.applicationId = row.applicationId;
     current.points += row.points;
@@ -487,6 +494,7 @@ export function aggregateContributions(rows: FellowshipContribution[]) {
       current.issueNumbers.add(row.issueNumber);
     }
     current.prNumbers.add(row.prNumber);
+    current.pullRequests.add(pullRequestKey);
     aggregates.set(key, current);
   }
 
@@ -533,7 +541,7 @@ export function buildProfileFromAggregate(
     profileUrl,
     contributions: totalContributions,
     mergedPrs,
-    isFellowshipMember: Boolean(application),
+    isFellowshipMember: true,
     contributionAreas,
     points: aggregate?.points,
     easy: aggregate?.easy,
@@ -608,10 +616,14 @@ function isKnownAutomationAccount(username: string): boolean {
   return KNOWN_AUTOMATION_ACCOUNTS.has(normalized) || /\[bot\]$/i.test(normalized);
 }
 
-async function verifyMergedUpstreamPullRequest(
+export async function verifyMergedUpstreamPullRequestWithDeps(
   input: RecordContributionInput,
+  deps: {
+    upstreamRepository: string;
+    requestPullRequest: (route: string) => Promise<GitHubPullRequestVerification>;
+  },
 ): Promise<{ valid: true } | { valid: false; reason: string }> {
-  const upstream = HACKRADAR_UPSTREAM_REPOSITORY.trim();
+  const upstream = deps.upstreamRepository.trim();
   const submittedRepository = String(input.repository || "").trim();
   const username = normalizeGithubUsername(input.githubUsername);
   const prNumber = Number(input.prNumber);
@@ -650,7 +662,7 @@ async function verifyMergedUpstreamPullRequest(
 
   try {
     const encodedRepository = upstream.split("/").map(encodeURIComponent).join("/");
-    const pullRequest = await githubRequest<GitHubPullRequestVerification>(
+    const pullRequest = await deps.requestPullRequest(
       `/repos/${encodedRepository}/pulls/${prNumber}`,
     );
 
@@ -678,6 +690,16 @@ async function verifyMergedUpstreamPullRequest(
     return { valid: false, reason: "Unable to verify merged pull request with GitHub" };
   }
 }
+
+async function verifyMergedUpstreamPullRequest(
+  input: RecordContributionInput,
+): Promise<{ valid: true } | { valid: false; reason: string }> {
+  return verifyMergedUpstreamPullRequestWithDeps(input, {
+    upstreamRepository: HACKRADAR_UPSTREAM_REPOSITORY,
+    requestPullRequest: (route) => githubRequest<GitHubPullRequestVerification>(route),
+  });
+}
+
 export async function recordMergedContribution(
   input: RecordContributionInput,
 ): Promise<RecordContributionResult> {
@@ -882,7 +904,7 @@ export async function getPublicContributorsWithDeps(
         contributions:
           contributorInfo?.contributions || aggregate?.mergedPrs || 0,
         mergedPrs: aggregate?.mergedPrs || 0,
-        isFellowshipMember: Boolean(application),
+        isFellowshipMember: true,
         contributionAreas:
           application?.contributionAreas?.filter(Boolean) ?? [],
       });
@@ -985,7 +1007,7 @@ export async function getFellowshipLeaderboardWithDeps(
         profileUrl,
         points: aggregate.points,
         mergedPrs: aggregate.mergedPrs,
-        isFellowshipMember: Boolean(application),
+        isFellowshipMember: true,
         easy: aggregate.easy,
         medium: aggregate.medium,
         hard: aggregate.hard,
@@ -1001,8 +1023,7 @@ export async function getFellowshipLeaderboardWithDeps(
   );
 
   const filtered = leaderboard.filter(
-    (entry): entry is Omit<FellowshipLeaderboardEntry, "rank"> =>
-      Boolean(entry),
+    (entry) => entry !== null,
   );
   const sorted = sortLeaderboardEntries(filtered);
 
@@ -1063,7 +1084,7 @@ export async function getFellowshipContributorWithDeps(
     profileUrl,
     contributions: publicContributor?.contributions || mergedPrs,
     mergedPrs,
-    isFellowshipMember: Boolean(application),
+    isFellowshipMember: true,
     points,
     rank: ranked?.rank,
     easy,
