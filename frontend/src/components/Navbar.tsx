@@ -1,4 +1,4 @@
-﻿import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { Radar, Menu, Github, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,6 @@ const community = [
 
 const project = [
   { to: '/about', label: 'About' },
-  { to: '/transparency', label: 'Transparency' },
   { to: '/docs', label: 'Docs' },
 ];
 
@@ -109,18 +108,10 @@ export const Navbar = () => {
             </details>
           </nav>
 
-          <div className="hidden items-center gap-3 lg:flex">
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground"
-            >
-              <Github className="h-4 w-4" />
-              GitHub
-            </a>
+          <div className="hidden items-center lg:flex">
             <Button asChild size="sm" className="bg-primary-gradient shadow-glow hover:opacity-95">
               <a href={GITHUB_URL} target="_blank" rel="noreferrer">
+                <Github className="h-4 w-4" />
                 View on GitHub
               </a>
             </Button>

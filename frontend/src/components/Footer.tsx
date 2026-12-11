@@ -1,4 +1,4 @@
-﻿import { Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ArrowUpRight, Github, HeartPulse, Radar } from "lucide-react";
 
 export const Footer = () => {

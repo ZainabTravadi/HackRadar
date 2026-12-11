@@ -1,4 +1,4 @@
-﻿import { Layout } from "@/components/Layout";
+import { Layout } from "@/components/Layout";
 import SectionHeader from "@/components/ui/SectionHeader";
 import FeatureCard from "@/components/ui/FeatureCard";
 import { GitBranch, Zap, ShieldCheck, FileText, Server } from "lucide-react";
@@ -28,7 +28,7 @@ export default function Docs() {
                   href={d.href}
                   target={d.href.startsWith("http") ? "_blank" : undefined}
                   rel={d.href.startsWith("http") ? "noreferrer" : undefined}
-                  className="group"
+                  className="group block h-full"
                 >
                   <FeatureCard icon={d.icon} title={d.title} desc={d.desc} />
                 </a>
