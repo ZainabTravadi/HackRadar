@@ -14,7 +14,7 @@ Audit date: 2026-11-14. Official site URL supplied by the project owner: <https:
 
 ## Route coverage
 
-Stable routes prerendered by `frontend/scripts/prerender.mjs`: `/`, `/hackathons`, five supported filter pages (`ai`, `web3`, `online`, `india`, `closing-soon`), `/about`, `/organizers`, `/transparency`, `/impact`, `/roadmap`, `/governance`, `/docs`, `/join`, `/contributors`, `/leaderboard`, `/submit`, `/api`, `/faq`, `/privacy`, and `/terms`.
+Stable routes prerendered by `frontend/scripts/prerender.mjs`: `/`, `/hackathons`, five supported filter pages (`ai`, `web3`, `online`, `india`, `closing-soon`), `/about`, `/organizers`, `/transparency`, `/docs`, `/join`, `/contributors`, `/leaderboard`, `/submit`, `/api`, `/faq`, `/privacy`, and `/terms`.
 
 Detail routes `/h/:slug` use event data loaded from the API and cannot be prerendered from the repository without a build-time production database dependency. Their route metadata is updated after JavaScript runs. Social crawlers that only read initial HTML will see the generic app-shell metadata on these detail URLs until a dynamic server render is added. Unknown filter values are client routes but are not in the sitemap.
 

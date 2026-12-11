@@ -27,9 +27,6 @@ describe("Navbar", () => {
     const projectLinks = within(projectMenu as HTMLElement).getAllByRole("link");
     expect(projectLinks.map((link) => link.textContent)).toEqual([
       "About",
-      "Roadmap",
-      "Governance",
-      "Impact",
       "Docs",
     ]);
     expect(within(projectMenu as HTMLElement).queryByRole("link", { name: "Transparency" })).not.toBeInTheDocument();
@@ -52,9 +49,6 @@ describe("Navbar", () => {
     const projectLinks = within(projectSection as HTMLElement).getAllByRole("link");
     expect(projectLinks.map((link) => link.textContent)).toEqual([
       "About",
-      "Roadmap",
-      "Governance",
-      "Impact",
       "Docs",
     ]);
     expect(within(projectSection as HTMLElement).queryByRole("link", { name: "Transparency" })).not.toBeInTheDocument();

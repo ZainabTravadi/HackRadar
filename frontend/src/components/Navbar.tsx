@@ -15,9 +15,6 @@ const community = [
 
 const project = [
   { to: '/about', label: 'About' },
-  { to: '/roadmap', label: 'Roadmap' },
-  { to: '/governance', label: 'Governance' },
-  { to: '/impact', label: 'Impact' },
   { to: '/docs', label: 'Docs' },
 ];
 

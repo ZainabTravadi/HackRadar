@@ -16,7 +16,7 @@ describe("Docs page", () => {
     expect(grid).toHaveClass("grid", "md:grid-cols-2", "xl:grid-cols-3");
 
     const links = within(grid as HTMLElement).getAllByRole("link");
-    expect(links).toHaveLength(6);
+    expect(links).toHaveLength(5);
     links.forEach((link) => {
       expect(link).toHaveClass("h-full");
       expect(within(link).getByRole("heading")).toBeInTheDocument();
