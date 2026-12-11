@@ -1,7 +1,7 @@
 ﻿import { Layout } from "@/components/Layout";
 import SectionHeader from "@/components/ui/SectionHeader";
 import FeatureCard from "@/components/ui/FeatureCard";
-import { GitBranch, Zap, ShieldCheck, FileText } from "lucide-react";
+import { GitBranch, Zap, ShieldCheck, FileText, Server } from "lucide-react";
 
 const docs = [
   { icon: Server, title: "API", desc: "Public endpoints for discovery and programmatic access.", href: "/api" },
