@@ -286,6 +286,11 @@ export abstract class BaseAdapter implements SourceAdapter {
       }
     }
 
+    // Refresh eligibility only when a source supplies a supported explicit value.
+    if (sourceItem?.eligibility && sourceItem.eligibility !== 'unknown' && item.eligibility !== 'unknown') {
+      refresh.eligibility = item.eligibility;
+    }
+
     signal?.throwIfAborted();
     await db.update(hackathons)
       .set({ ...refresh, updatedAt: new Date(), rawData: item.rawData ?? null })

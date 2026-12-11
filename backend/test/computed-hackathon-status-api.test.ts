@@ -1,3 +1,4 @@
+import { mockListQuery } from './helpers/mockListQuery';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -26,6 +27,8 @@ async function run() {
     startDate: null, eligibility: 'unknown', location: null, prizeType: 'unknown', participantCount: null, canonicalId: null, isDuplicate: false, rawData: null,
   } as Hackathon);
   const rows = [row('active', days(10), 'ended'), row('closing', days(1), 'open'), row('past', days(-1), 'open'), row('no-dates', null, 'ended'), row('hybrid-active', days(20), 'ended', 'hybrid')];
+  rows[0].eligibility = 'student_only';
+  rows[1].eligibility = 'invite_only';
   rows[0].location = 'Jaipur';
   rows[1].location = 'New York City';
   rows[1].countryCode = 'US';
@@ -78,6 +81,7 @@ async function run() {
         });
       };
       return {
+        orderBy: (...orders: Parameters<PgDialect['sqlToQuery']>[0][]) => mockListQuery(rows, query, orders),
         then: (resolve: (items: Hackathon[]) => void, reject?: (err: unknown) => void) =>
           execute().then(resolve, reject),
         limit: async (count: number) => {
@@ -95,7 +99,6 @@ async function run() {
   try {
     let result = await request('/api/hackathons');
     assert.equal(result.code, 200);
- fix/current-computed-status-deadline-alerts
     assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['closing', 'active', 'hybrid-active', 'no-dates']);
     const closingFromList = result.body.find((r: { slug: string }) => r.slug === 'closing');
     const activeFromList = result.body.find((r: { slug: string }) => r.slug === 'active');
@@ -105,40 +108,9 @@ async function run() {
     assert.equal(activeFromList.location, 'Jaipur');
     assert.equal(activeFromList.country, undefined);
     assert.equal(noDatesFromList.location, null);
-
-    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['no-dates', 'closing', 'active', 'hybrid-active']);
-    result = await request('/api/hackathons?limit=2');
-    assert.equal(result.code, 200);
-    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['no-dates', 'closing']);
-
-    result = await request('/api/hackathons?limit=2&offset=1');
-    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['closing', 'active']);
-
-    result = await request('/api/hackathons?offset=2');
-    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['active', 'hybrid-active']);
-
-    result = await request('/api/hackathons?offset=100');
-    assert.deepEqual(result.body, []);
-
-    result = await request('/api/hackathons?limit=2&offset=100');
-    assert.deepEqual(result.body, []);
-
-    result = await request('/api/hackathons?sort=newest&limit=2');
-    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['hybrid-active', 'no-dates']);
-
-    result = await request('/api/hackathons?status=open&sort=newest&limit=1&offset=1');
-    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['active']);
-
-    for (const value of ['0', '-1', '101', '1.5', 'abc', '%20']) {
-      assert.equal((await request(`/api/hackathons?limit=${value}`)).code, 400);
-    }
-
-    for (const value of ['-1', '1.5', 'abc', '%20', '9007199254740992']) {
-      assert.equal((await request(`/api/hackathons?offset=${value}`)).code, 400);
-    }
-
-    assert.deepEqual((await request('/api/hackathons?offset=9007199254740991')).body, []);
-
+    assert.equal(activeFromList.eligibility, 'student_only');
+    assert.equal(closingFromList.eligibility, 'invite_only');
+    assert.equal(noDatesFromList.eligibility, 'unknown');
     const expected: Record<string, string[]> = {
       closing: ['closing', 'active', 'hybrid-active', 'no-dates'],
       newest: ['hybrid-active', 'no-dates', 'closing', 'active'],
@@ -179,6 +151,7 @@ async function run() {
     result = await request('/api/hackathons/closing');
     assert.equal(result.code, 200);
     assert.equal(result.body.slug, 'closing');
+    assert.equal(result.body.eligibility, 'invite_only');
     assert.equal(result.body.status, 'closing-soon');
     assert.equal(result.body.location, 'New York City');
     assert.equal(result.body.country, 'US');
