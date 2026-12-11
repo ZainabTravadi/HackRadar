@@ -5,7 +5,7 @@ import { computeHackathonStatus } from '../../src/pipeline/status';
 import { sortHackathons } from '../../src/utils/hackathonSorting';
 
 export function mockListQuery(rows: Hackathon[], query: { sql: string; params: unknown[] }, orders: Parameters<PgDialect['sqlToQuery']>[0][]) {
-  assert.match(query.sql, /coalesce/i);
+  assert.match(query.sql, /least\(/i);
   assert.match(query.sql, /case/i);
   const dialect = new PgDialect();
   const order = dialect.sqlToQuery(orders[0]).sql;
@@ -22,7 +22,7 @@ export function mockListQuery(rows: Hackathon[], query: { sql: string; params: u
     offset: (n: number) => { offset = n; return builder; },
     then: (resolve: (items: Hackathon[]) => void) => {
       const filtered = rows.filter(row => {
-        const status = computeHackathonStatus({ registrationDeadline: row.registrationDeadline, submissionDeadline: row.submissionDeadline, eventEndDate: row.endDate });
+        const status = computeHackathonStatus({ registrationDeadline: row.registrationDeadline, submissionDeadline: row.submissionDeadline, startDate: row.startDate, eventEndDate: row.endDate });
         return (requested ? status === requested : status !== 'ended') && (!mode || row.mode === mode) &&
           (!search || row.title.toLowerCase().includes(String(search).slice(1, -1).toLowerCase()));
       });

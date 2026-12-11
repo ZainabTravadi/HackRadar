@@ -28,7 +28,8 @@ assert.doesNotMatch(
 
 const now = new Date('2027-01-01T00:00:00.000Z');
 const daysFromNow = (days: number) => new Date(now.getTime() + days * 86_400_000);
-assert.equal(computeHackathonStatus({ registrationDeadline: daysFromNow(-1) }, now), 'ended');
+// Participant deadlines drive closing_soon, but they never end an event.
+assert.notEqual(computeHackathonStatus({ registrationDeadline: daysFromNow(-1) }, now), 'ended');
 assert.equal(computeHackathonStatus({ registrationDeadline: now }, now), 'closing_soon');
 assert.equal(computeHackathonStatus({ registrationDeadline: daysFromNow(3) }, now), 'closing_soon');
 assert.equal(
@@ -36,6 +37,11 @@ assert.equal(
     { registrationDeadline: new Date(daysFromNow(3).getTime() + 1) },
     now,
   ),
+  'open',
+);
+assert.equal(computeHackathonStatus({ eventEndDate: daysFromNow(-1) }, now), 'ended');
+assert.equal(
+  computeHackathonStatus({ registrationDeadline: daysFromNow(-1), eventEndDate: daysFromNow(10) }, now),
   'open',
 );
 

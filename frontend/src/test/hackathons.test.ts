@@ -279,16 +279,22 @@ describe("hackathon deadline status", () => {
     })).toBe("Upcoming");
   });
 
-  it("preserves open, closing-soon, and ended deadline statuses", () => {
+  it("preserves open and closing-soon deadline statuses and ends events on their end date", () => {
     const day = 24 * 60 * 60 * 1000;
     const open = statusForDeadline(new Date(Date.now() + 10 * day).toISOString());
     const closingSoon = statusForDeadline(new Date(Date.now() + day).toISOString());
-    const ended = statusForDeadline(new Date(Date.now() - day).toISOString());
+    const ended = getDeadlineInfo({
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: new Date(Date.now() - day).toISOString(),
+    });
+    const registrationClosed = statusForDeadline(new Date(Date.now() - day).toISOString());
 
     expect(open.status).toBe("Open");
     expect(closingSoon.status).toBe("Closing Soon");
     expect(ended.status).toBe("Ended");
     expect(ended.label).toBe("Ended");
+    expect(registrationClosed.status).not.toBe("Ended");
   });
 });
 

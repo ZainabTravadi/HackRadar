@@ -18,6 +18,7 @@ import '../src/crawler/core/validator.test';
 import './crawler-source-identity.test';
 import './computed-hackathon-status.test';
 import './computed-hackathon-status-api.test';
+import './event-lifecycle-status.test';
 import './hackathon-like-escape-api.test';
 import './hackathon-pagination-api.test';
 import './hackathon-sorting.test';
