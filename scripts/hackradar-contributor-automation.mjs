@@ -596,15 +596,17 @@ async function handleIssueOpened(config, event, options = {}) {
     }
   }
 
-  if (isContribution) {
-    const openContributionIssues = await countOpenContributionIssuesByUser(issue.user.login, config);
-    if (openContributionIssues > 7) {
-      await addContributionLimitNotice(issue, issue.user.login, openContributionIssues);
-      return;
-    }
+  if (!isContribution || issue.user?.login?.toLowerCase() === config.maintainerIssueAuthor?.toLowerCase()) {
+    return;
   }
 
-  if (!options.skipAssignment && isContribution && issue.assignees?.length === 0) {
+  const openContributionIssues = await countOpenContributionIssuesByUser(issue.user.login, config);
+  if (openContributionIssues > 7) {
+    await addContributionLimitNotice(issue, issue.user.login, openContributionIssues);
+    return;
+  }
+
+  if (!options.skipAssignment && issue.assignees?.length === 0) {
     if (!(await hasAssignmentSlot(issue.number, issue.user.login))) {
       return;
     }
