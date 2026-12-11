@@ -273,7 +273,7 @@ export const cacheRefreshStatus = pgTable('cache_refresh_status', {
   cacheType: text('cache_type').notNull().unique(), // 'statistics', 'homepage_counters', 'search_cache', 'aggregated_filters'
   lastRefreshedAt: timestamp('last_refreshed_at', { withTimezone: true }).notNull().defaultNow(),
   lastSuccessfulAt: timestamp('last_successful_at', { withTimezone: true }),
-  status: text('status').notNull().default('pending'), // 'pending', 'refreshing', 'completed', 'failed'
+  status: text('status').notNull().default('pending'), // 'pending', 'refreshing', 'completed', 'failed', 'unsupported'
   errorMessage: text('error_message'),
   itemsRefreshed: integer('items_refreshed').notNull().default(0),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -331,13 +331,13 @@ export const initiatives = pgTable('initiatives', {
 export const fellowshipContributions = pgTable('fellowship_contributions', {
   id: uuid('id').defaultRandom().primaryKey(),
   repository: text('repository').notNull(),
-  applicationId: uuid('application_id').notNull().references(() => initiativeApplications.id, { onDelete: 'cascade' }),
+  applicationId: uuid('application_id').references(() => initiativeApplications.id, { onDelete: 'set null' }),
   githubUsername: text('github_username').notNull(),
-  issueNumber: integer('issue_number').notNull(),
+  issueNumber: integer('issue_number'),
   linkedIssueNumbers: text('linked_issue_numbers').array().notNull().default(sql`'{}'::text[]`),
   prNumber: integer('pr_number').notNull(),
   prUrl: text('pr_url').notNull(),
-  difficulty: difficultyEnum('difficulty').notNull(),
+  difficulty: difficultyEnum('difficulty'),
   points: integer('points').notNull(),
   additions: integer('additions').notNull().default(0),
   deletions: integer('deletions').notNull().default(0),

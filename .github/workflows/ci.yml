@@ -39,6 +39,9 @@ jobs:
       - name: Test contributor automation
         run: node ../scripts/hackradar-contributor-automation.test.mjs
 
+      - name: Test issue assignment limit
+        run: node ../scripts/issue-assignment-limit.test.mjs
+
       - name: Test WOCS automation
         run: node ../scripts/wocs-automation.test.mjs
 

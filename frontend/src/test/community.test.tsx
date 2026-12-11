@@ -1,18 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 
 import Leaderboard from "@/pages/Leaderboard";
 import Contributors from "@/pages/Contributors";
-import type { FellowshipLeaderboardEntry, PublicContributor } from "@/data/community";
+import type {
+  FellowshipLeaderboardEntry,
+  PublicContributor,
+} from "@/data/community";
 
-const leaderboardState = vi.hoisted(() => ({ data: [] as FellowshipLeaderboardEntry[], isLoading: false, isError: false, refetch: vi.fn() }));
-const contributorsState = vi.hoisted(() => ({ data: [] as PublicContributor[], isLoading: false, isError: false, refetch: vi.fn() }));
+const leaderboardState = vi.hoisted(() => ({
+  data: [] as FellowshipLeaderboardEntry[],
+  isLoading: false,
+  isError: false,
+  refetch: vi.fn(),
+}));
+const contributorsState = vi.hoisted(() => ({
+  data: [] as PublicContributor[],
+  partial: false,
+  isLoading: false,
+  isError: false,
+  refetch: vi.fn(),
+}));
 
 vi.mock("@/data/community", () => ({
   useLeaderboard: () => leaderboardState,
-  useContributors: () => contributorsState,
+  useContributors: () => ({
+    ...contributorsState,
+    data: { contributors: contributorsState.data, partial: contributorsState.partial },
+  }),
 }));
 
 function renderWithRouter(node: ReactElement) {
@@ -26,6 +43,7 @@ describe("community pages", () => {
     leaderboardState.isError = false;
     leaderboardState.refetch = vi.fn();
     contributorsState.data = [];
+    contributorsState.partial = false;
     contributorsState.isLoading = false;
     contributorsState.isError = false;
     contributorsState.refetch = vi.fn();
@@ -95,23 +113,69 @@ describe("community pages", () => {
     renderWithRouter(<Leaderboard />);
 
     expect(screen.getByText(/Fellowship leaderboard/i)).toBeInTheDocument();
-    expect(screen.getAllByText("#1", { exact: true }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: /@alpha/i }).length).toBeGreaterThan(0);
-    expect(screen.getByText("+5", { selector: "div" })).toBeInTheDocument();
-    expect(screen.getByText(/Points are awarded for merged, difficulty-rated work/i)).toBeInTheDocument();
+    expect(screen.getAllByText("#1", { exact: true }).length).toBeGreaterThan(
+      0,
+    );
+    expect(
+      screen.getAllByRole("link", { name: /@alpha/i }).length,
+    ).toBeGreaterThan(0);
+    ["+5", "+15", "+30", "+50"].forEach((points) => {
+      expect(screen.getByText(points, { selector: "div" })).toBeInTheDocument();
+    });
+    const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
+    expect(podium).not.toBeNull();
+    expect(
+      within(podium as HTMLElement)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["@beta", "@alpha", "@gamma"]);
+    expect(
+      screen.getByText(/Points are awarded for merged upstream pull requests/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Every verified human contributor/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No Fellowship points yet/i)).not.toBeInTheDocument();
   });
 
   it("renders empty leaderboard state", () => {
     renderWithRouter(<Leaderboard />);
 
     expect(screen.getByText(/No Fellowship points yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("renders leaderboard error state", () => {
+  it("renders leaderboard error state in the podium and full leaderboard", () => {
     leaderboardState.isError = true;
     renderWithRouter(<Leaderboard />);
 
-    expect(screen.getByText(/could not be loaded/i)).toBeInTheDocument();
+    expect(
+      screen.getByText("The top 3 podium could not be loaded right now."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("The leaderboard could not be loaded right now."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No Fellowship points yet/i)).not.toBeInTheDocument();
+  });
+
+  it("retries the leaderboard request from the podium error state", () => {
+    leaderboardState.isError = true;
+    renderWithRouter(<Leaderboard />);
+
+    // The podium renders before the full leaderboard.
+    const [podiumRetry, fullRetry] = screen.getAllByRole("button", {
+      name: "Try again",
+    });
+
+    fireEvent.click(podiumRetry);
+    expect(leaderboardState.refetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(fullRetry);
+    expect(leaderboardState.refetch).toHaveBeenCalledTimes(2);
   });
 
   it("renders leaderboard loading state", () => {
@@ -119,6 +183,17 @@ describe("community pages", () => {
     renderWithRouter(<Leaderboard />);
 
     expect(screen.getByText(/Fellowship leaderboard/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No Fellowship points yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
+    const podium = screen.getByRole("status", {
+      name: "Loading leaderboard podium",
+    });
+
+    expect(podium.children).toHaveLength(3);
+    expect(podium.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0);
   });
 
   it("renders contributor cards and fellowship badge", () => {
@@ -149,11 +224,42 @@ describe("community pages", () => {
 
     renderWithRouter(<Contributors />);
 
-    expect(screen.getByRole("heading", { name: /The HackRadar contributor directory/i })).toBeInTheDocument();
-    expect(screen.getAllByText("HackRadar Contributor", { exact: true }).length).toBeGreaterThan(0);
-    expect(screen.getByText("HackRadar Fellowship", { selector: "div" })).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: /@alpha/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: /@bob/i }).length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("heading", {
+        name: /The HackRadar contributor directory/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText("HackRadar Contributor", { exact: true }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText("HackRadar Fellowship", { selector: "div" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: /@alpha/i }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole("link", { name: /@bob/i }).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("shows a warning when contributor results are partial", () => {
+    contributorsState.data = [{
+      githubUsername: "alpha",
+      displayName: "Alpha Example",
+      avatarUrl: "https://example.com/a.png",
+      profileUrl: "https://github.com/alpha",
+      contributions: 4,
+      mergedPrs: 1,
+      isFellowshipMember: false,
+      contributionAreas: [],
+    }];
+    contributorsState.partial = true;
+
+    renderWithRouter(<Contributors />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(/Some contributor pages could not be loaded/i);
+    expect(screen.getByRole("link", { name: /@alpha/i })).toBeInTheDocument();
   });
 
   it("renders contributor empty and error states", () => {
@@ -164,5 +270,36 @@ describe("community pages", () => {
     contributorsState.isError = true;
     renderWithRouter(<Contributors />);
     expect(screen.getByText(/could not be loaded/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No contributors found yet/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Try again/i })).toBeInTheDocument();
+  });
+
+  it("retries contributor fetches and renders data after recovery", () => {
+    contributorsState.isError = true;
+    const refetch = vi.fn();
+    contributorsState.refetch = refetch;
+    const view = renderWithRouter(<Contributors />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Try again/i }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+
+    contributorsState.isError = false;
+    contributorsState.data = [{
+      githubUsername: "recovered",
+      displayName: "Recovered Contributor",
+      avatarUrl: "https://example.com/recovered.png",
+      profileUrl: "https://github.com/recovered",
+      contributions: 1,
+      mergedPrs: 1,
+      isFellowshipMember: false,
+      contributionAreas: [],
+    }];
+    view.rerender(
+      <MemoryRouter>
+        <Contributors />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("link", { name: /@recovered/i })).toBeInTheDocument();
   });
 });

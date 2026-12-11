@@ -69,7 +69,6 @@ function mapChallengeToRawHackathon(challenge: Record<string, unknown>): RawHack
   const orgSlug = String(organization?.slug ?? '').trim();
   const orgName = String(organization?.name ?? '').trim();
   const shortDescription = String(challenge.shortDescription ?? '').trim();
-  const prize = formatPrize(challenge.prize, challenge.prizeCurrency);
   const imageUrl = extractImageUrl(challenge);
   const sourceUrl = buildSourceUrl(orgSlug, slug);
   const steps = Array.isArray(challenge.steps) ? challenge.steps : [];
@@ -79,6 +78,8 @@ function mapChallengeToRawHackathon(challenge: Record<string, unknown>): RawHack
   const firstStep = steps[0] && typeof steps[0] === 'object' && !Array.isArray(steps[0]) ? steps[0] as Record<string, unknown> : null;
   const startDateValue = currentStep?.startDate ?? firstStep?.startDate ?? '';
   const startDate = parseDate(String(startDateValue).trim());
+  // The current GraphQL Challenge type has no location field; retain one if upstream adds it.
+  const location = typeof challenge.location === 'string' ? challenge.location.trim() : '';
   const industries = Array.isArray(challenge.industries)
     ? challenge.industries
         .map((industry) => {
@@ -87,7 +88,7 @@ function mapChallengeToRawHackathon(challenge: Record<string, unknown>): RawHack
           }
 
           const item = industry as Record<string, unknown>;
-          return String(item.title ?? '').trim();
+          return typeof item.title === 'string' ? item.title.trim() : '';
         })
         .filter(Boolean)
     : [];
@@ -107,7 +108,8 @@ function mapChallengeToRawHackathon(challenge: Record<string, unknown>): RawHack
     startDate,
     prizeText: formatPrizeText(challenge.prize, challenge.prizeCurrency),
     participantCount: toIntegerOrUndefined(challenge.participantsCount),
-    locationText: industries.join(', ') || undefined,
+    locationText: location || undefined,
+    themeText: industries.join(', ') || undefined,
     rawData: {
       challenge,
     },
@@ -138,8 +140,18 @@ function formatPrize(prize: unknown, currency: unknown): string | undefined {
     return undefined;
   }
 
-  const currencyName = String((currency as Record<string, unknown> | null)?.name ?? '').trim();
-  return currencyName ? `$${amount.toLocaleString()} ${currencyName}` : `$${amount.toLocaleString()}`;
+  const currencyName = currency && typeof currency === 'object' && !Array.isArray(currency)
+    ? String((currency as Record<string, unknown>).name ?? '').trim()
+    : '';
+  const formattedAmount = amount.toLocaleString();
+
+  if (/^(USD|US DOLLARS?)$/i.test(currencyName)) {
+    return `$${formattedAmount} USD`;
+  }
+
+  return currencyName
+    ? `${formattedAmount} ${currencyName}`
+    : formattedAmount;
 }
 
 function formatPrizeText(prize: unknown, currency: unknown): string | undefined {
@@ -156,13 +168,19 @@ function parseDate(value: string): Date | undefined {
 }
 
 function toIntegerOrUndefined(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return Math.trunc(value);
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? Math.trunc(value) : undefined;
   }
 
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Number(value.replace(/,/g, '').trim());
-    return Number.isNaN(parsed) ? undefined : Math.trunc(parsed);
+  if (typeof value === 'string') {
+    const normalized = value.trim();
+
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(normalized)) {
+      return undefined;
+    }
+
+    const parsed = Number(normalized.replace(/,/g, ''));
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.trunc(parsed) : undefined;
   }
 
   return undefined;

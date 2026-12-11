@@ -17,6 +17,7 @@ const sampleHackathon: Hackathon = {
   mode: "Online",
   status: "Open",
   country: "India",
+  location: null,
   prize: "$1,000",
   tags: ["AI"],
   organizer: "Devpost",

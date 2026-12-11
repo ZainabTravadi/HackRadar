@@ -11,6 +11,22 @@ const TAIKAI_GRAPHQL_URL = 'https://api.taikai.network/api/graphql';
 const TAIKAI_GRAPHQL_QUERY =
   'query ALL_CHALLENGES_QUERY($sortBy: ChallengeOrderByWithRelationInput, $searchTerm: String, $page: Int, $industries: [String!]) { challenges(where: {publishInfo: {state: {equals: ACTIVE}}, OR: [{name: {contains: $searchTerm, mode: insensitive}}, {slug: {contains: $searchTerm, mode: insensitive}}, {organization: {name: {contains: $searchTerm, mode: insensitive}}}], industries: {some: {title: {in: $industries}}}} page: $page orderBy: $sortBy) { id name isClosed shortDescription logoImageFile { id url __typename } cardImageFile { id url __typename } prize prizeDecimals prizeCurrency { id name __typename } organization { id name slug __typename } steps { id startDate __typename } currentStep { id name startDate __typename } industries { id title title_br title_es title_fr __typename } slug allowedParticipants participantsCount projectMembersCount projectsCount order isPublic publishInfo { id draftToken state __typename } __typename } challengesPageInfo(orderBy: $sortBy where: {publishInfo: {state: {equals: ACTIVE}}, OR: [{name: {contains: $searchTerm, mode: insensitive}}, {slug: {contains: $searchTerm, mode: insensitive}}, {organization: {name: {contains: $searchTerm, mode: insensitive}}}], industries: {some: {title: {in: $industries}}}}) { perPage pageCount recordCount __typename } }';
 
+interface GraphqlPage {
+  data: { challenges: unknown[]; challengesPageInfo?: { pageCount?: number | string } };
+  errors?: unknown;
+}
+
+function parseGraphqlPage(rawJson?: string): GraphqlPage | null {
+  if (!rawJson) return null;
+
+  try {
+    const payload = JSON.parse(rawJson) as GraphqlPage | null;
+    return payload && Array.isArray(payload.data?.challenges) ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
 export class TaikaiAdapter extends BaseAdapter {
   public readonly id = taikaiConfig.id;
   public readonly name = taikaiConfig.name;
@@ -40,7 +56,9 @@ export class TaikaiAdapter extends BaseAdapter {
     return [];
   }
 
-  public override async crawlListings(): Promise<CrawlResult> {
+  public override async crawlListings(signal?: AbortSignal): Promise<CrawlResult> {
+    signal?.throwIfAborted();
+    this.resetCrawlState();
     const startedAt = Date.now();
     let requests = 0;
     let pages = 0;
@@ -52,127 +70,105 @@ export class TaikaiAdapter extends BaseAdapter {
     let invalidPages = 0;
     let parserErrors = 0;
     let totalResponseTime = 0;
+    let pagesToProcess = 1;
+    let successfulStage = false;
     const seen = new Set<string>();
 
-    const snapshots: RawResponseSnapshot[] = [];
-
-    try {
-      snapshots.push(await this.fetchPage(0));
-    } catch {
-      console.error(JSON.stringify({
-        event: 'taikai_graphql_request_failed',
-        source: this.id,
-        page: 0,
-      }));
-      failed += 1;
-      invalidPages += 1;
+    for (let page = 0; page < pagesToProcess; page += 1) {
+      if (page > 0) await this.delay(this.config.delayMs, signal);
+      signal?.throwIfAborted();
       requests += 1;
-      pages += 1;
-    }
 
-    const firstPayload = snapshots[0]?.rawJson
-      ? this.parseResponseJson(snapshots[0].rawJson)
-      : null;
-    const firstData = this.getGraphqlData(firstPayload);
-    const pageInfo = firstData?.challengesPageInfo as
-      | { pageCount?: number }
-      | undefined;
-    const pageCount = Math.max(1, Number(pageInfo?.pageCount ?? 1));
-    const pagesToProcess = Math.min(pageCount, this.config.maxPages ?? pageCount);
-
-    for (let page = 1; page < pagesToProcess; page += 1) {
+      let snapshot: RawResponseSnapshot;
       try {
-        snapshots.push(await this.fetchPage(page));
+        snapshot = await this.fetchPage(page, signal);
       } catch {
-        console.error(JSON.stringify({
-          event: 'taikai_graphql_request_failed',
-          source: this.id,
-          page,
-        }));
+        signal?.throwIfAborted();
         failed += 1;
         invalidPages += 1;
-        requests += 1;
-        pages += 1;
+        console.error(JSON.stringify({ event: 'taikai_page_request_failed', source: this.id, page }));
+        continue;
       }
-    }
 
-    for (const snapshot of snapshots) {
-      requests += 1;
+      signal?.throwIfAborted();
       pages += 1;
       totalResponseTime += snapshot.responseTimeMs;
       this.rawResponses.push(snapshot);
 
-      await this.saveRawCrawl(snapshot);
+      try {
+        await this.saveRawCrawl(snapshot, signal);
+        signal?.throwIfAborted();
 
-      if (snapshot.statusCode < 200 || snapshot.statusCode >= 300) {
-        failed += 1;
-        invalidPages += 1;
-        console.error(JSON.stringify({
-          event: 'taikai_graphql_http_failure',
-          source: this.id,
-          statusCode: snapshot.statusCode,
-        }));
-        continue;
-      }
-
-      const payload = snapshot.rawJson
-        ? this.parseResponseJson(snapshot.rawJson)
-        : null;
-      const data = this.getGraphqlData(payload);
-      const hasGraphqlErrors = this.hasGraphqlErrors(payload);
-
-      if (!data) {
-        failed += 1;
-        invalidPages += 1;
-        parserErrors += 1;
-        console.error(JSON.stringify({
-          event: 'taikai_graphql_invalid_response',
-          source: this.id,
-          statusCode: snapshot.statusCode,
-        }));
-        continue;
-      }
-
-      if (hasGraphqlErrors) {
-        failed += 1;
-        console.error(JSON.stringify({
-          event: 'taikai_graphql_partial_failure',
-          source: this.id,
-          statusCode: snapshot.statusCode,
-        }));
-      }
-
-      const parsed = this.createRawHackathons(payload);
-      this.parsedItems.push(...parsed);
-      itemsFound += parsed.length;
-
-      for (const item of parsed) {
-        const validationIssues = this.validator.validate(item);
-        if (validationIssues.length > 0) {
+        if (snapshot.statusCode < 200 || snapshot.statusCode >= 300) {
           failed += 1;
+          invalidPages += 1;
+          console.error(JSON.stringify({
+            event: 'taikai_page_http_failure', source: this.id, page, statusCode: snapshot.statusCode,
+          }));
           continue;
         }
 
-        const normalized = normalize(item);
-        const identity = JSON.stringify([normalized.source, normalized.sourceId]);
-        if (seen.has(identity)) {
-          duplicates += 1;
+        const payload = parseGraphqlPage(snapshot.rawJson);
+        if (!payload) {
+          failed += 1;
+          invalidPages += 1;
+          parserErrors += 1;
+          console.error(JSON.stringify({ event: 'taikai_page_invalid_response', source: this.id, page }));
           continue;
         }
-        const outcome = await this.persistListing(normalized);
-        seen.add(identity);
-        if (outcome === 'new') newItems += 1;
-        else updatedItems += 1;
+
+        if (page === 0) {
+          const pageCount = Number(payload.data.challengesPageInfo?.pageCount ?? 1);
+          const availablePages = Number.isFinite(pageCount) ? Math.max(1, Math.floor(pageCount)) : 1;
+          pagesToProcess = Math.min(availablePages, this.config.maxPages ?? availablePages);
+        }
+
+        const failedBeforePage = failed;
+        if (Array.isArray(payload.errors) && payload.errors.length > 0) {
+          failed += 1;
+          console.error(JSON.stringify({ event: 'taikai_page_graphql_failure', source: this.id, page }));
+        }
+
+        const parsed = this.createRawHackathons(payload);
+        this.parsedItems.push(...parsed);
+        itemsFound += parsed.length;
+
+        for (const item of parsed) {
+          if (this.validator.validate(item).length > 0) {
+            failed += 1;
+            continue;
+          }
+
+          const normalized = normalize(item);
+          const identity = JSON.stringify([normalized.source, normalized.sourceId]);
+          if (seen.has(identity)) {
+            duplicates += 1;
+            continue;
+          }
+
+          const outcome = await this.persistListing(normalized, signal, item);
+          seen.add(identity);
+          if (outcome === 'new') newItems += 1;
+          else updatedItems += 1;
+        }
+
+        successfulStage ||= failed === failedBeforePage;
+      } catch {
+        signal?.throwIfAborted();
+        failed += 1;
+        invalidPages += 1;
+        console.error(JSON.stringify({ event: 'taikai_page_processing_failed', source: this.id, page }));
       }
-
-      await this.delay(this.config.delayMs);
     }
 
+    signal?.throwIfAborted();
     const accepted = newItems + updatedItems;
     const rejected = failed;
-    const qualityScore = itemsFound > 0 ? Math.round((accepted / Math.max(1, itemsFound)) * 100) : 0;
+    const qualityScore = itemsFound > 0 ? Math.round((accepted / itemsFound) * 100) : 0;
 
-    console.info(`[${this.name}] quality accepted=${accepted} rejected=${rejected} duplicates=${duplicates} invalidPages=${invalidPages} parserErrors=${parserErrors} score=${qualityScore}%`);
+    console.info(
+      `[${this.name}] quality accepted=${accepted} rejected=${rejected} duplicates=${duplicates} invalidPages=${invalidPages} parserErrors=${parserErrors} score=${qualityScore}%`,
+    );
 
     return {
       source: this.id,
@@ -184,16 +180,17 @@ export class TaikaiAdapter extends BaseAdapter {
       failed,
       durationMs: Date.now() - startedAt,
       requests,
-      averageResponseTimeMs: requests > 0 ? Math.round(totalResponseTime / requests) : 0,
+      averageResponseTimeMs: pages > 0 ? Math.round(totalResponseTime / pages) : 0,
       accepted,
       rejected,
       invalidPages,
       parserErrors,
       qualityScore,
+      successfulStage,
     };
   }
 
-  protected async saveRawCrawl(snapshot: RawResponseSnapshot): Promise<void> {
+  protected async saveRawCrawl(snapshot: RawResponseSnapshot, signal?: AbortSignal): Promise<void> {
     await storeRawCrawl({
       source: this.id,
       url: snapshot.url,
@@ -203,38 +200,16 @@ export class TaikaiAdapter extends BaseAdapter {
       statusCode: snapshot.statusCode,
       responseTimeMs: snapshot.responseTimeMs,
       timestamp: snapshot.timestamp,
-    });
+    }, signal);
   }
 
-  private parseResponseJson(rawJson: string): Record<string, unknown> | null {
-    try {
-      const parsed: unknown = JSON.parse(rawJson);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? parsed as Record<string, unknown>
-        : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private getGraphqlData(payload: Record<string, unknown> | null): Record<string, unknown> | null {
-    const data = payload?.data;
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
-
-    const graphqlData = data as Record<string, unknown>;
-    return Array.isArray(graphqlData.challenges) ? graphqlData : null;
-  }
-
-  private hasGraphqlErrors(payload: Record<string, unknown> | null): boolean {
-    return Array.isArray(payload?.errors) && payload.errors.length > 0;
-  }
-
-  private async fetchPage(page: number): Promise<RawResponseSnapshot> {
+  private async fetchPage(page: number, signal?: AbortSignal): Promise<RawResponseSnapshot> {
     const startedAt = Date.now();
     const response = await axios.request({
       method: 'POST',
       url: TAIKAI_GRAPHQL_URL,
       timeout: this.config.timeoutMs,
+      signal,
       headers: {
         'User-Agent': this.config.userAgent,
         'Content-Type': 'application/json',

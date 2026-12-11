@@ -8,12 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { HackathonImage } from "@/components/HackathonImage";
-import { formatDate, getDeadlineInfo, getStatus, useHackathon } from "@/data/hackathons";
+import { formatDate, formatEligibility, getDeadlineInfo, useHackathon } from "@/data/hackathons";
 import { SITE_URL } from "@/lib/site";
+import { ApiError } from "@/lib/api";
 
 const HackathonDetail = () => {
   const { slug } = useParams();
-  const { data: h, isLoading, error } = useHackathon(slug);
+  const { data: h, isLoading, isFetching, error, refetch } = useHackathon(slug);
   const [copyState, setCopyState] = useState<"idle" | "success" | "error">("idle");
 
   const copyTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -35,10 +36,21 @@ const HackathonDetail = () => {
       meta.content = content;
     };
     const canonical = h && slug ? `${SITE_URL}/h/${encodeURIComponent(h.slug)}` : `${SITE_URL}/h/${encodeURIComponent(slug || "")}`;
-    if (isLoading || !h || error) {
-      document.title = "Hackathon not found | HackRadar";
+    if (isLoading || !h) {
+      const isNotFound = (error instanceof ApiError && error.status === 404) || (!h && !error && !isLoading);
+      document.title = isLoading
+        ? "Loading hackathon | HackRadar"
+        : isNotFound
+          ? "Hackathon not found | HackRadar"
+          : "Unable to load hackathon | HackRadar";
       upsert("name", "robots", "noindex,follow");
-      upsert("name", "description", "This event listing is not available. Browse current HackRadar listings instead.");
+      upsert(
+        "name",
+        "description",
+        isNotFound
+          ? "This event listing is not available. Browse current HackRadar listings instead."
+          : "This event listing could not be loaded. Please try again.",
+      );
       return;
     }
 
@@ -87,7 +99,7 @@ const HackathonDetail = () => {
     );
   }
 
-  if (error || !h) {
+  if (!h && ((error instanceof ApiError && error.status === 404) || !error)) {
     return (
       <Layout>
         <div className="container py-24 text-center">
@@ -100,8 +112,30 @@ const HackathonDetail = () => {
     );
   }
 
+  if (!h) {
+    return (
+      <Layout>
+        <div className="container py-24 text-center">
+          <h1 className="font-display text-2xl font-bold">Unable to load this hackathon</h1>
+          <p className="mt-3 text-muted-foreground" role="alert">
+            Something went wrong while loading this event. Please try again.
+          </p>
+          <div className="mt-5 flex justify-center gap-3">
+            <Button type="button" onClick={() => void refetch()} disabled={isFetching}>
+              {isFetching ? "Retrying..." : "Retry"}
+            </Button>
+            <Button asChild variant="link">
+              <Link to="/hackathons">Back to all hackathons</Link>
+            </Button>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
   const deadline = getDeadlineInfo(h);
-  const status = getStatus(h);
+  const status = deadline.status;
+  const statusLabel = deadline.deadline ? deadline.label : status;
   const sourceAccent =
     h.platform === "Devpost"
       ? "from-cyan-400/20 via-primary/10 to-transparent"
@@ -121,6 +155,25 @@ const HackathonDetail = () => {
             <ArrowLeft className="h-4 w-4" /> All hackathons
           </Link>
 
+          {error ? (
+            <div
+              role="alert"
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-foreground"
+            >
+              <span>Could not refresh this hackathon. Showing previously loaded details.</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void refetch()}
+                disabled={isFetching}
+                className="rounded-full"
+              >
+                {isFetching ? "Retrying..." : "Retry"}
+              </Button>
+            </div>
+          ) : null}
+
           <div className="mt-6 grid gap-6 lg:grid-cols-[1.08fr_0.92fr]">
             <div className="glass-surface-strong overflow-hidden rounded-[2rem] p-6 md:p-8">
               <div className="flex flex-wrap items-center gap-3">
@@ -129,7 +182,7 @@ const HackathonDetail = () => {
                   {h.platform}
                 </Badge>
                 <StatusBadge variant={status === "Closing Soon" ? "closing" : status === "Open" ? "open" : status === "Ended" ? "ended" : "default"}>
-                  {deadline.label}
+                  {statusLabel}
                 </StatusBadge>
                 <span className="rounded-full border border-border/70 bg-card/90 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">
                   Source-first
@@ -144,11 +197,14 @@ const HackathonDetail = () => {
 
               <p className="mt-4 max-w-3xl text-pretty text-base leading-7 text-muted-foreground md:text-lg">{h.description}</p>
 
-              <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <MetaCard icon={Calendar} label="Registration" value={formatDate(h.registrationDeadline)} />
                 <MetaCard icon={Clock3} label="Submission" value={formatDate(h.submissionDeadline)} />
-                <MetaCard icon={MapPin} label="Mode" value={[h.mode, h.country].filter(Boolean).join(" / ") || "Unknown"} />
+                <MetaCard icon={MapPin} label="Mode" value={h.mode} />
+                {h.location && <MetaCard icon={MapPin} label="Location" value={h.location} />}
+                {h.country && <MetaCard icon={MapPin} label="Country" value={h.country} />}
                 <MetaCard icon={Users} label="Organizer" value={h.organizer} />
+                <MetaCard icon={Users} label="Eligibility" value={formatEligibility(h.eligibility)} />
               </div>
             </div>
 
@@ -263,7 +319,7 @@ const MetaCard = ({ icon: Icon, label, value }: { icon: ComponentType<SVGProps<S
       <Icon className="h-4 w-4 text-primary" />
       {label}
     </div>
-    <div className="mt-2 text-sm font-semibold leading-6 text-foreground">{value}</div>
+    <div className="mt-2 text-sm font-semibold leading-6 text-foreground [overflow-wrap:anywhere]">{value}</div>
   </div>
 );
 

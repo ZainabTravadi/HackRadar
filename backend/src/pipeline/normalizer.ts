@@ -1,3 +1,5 @@
+import { sourceEnum } from '../db/schema';
+import { createHash } from 'node:crypto';
 import type { NewHackathon } from '../db/schema';
 import { cleanHackathonDescription, cleanHackathonTitle, extractQualityHints, inferHackathonOrganizer } from './qualityCleanup';
 import { computeHackathonStatus } from './status';
@@ -45,7 +47,6 @@ const ONLINE_KEYWORDS = [
   'worldwide',
   'discord',
   'zoom',
-  'meet',
   'webinar',
   'virtual event',
   'remote event',
@@ -54,7 +55,8 @@ const ONLINE_KEYWORDS = [
   'live stream',
   'google meet',
   'microsoft teams',
-  'teams',
+  'stream',
+  'gather',
   'slack',
   'twitch',
   'youtube live',
@@ -74,6 +76,7 @@ const ONLINE_KEYWORDS = [
 
 const IN_PERSON_KEYWORDS = [
   'in person',
+  'in-person',
   'onsite',
   'on-site',
   'venue',
@@ -98,6 +101,7 @@ const IN_PERSON_KEYWORDS = [
   'campus',
   'arena',
   'stadium',
+  'museum',
   'expo center',
   'exhibition center',
   'tech hub',
@@ -157,7 +161,17 @@ const GENERIC_DESCRIPTION_TERMS = [
 ];
 
 // Raw scraper contract consumed by the normalization pipeline.
+export type Eligibility = 'open' | 'student_only' | 'invite_only' | 'regional' | 'unknown';
+
+export function normalizeEligibility(value: unknown): Eligibility {
+  switch (value) {
+    case 'open': case 'student_only': case 'invite_only': case 'regional': return value;
+    default: return 'unknown';
+  }
+}
+
 export interface RawHackathon {
+  eligibility?: Eligibility;
   title: string;
   description: string;
   sourceUrl: string;
@@ -196,6 +210,7 @@ export interface RawHackathon {
   endDate?: Date;
   prizeText?: string;
   locationText?: string;
+  themeText?: string;
   participantCount?: number;
   mode?: 'online' | 'in_person' | 'hybrid' | 'unknown';
   applicationUrl?: string;
@@ -212,7 +227,14 @@ export function classifyThemes(text: string): string[] {
       continue;
     }
 
-    const hasMatch = keywords.some((keyword) => normalizedText.includes(keyword));
+    const hasMatch = keywords.some((keyword) => {
+      const requireEndBoundary = keyword.length <= 3 || keyword.includes(' ');
+      if (matchesKeyword(normalizedText, keyword, requireEndBoundary)) return true;
+
+      return keyword.includes(' ')
+        && !keyword.endsWith('s')
+        && matchesKeyword(normalizedText, `${keyword}s`);
+    });
     if (hasMatch) {
       matchedThemes.push(theme);
     }
@@ -221,23 +243,24 @@ export function classifyThemes(text: string): string[] {
   return matchedThemes.length > 0 ? matchedThemes : ['open'];
 }
 
+// Match complete words or phrases, not incidental substrings.
+function matchesKeyword(text: string, keyword: string, requireEndBoundary = true): boolean {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const endBoundary = requireEndBoundary
+    ? '(?=$|[^\\p{L}\\p{M}\\p{N}_])'
+    : '(?=$|[^\\p{M}\\p{N}_])';
+  return new RegExp(`(?:^|[^\\p{L}\\p{M}\\p{N}_])${escaped}${endBoundary}`, 'u').test(text);
+}
+
 // Detects participation mode from location/description language.
 export function detectMode(text: string): Mode {
   const normalizedText = text.toLowerCase();
 
-  const hasHybrid = HYBRID_KEYWORDS.some((keyword) => normalizedText.includes(keyword)) ||
-    /(online|virtual|remote).*(in[- ]person|onsite|venue|location|campus|city|address|room|hall|hotel|office|studio)/i.test(normalizedText) ||
-    /(in[- ]person|onsite|venue|location|campus|city|address|room|hall|hotel|office|studio).*(online|virtual|remote)/i.test(normalizedText);
-  if (hasHybrid) {
-    return 'hybrid';
-  }
+  const hasExplicitHybrid = HYBRID_KEYWORDS.some((keyword) => matchesKeyword(normalizedText, keyword));
+  const hasOnline = ONLINE_KEYWORDS.some((keyword) => matchesKeyword(normalizedText, keyword));
+  const hasInPerson = IN_PERSON_KEYWORDS.some((keyword) => matchesKeyword(normalizedText, keyword));
 
-  const hasOnline = ONLINE_KEYWORDS.some((keyword) => normalizedText.includes(keyword)) ||
-    /(remote|virtual|online|zoom|discord|teams|livestream|stream|youtube live|twitch|airmeet|hopin|gather)/i.test(normalizedText);
-  const hasInPerson = IN_PERSON_KEYWORDS.some((keyword) => normalizedText.includes(keyword)) ||
-    /(venue|address|location|city|campus|room|hall|building|hotel|office|studio|lab|center|centre|university|college|arena|stadium|museum|coworking)/i.test(normalizedText);
-
-  if (hasOnline && hasInPerson) {
+  if (hasExplicitHybrid || (hasOnline && hasInPerson)) {
     return 'hybrid';
   }
 
@@ -297,23 +320,55 @@ export function generateSlug(title: string, source: string, sourceId: string): s
     .replace(/-+$/g, '');
 
   const sanitizedSource = source.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const sourceSuffix = sourceId.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase() || 'unknown';
+  const normalizedSourceId = sourceId.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+  const sourceSuffix = normalizedSourceId.slice(-6) || 'unknown';
+  const sourceIdHash = sourceId
+    ? createHash('sha256').update(sourceId).digest('hex').slice(0, 10)
+    : 'unknown0000';
 
   const safeBase = base || 'hackathon';
-  return `${safeBase}-${sanitizedSource}-${sourceSuffix}`;
+  return `${safeBase}-${sanitizedSource}-${sourceSuffix}-${sourceIdHash}`;
 }
 
-function stripHtml(value: string): string {
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  nbsp: ' ',
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+};
+
+export function decodeHtmlEntities(value: string): string {
   if (!value) return '';
-  return value
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"')
-    .replace(/'/g, "'")
-    .replace(/&apos;/g, "'")
+  return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]+));/gi, (match, dec, hex, named) => {
+    if (dec !== undefined || hex !== undefined) {
+      const codePoint = dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16);
+      if (!Number.isInteger(codePoint) || codePoint <= 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+        return match;
+      }
+      if (codePoint < 0x20 && codePoint !== 0x09 && codePoint !== 0x0a && codePoint !== 0x0d) {
+        return match;
+      }
+      return String.fromCodePoint(codePoint);
+    }
+
+    const entityName = String(named).toLowerCase();
+    return Object.hasOwn(NAMED_HTML_ENTITIES, entityName)
+      ? NAMED_HTML_ENTITIES[entityName]
+      : match;
+  });
+}
+
+export function stripHtml(value: string): string {
+  if (!value) return '';
+  return decodeHtmlEntities(value.replace(/<[^>]*>/g, ' '))
     .replace(/@media\b[^;{]*/gi, ' ')
     .replace(/\b(?:display|position|margin|padding|width|height|font-size|font-weight|line-height|color|background(?:-color)?|gap|align-items|justify-content|border(?:-[a-z-]+)?|opacity|transform)\s*:\s*[^;]+;?/gi, ' ')
     .replace(/\s+/g, ' ')
@@ -425,6 +480,19 @@ function buildMeaningfulDescription(
   return summary.slice(0, 500);
 }
 
+const CORE_SOURCES = sourceEnum.enumValues;
+
+function isCoreSource(source: string): source is typeof CORE_SOURCES[number] {
+  return CORE_SOURCES.includes(source as typeof CORE_SOURCES[number]);
+}
+
+export function normalizeSource(source: string): typeof CORE_SOURCES[number] {
+  const normalizedSource = source.trim().toLowerCase();
+  return isCoreSource(normalizedSource)
+    ? normalizedSource
+    : 'manual';
+}
+
 // Converts source-specific raw data into a consistent database insert payload.
 export function normalize(raw: RawHackathon): NewHackathon {
   // Strip HTML tags and decode entities from all text fields
@@ -434,46 +502,25 @@ export function normalize(raw: RawHackathon): NewHackathon {
   const cleanLocationText = raw.locationText ? stripHtml(raw.locationText).trim() : '';
   const cleanOrganizerName = inferHackathonOrganizer(raw, cleanDescription, cleanLocationText);
 
-  // Conservative list of core sources expected to exist in older DB enums.
-  const CORE_SOURCES = [
-    'devpost',
-    'mlh',
-    'devfolio',
-    'unstop',
-    'dorahacks',
-    'taikai',
-    'hackerearth',
-    'hack2skill',
-    'reskilll',
-    'lablab',
-    'ethglobal',
-    'angelhack',
-    'hackclub',
-    'university',
-    'eventbrite',
-    'luma',
-    'meetup',
-    'manual',
-  ];
-
-  // Map less-critical/social sources to 'manual' to avoid DB enum insertion errors
-  const safeSource = CORE_SOURCES.includes(raw.source) ? raw.source : 'manual';
+  const safeSource = normalizeSource(raw.source);
 
   const analysisText = [cleanTitle, cleanDescription, cleanLocationText, raw.sourceUrl ?? '', cleanOrganizerName, extractQualityHints(raw.rawData)]
     .filter(Boolean)
     .join(' ');
-  const themes = classifyThemes(analysisText);
+  const themes = classifyThemes(`${analysisText} ${stripHtml(raw.themeText ?? '')}`);
   const mode = raw.mode && raw.mode !== 'unknown'
     ? raw.mode
     : detectMode(analysisText);
   const status = calculateStatus(raw);
   const { prizePool, prizeType } = parsePrize(cleanPrizeText);
+  const participantCount = toIntegerOrNull(raw.participantCount);
+  const validParticipantCount = participantCount ?? undefined;
   const safeDescription = buildMeaningfulDescription(
     cleanTitle,
     cleanDescription,
     cleanLocationText,
     cleanOrganizerName ?? '',
-    raw.participantCount,
+    validParticipantCount,
     mode,
   );
 
@@ -496,7 +543,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     prizePool,
     prizeType,
     prizeDescription: cleanPrizeText && prizeType !== 'none' ? cleanPrizeText : null,
-    participantCount: toIntegerOrNull(raw.participantCount),
+    participantCount,
     canonicalId: null,
     isDuplicate: false,
     scrapedAt: new Date(),
@@ -505,7 +552,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     // Avoid retaining copied HTML/JSON or source response bodies in listings.
     rawData: null,
     countryCode: null,
-    eligibility: 'unknown',
+    eligibility: normalizeEligibility(raw.eligibility),
     status,
   } satisfies NewHackathon;
 }
@@ -520,7 +567,8 @@ function calculateStatus(raw: RawHackathon): NewHackathon['status'] {
 
 function extractDollarAmounts(text: string): number[] {
   const amounts: number[] = [];
-  const regex = /\$\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)(\s*[kK])?/g;
+  // A comma or period only continues the amount when followed by a digit.
+  const regex = /\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(\s*k\b)?(?!\d|[.,]\d)/gi;
 
   for (const match of text.matchAll(regex)) {
     const numericPart = match[1].replace(/,/g, '');
@@ -545,9 +593,16 @@ function toDateOrNull(value: Date | undefined): Date | null {
 }
 
 function toIntegerOrNull(value: number | undefined): number | null {
-  if (value === undefined || Number.isNaN(value)) {
+  if (
+    value === undefined ||
+    !Number.isFinite(value) ||
+    value < 0
+  ) {
     return null;
   }
-
-  return Math.trunc(value);
+  const integer = Math.trunc(value);
+  if (integer > 2_147_483_647) {
+    return null;
+  }
+  return integer;
 }

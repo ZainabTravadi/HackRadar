@@ -1,11 +1,23 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HackathonCard } from "../components/HackathonCard";
 import { HackathonImage } from "../components/HackathonImage";
-import { filterHackathons, sortHackathons, type Hackathon } from "../data/hackathons";
+import {
+  fetchHackathon,
+  fetchHackathons,
+  filterHackathons,
+  getDeadlineInfo,
+  getStatus,
+  resolveHackathonImageUrl,
+  sortHackathons,
+  type Hackathon,
+} from "../data/hackathons";
+import { apiFetchJson } from "@/lib/api";
 import { formatHackathonDate } from "@/lib/date";
+
+vi.mock("@/lib/api", () => ({ apiFetchJson: vi.fn() }));
 
 const sampleHackathons: Hackathon[] = [
   {
@@ -19,6 +31,7 @@ const sampleHackathons: Hackathon[] = [
     mode: "Online",
     status: "Open",
     country: "India",
+    location: "Jaipur",
     prize: "$500",
     tags: ["AI", "ML"],
     organizer: "Devpost",
@@ -36,6 +49,7 @@ const sampleHackathons: Hackathon[] = [
     mode: "In-person",
     status: "Ended",
     country: "USA",
+    location: null,
     prize: "$1,000",
     tags: ["Web3", "Blockchain"],
     organizer: "MLH",
@@ -43,6 +57,23 @@ const sampleHackathons: Hackathon[] = [
     updatedHoursAgo: 2,
   },
 ];
+
+describe("hackathon API locations", () => {
+  it("maps location and country independently and handles an omitted location", async () => {
+    const legacyRow: Partial<Hackathon> = { ...sampleHackathons[1] };
+    delete legacyRow.location;
+    vi.mocked(apiFetchJson)
+      .mockResolvedValueOnce([{ ...sampleHackathons[0], country: undefined }, legacyRow])
+      .mockResolvedValueOnce(sampleHackathons[0]);
+
+    const [locationOnly, countryOnly] = await fetchHackathons();
+    expect(locationOnly.location).toBe("Jaipur");
+    expect(locationOnly.country).toBeUndefined();
+    expect(countryOnly.location).toBeNull();
+    expect(countryOnly.country).toBe("USA");
+    await expect(fetchHackathon("alpha")).resolves.toMatchObject({ location: "Jaipur", country: "India" });
+  });
+});
 
 describe("formatHackathonDate", () => {
   it("formats a valid UTC date using the project display format", () => {
@@ -67,6 +98,27 @@ describe("formatHackathonDate", () => {
   it("preserves the calendar day for UTC timestamps near timezone boundaries", () => {
     expect(formatHackathonDate("2026-12-31T23:30:00.000Z")).toBe("Dec 31, 2026");
     expect(formatHackathonDate("2026-01-01T00:30:00.000Z")).toBe("Jan 1, 2026");
+  });
+});
+
+describe("hackathon image URLs", () => {
+  it("uses the original image from a source's relative Next.js optimizer URL", () => {
+    expect(resolveHackathonImageUrl(
+      "/_next/image?url=https%3A%2F%2Fstorage.example.com%2Fbanner.jpg&w=3840&q=75",
+      "https://lablab.ai/ai-hackathons/example",
+    )).toBe("https://storage.example.com/banner.jpg");
+  });
+
+  it("resolves relative images against the source and preserves absolute images", () => {
+    expect(resolveHackathonImageUrl("/banner.jpg", "https://example.com/event")).toBe("https://example.com/banner.jpg");
+    expect(resolveHackathonImageUrl("https://cdn.example.com/banner.jpg", "https://example.com/event")).toBe("https://cdn.example.com/banner.jpg");
+  });
+
+  it("rejects unsafe, malformed and missing image URLs", () => {
+    expect(resolveHackathonImageUrl("javascript:alert(1)", "https://example.com")).toBeNull();
+    expect(resolveHackathonImageUrl("/_next/image?url=javascript%3Aalert(1)", "https://example.com")).toBeNull();
+    expect(resolveHackathonImageUrl(null, "https://example.com")).toBeNull();
+    expect(resolveHackathonImageUrl("/image.jpg", "not a URL")).toBeNull();
   });
 });
 
@@ -111,6 +163,7 @@ describe("hackathon image fallback", () => {
             mode: "Online",
             status: "Open",
             country: "India",
+            location: null,
             prize: "$500",
             tags: ["AI"],
             organizer: "Devpost",
@@ -145,6 +198,7 @@ describe("hackathon card accessibility", () => {
     expect(cardLink).toHaveAttribute("href", "/h/alpha");
     expect(cardLink).toHaveClass("focus-visible:outline-none", "focus-visible:ring-2");
     expect(screen.getByRole("img", { name: "AI Builders promotional image" })).toBeInTheDocument();
+    expect(screen.getByText("Online / Jaipur / India")).toBeInTheDocument();
   });
 });
 
@@ -175,6 +229,90 @@ describe("filterHackathons", () => {
 
     expect(result[0].slug).toBe("beta");
   });
+
+  it("filters listings without usable deadlines as Upcoming", () => {
+    const unknownDeadline = {
+      ...sampleHackathons[0],
+      slug: "unknown-deadline",
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: null,
+      status: "Upcoming" as const,
+    };
+
+    const result = filterHackathons([unknownDeadline, ...sampleHackathons], {
+      query: "",
+      mode: "all",
+      theme: "all",
+      status: "Upcoming",
+      country: "all",
+      sort: "closing",
+    });
+
+    expect(result.map((hackathon) => hackathon.slug)).toEqual(["unknown-deadline"]);
+  });
+});
+
+describe("hackathon deadline status", () => {
+  const statusForDeadline = (registrationDeadline: string | null) => getDeadlineInfo({
+    registrationDeadline,
+    submissionDeadline: null,
+    eventEndDate: null,
+  });
+
+  it.each([
+    ["missing", null],
+    ["invalid", "not-a-date"],
+  ])("labels %s deadline data as Upcoming", (_description, registrationDeadline) => {
+    expect(statusForDeadline(registrationDeadline)).toMatchObject({
+      deadline: null,
+      status: "Upcoming",
+      label: "Deadline TBA",
+    });
+  });
+
+  it("exposes missing deadlines as Upcoming through the status helper", () => {
+    expect(getStatus({
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: null,
+    })).toBe("Upcoming");
+  });
+
+  it("preserves open, closing-soon, and ended deadline statuses", () => {
+    const day = 24 * 60 * 60 * 1000;
+    const open = statusForDeadline(new Date(Date.now() + 10 * day).toISOString());
+    const closingSoon = statusForDeadline(new Date(Date.now() + day).toISOString());
+    const ended = statusForDeadline(new Date(Date.now() - day).toISOString());
+
+    expect(open.status).toBe("Open");
+    expect(closingSoon.status).toBe("Closing Soon");
+    expect(ended.status).toBe("Ended");
+    expect(ended.label).toBe("Ended");
+  });
+});
+
+describe("hackathon card status", () => {
+  it("shows Upcoming instead of Open for listings without usable deadlines", () => {
+    render(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(HackathonCard, {
+          h: {
+            ...sampleHackathons[0],
+            registrationDeadline: null,
+            submissionDeadline: null,
+            eventEndDate: null,
+            status: "Upcoming",
+          },
+        }),
+      ),
+    );
+
+    expect(screen.getByText("Upcoming")).toBeInTheDocument();
+    expect(screen.queryByText("Deadline TBA")).not.toBeInTheDocument();
+  });
 });
 
 describe("sortHackathons", () => {
@@ -188,6 +326,45 @@ describe("sortHackathons", () => {
     expect(sortHackathons(items, "closing").map((item) => item.slug)).toEqual(["alpha", "zeta", "missing"]);
   });
 
+  it("matches the API order for equal, later, and missing deadlines", () => {
+    const matchingRows = [
+      { ...sampleHackathons[0], slug: "beta", title: "Beta", registrationDeadline: "2026-02-01T00:00:00.000Z", submissionDeadline: null, updatedHoursAgo: 48 },
+      { ...sampleHackathons[0], slug: "alpha", title: "Alpha", registrationDeadline: "2026-02-01T00:00:00.000Z", submissionDeadline: null, updatedHoursAgo: 72 },
+      { ...sampleHackathons[0], slug: "gamma", title: "Gamma", registrationDeadline: null, submissionDeadline: "2026-03-01T00:00:00.000Z", updatedHoursAgo: 24 },
+      { ...sampleHackathons[0], slug: "delta", title: "Delta", registrationDeadline: null, submissionDeadline: null, updatedHoursAgo: 120 },
+    ];
+    const expected = ["alpha", "beta", "gamma", "delta"];
+
+    expect(sortHackathons(matchingRows, "closing").map((item) => item.slug)).toEqual(expected);
+    expect(sortHackathons([...matchingRows].reverse(), "closing").map((item) => item.slug)).toEqual(expected);
+  });
+
+  it("keeps missing deadlines last even when recently updated", () => {
+    const recentlyUpdatedWithoutDeadline = {
+      ...sampleHackathons[0],
+      slug: "undated-recent",
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: null,
+      updatedHoursAgo: 0,
+    };
+
+    const olderUpdatedWithDeadline = {
+      ...sampleHackathons[0],
+      slug: "dated",
+      registrationDeadline: "2030-02-01T00:00:00.000Z",
+      submissionDeadline: null,
+      eventEndDate: null,
+      updatedHoursAgo: 100,
+    };
+
+    expect(
+      sortHackathons(
+        [recentlyUpdatedWithoutDeadline, olderUpdatedWithDeadline],
+        "closing",
+      ).map((item) => item.slug),
+    ).toEqual(["dated", "undated-recent"]);
+  });
   it("sorts deadlines latest first", () => {
     expect(sortHackathons(items, "deadline-latest").map((item) => item.slug)).toEqual(["zeta", "alpha", "missing"]);
   });
