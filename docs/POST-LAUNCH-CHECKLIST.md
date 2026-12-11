@@ -12,7 +12,7 @@ This checklist is for the project owner. No deployment, public submission, DNS c
 - [ ] Set Vercel production environment values: Node 22, `VITE_API_BASE_URL` to the actual Heroku HTTPS origin, `VITE_SITE_URL=https://hackradar-nine.vercel.app`.
 - [ ] Set Heroku `FRONTEND_URL` to the exact origin; add exact approved preview origins only if needed. Keep internal, mail, database and GitHub secrets server-side.
 - [ ] Run the safe database migration plan in `docs/PRODUCTION-READINESS.md` only after a DBA/operator has inspected the existing production schema/history and verified a provider backup. Never apply blindly.
-- [ ] Run production backend health, DB readiness, listing, CORS, invalid payload, rate-limit and contributor-application smoke checks. Do not submit fake personal data to production.
+- [ ] Run production backend health, DB readiness, listing, CORS, invalid payload, rate-limit and GitHub-first onboarding smoke checks. Do not submit fake personal data to production.
 - [ ] Replace the privacy and terms contact placeholders with a monitored contact; identify the legal operator and provider/regions; set retention; obtain founder-managed review against official sources.
 - [ ] Confirm SMTP and historical application-retention handling remain isolated from the GitHub-first contributor flow.
 
