@@ -62,5 +62,6 @@ describe("Join page", () => {
     expect(screen.queryByLabelText(/Email/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Submit|Start my application/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Application progress/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 });

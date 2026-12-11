@@ -12,13 +12,13 @@ const descriptions: Record<string, string> = {
   "/roadmap": "Explore the HackRadar project roadmap and planned improvements.",
   "/governance": "Read about HackRadar's community governance and contribution practices.",
   "/docs": "Read documentation for using and contributing to HackRadar.",
-  "/join": "Apply to contribute to HackRadar across engineering, design, documentation, testing, data, and community work.",
+  "/join": "Contribute to HackRadar through GitHub issues, repository guidelines, and pull requests.",
   "/contributors": "Meet people contributing to the open HackRadar project.",
   "/leaderboard": "See the public HackRadar Fellowship contribution leaderboard.",
   "/submit": "Learn how to share a missing public hackathon listing or source with the HackRadar project.",
   "/api": "Learn about the public HackRadar API and its hackathon discovery data.",
   "/faq": "Answers about finding public hackathons, checking event details, and contributing to HackRadar.",
-  "/privacy": "How HackRadar handles contributor applications, operational data, cookies, third-party services, and privacy requests.",
+  "/privacy": "How HackRadar handles operational data, cookies, third-party services, privacy requests, and retained historical application records.",
   "/terms": "Terms for using HackRadar’s public hackathon directory, listings, and third-party links.",
 };
 const titles: Record<string, string> = {

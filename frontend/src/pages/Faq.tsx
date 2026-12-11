@@ -6,9 +6,9 @@ const questions = [
   ["How do I find an opportunity?", "Open Discover Hackathons, then search and use the available deadline, platform, location, status, and theme filters."],
   ["Are dates and eligibility guaranteed?", "No. Listings can change or become stale. Confirm dates, eligibility, and requirements on the organizer’s original page before applying."],
   ["Where do listings come from?", "HackRadar discovers public event listings from external platforms and sources. Its Transparency page describes the data collection and normalization approach."],
-  ["Can I contribute to HackRadar?", "Yes. The Contribute page has an application form for people interested in engineering, design, data, documentation, testing, and community work."],
+  ["Can I contribute to HackRadar?", "Yes. Open the Contribute page, choose an available issue, request assignment, follow the contribution guidelines, and submit a pull request."],
   ["Can I submit a missing hackathon?", "The current Submit page links to the HackRadar project repository. It does not save a listing submission in the application."],
-  ["Does HackRadar require an account?", "No account is required for the public discovery pages. The contributor application asks for contact details so the project can follow up."],
+  ["Does HackRadar require an account?", "No account is required for the public discovery pages. Contributions are coordinated through GitHub; no contributor application is required."],
 ];
 
 export default function Faq() {
