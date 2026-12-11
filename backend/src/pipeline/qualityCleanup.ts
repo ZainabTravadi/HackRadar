@@ -134,7 +134,7 @@ export function inferHackathonOrganizer(raw: RawHackathon, description: string, 
   for (const candidate of candidates) {
     const cleaned = sanitizeOrganizerName(candidate);
     if (cleaned && !isGenericOrganizer(cleaned)) {
-      return cleaned.slice(0, 120);
+      return truncateToCharacters(cleaned, 120);
     }
   }
 
@@ -150,15 +150,31 @@ function sanitizeOrganizerName(value: string | undefined): string {
     return '';
   }
 
-  const $ = load(value, {}, false);
+  let sanitized = value;
 
-  $('script, style, iframe, object, embed, template, noscript, svg, math').remove();
+  for (let pass = 0; pass < 5; pass += 1) {
+    const $ = load(sanitized, {}, false);
+    $('script, style, iframe, object, embed, template, noscript, svg, math').remove();
 
-  return $.root()
-    .text()
-    .replace(/\s+/g, ' ')
-    .trim();
+    const next = $.root()
+      .text()
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (next === sanitized) {
+      return next;
+    }
+
+    sanitized = next;
+  }
+
+  return sanitized;
 }
+
+function truncateToCharacters(value: string, limit: number): string {
+  return Array.from(value).slice(0, limit).join('');
+}
+
 function normalizeText(value: string | undefined): string {
   if (!value) {
     return '';
