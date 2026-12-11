@@ -19,11 +19,7 @@ const pageMetadata = {
   '/hackathons/closing-soon': ['Closing Soon Hackathons | HackRadar', 'Browse hackathons with upcoming deadlines. Confirm the current deadline on the organizer’s original page.'],
   '/about': ['About HackRadar | Hackathon Discovery', 'Learn about HackRadar, a community-developed public directory for discovering hackathons and technical opportunities.'],
   '/organizers': ['For Hackathon Organizers | HackRadar', 'Learn how HackRadar discovers public event listings and helps participants find hackathons.'],
-  '/transparency': ['How HackRadar Works | Data Transparency', 'See how HackRadar discovers, normalizes, and presents public hackathon listing data.'],
-  '/impact': ['Project Activity | HackRadar', 'Explore public HackRadar project activity and community contribution information.'],
-  '/roadmap': ['HackRadar Roadmap', 'Explore the HackRadar project roadmap and planned improvements.'],
-  '/governance': ['HackRadar Governance and Contributions', 'Read about HackRadar’s community governance and contribution practices.'],
-  '/docs': ['HackRadar Documentation', 'Read documentation for using and contributing to HackRadar.'],
+  '/transparency': ['How HackRadar Works | Data Transparency', 'See how HackRadar discovers, normalizes, and presents public hackathon listing data.'],  '/docs': ['HackRadar Documentation', 'Read documentation for using and contributing to HackRadar.'],
   '/join': ['Contribute to HackRadar | Join the Project', 'Apply to contribute to HackRadar across engineering, design, documentation, testing, data, and community work.'],
   '/contributors': ['HackRadar Contributors', 'Meet people contributing to the open HackRadar project.'],
   '/leaderboard': ['HackRadar Fellowship Leaderboard', 'See the public HackRadar Fellowship contribution leaderboard.'],
@@ -33,7 +29,7 @@ const pageMetadata = {
   '/privacy': ['Privacy Policy | HackRadar', 'How HackRadar handles contributor applications, operational data, cookies, third-party services, and privacy requests.'],
   '/terms': ['Terms of Service | HackRadar', 'Terms for using HackRadar’s public hackathon directory, listings, and third-party links.'],
 };
-const pageModules = ['Index', 'Hackathons', 'HackathonDetail', 'SeoHackathons', 'Submit', 'Api', 'Transparency', 'Roadmap', 'Docs', 'Governance', 'Impact', 'NotFound', 'About', 'Organizers', 'Join', 'Contributors', 'Leaderboard', 'Privacy', 'Terms', 'Faq'];
+const pageModules = ['Index', 'Hackathons', 'HackathonDetail', 'SeoHackathons', 'Submit', 'Api', 'Transparency', 'Docs', 'NotFound', 'About', 'Organizers', 'Join', 'Contributors', 'Leaderboard', 'Privacy', 'Terms', 'Faq'];
 const server = await createServer({ configFile: resolve(root, 'vite.config.ts'), mode: 'production', server: { middlewareMode: true }, appType: 'custom' });
 
 function replaceTag(html, pattern, value) {
