@@ -37,7 +37,11 @@ function difficultySummary(entry: FellowshipLeaderboardEntry): string {
 
 function LeaderboardSkeleton() {
   return (
-    <div className="grid gap-3 sm:grid-cols-3" aria-label="Loading leaderboard podium">
+    <div
+      role="status"
+      aria-label="Loading leaderboard podium"
+      className="grid gap-3 sm:grid-cols-3"
+    >
       {Array.from({ length: 3 }).map((_, index) => (
         <div
           key={index}
@@ -84,6 +88,7 @@ export default function Leaderboard() {
   const { data, isLoading, isError, refetch } = useLeaderboard();
   const entries = data ?? [];
   const podium = entries.slice(0, 3);
+  const podiumInVisualOrder = podium.length === 3 ? [podium[1], podium[0], podium[2]] : podium;
   const others = entries.slice(3);
 
   return (
@@ -139,24 +144,22 @@ export default function Leaderboard() {
                     </div>
                   ) : (
                     <div className="grid gap-4 md:grid-cols-3">
-                      {podium.map((entry, index) => {
+                      {podiumInVisualOrder.map((entry) => {
                         const rankStyle =
-                          index === 0
+                          entry.rank === 1
                             ? "border-amber-400/30 bg-gradient-to-b from-amber-400/15 to-background/80"
-                            : index === 1
+                            : entry.rank === 2
                               ? "border-slate-400/30 bg-gradient-to-b from-slate-300/15 to-background/80"
                               : "border-orange-400/30 bg-gradient-to-b from-orange-300/15 to-background/80";
                         const podiumPosition =
-                          index === 0
-                            ? "md:order-2 md:-translate-y-2 ring-1 ring-amber-400/20"
-                            : index === 1
-                              ? "md:order-1"
-                              : "md:order-3";
+                          entry.rank === 1
+                            ? "md:-translate-y-2 md:hover:-translate-y-2 ring-1 ring-amber-400/20"
+                            : "md:hover:-translate-y-1";
 
                         return (
                           <div
                             key={entry.githubUsername}
-                            className={`rounded-[1.5rem] border p-5 shadow-card transition-all duration-200 hover:-translate-y-1 hover:shadow-lg ${rankStyle} ${podiumPosition}`}
+                            className={`rounded-[1.5rem] border p-5 shadow-card transition-all duration-200 hover:shadow-lg motion-reduce:transform-none motion-reduce:transition-none ${rankStyle} ${podiumPosition}`}
                           >
                             <div className="flex items-center justify-between gap-3">
                               <Badge className="rounded-full bg-background/80 text-foreground shadow-none">
@@ -220,7 +223,7 @@ export default function Leaderboard() {
                       { label: "Hard", points: "+30", hint: "Substantial features, crawler systems, architecture, performance." },
                       { label: "Expert", points: "+50", hint: "Major infrastructure, cross-stack changes, production or security work." },
                     ].map((tier) => (
-                      <div key={tier.label} className="group rounded-2xl border border-border/70 bg-background/75 p-4 transition-all duration-200 hover:border-primary/40 hover:bg-primary/[0.03] hover:shadow-sm">
+                      <div key={tier.label} className="group rounded-2xl border border-border/70 bg-background/75 p-4 transition-all duration-200 hover:border-primary/40 hover:bg-primary/[0.03] hover:shadow-sm motion-reduce:transition-none">
                         <div className="flex items-center justify-between gap-4">
                           <div className="font-semibold tracking-tight">{tier.label}</div>
                           <Badge variant="outline" className="rounded-full border-primary/20 bg-primary/10 px-3 py-1 text-base font-bold text-primary">
