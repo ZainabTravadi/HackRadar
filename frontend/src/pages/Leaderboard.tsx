@@ -101,7 +101,7 @@ export default function Leaderboard() {
             <SectionHeader
               eyebrow="HackRadar Fellowship"
               title="Fellowship leaderboard"
-              subtitle="Only contributors with an official Fellowship application are ranked here. Points are awarded after merge, based on issue difficulty and merged work, not raw lines of code."
+              subtitle="Every verified human contributor with a merged upstream HackRadar pull request is included automatically. Points are awarded from issue difficulty, not raw lines of code."
             />
 
             <div className="mt-6 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
@@ -139,7 +139,7 @@ export default function Leaderboard() {
                       </div>
                       <h3 className="mt-4 text-lg font-semibold">No Fellowship points yet</h3>
                       <p className="mt-2 text-sm leading-7 text-muted-foreground">
-                        Once Fellowship applications are approved and PRs are merged, the leaderboard will populate automatically.
+                        Once verified human contributors have merged pull requests into the upstream HackRadar repository, the leaderboard will populate automatically.
                       </p>
                     </div>
                   ) : (
@@ -235,8 +235,8 @@ export default function Leaderboard() {
                     ))}
                   </div>
                   <div className="rounded-2xl border border-border/70 bg-primary/5 p-4 text-sm leading-7 text-muted-foreground">
-                    Points are awarded for merged, difficulty-rated work. Raw lines of code are shown as a secondary statistic only.
-                    Fellowship membership comes from an approved initiative application with a GitHub username.
+                    Points are awarded for merged upstream pull requests with a recognized difficulty label. Missing issue details award zero points until resolved.
+                    Fellowship membership is automatic for verified human contributors; applications only add optional profile details.
                   </div>
                 </CardContent>
               </Card>
