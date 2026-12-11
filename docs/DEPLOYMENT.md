@@ -29,40 +29,26 @@ After migration and release, verify `https://<heroku-app>.herokuapp.com/health`,
 
 ## Deployed API and image smoke check
 
-Check the API origin configured in the deployed frontend's `VITE_API_BASE_URL`.
-Use a slug from the list response for the detail request.
+After deploying both the backend and current frontend source, run the checked-in
+smoke command from `backend/`:
 
 ```sh
-api='https://<your-heroku-app>.herokuapp.com'
-slug='<slug-from-list>'
-curl --fail-with-body "$api/health"
-curl --fail-with-body "$api/health/ready"
-curl --fail-with-body "$api/api/hackathons"
-curl --fail-with-body "$api/api/hackathons/$slug"
+npm run smoke:deployed -- \
+  --api-url https://<your-heroku-app>.herokuapp.com \
+  --frontend-url https://hackradar-nine.vercel.app
 ```
 
-All four requests should return HTTP 200 and JSON. If `/health` returns a
-Heroku error page, check the router error code, web dyno status, and release
-logs before changing application code. If liveness succeeds but readiness
-returns `not_ready`, check database connectivity and configuration.
+The command verifies HTTP 200 JSON responses from liveness, readiness, list,
+and detail endpoints; checks list/detail `imageUrl` serialization; and opens
+the deployed frontend in Chromium to exercise valid, null, broken, and API
+failure cases without changing production records. It requires the Playwright
+Chromium browser to be installed (`npx playwright install chromium`).
 
-After deploying the current frontend source, open `/hackathons` and
-`/h/<slug>` on that deployment. Compare the same event's `imageUrl` in its
-list item and detail response. The field should be the same URL string or
-`null` in both. Check the following in a browser:
-
-| Case | Expected on discovery and detail |
-| --- | --- |
-| Valid image URL | The event image renders. |
-| Null image URL | The neutral “Hackathon image unavailable” fallback renders. |
-| Broken image URL | The same fallback renders after the image request fails. |
-| API request fails | A page-level loading error appears on a fresh visit. |
-
-Use real events where available. For a missing case, use browser-local
-response overrides for the matching list and detail requests, or block
-only the image request to exercise a broken image. Block the event API
-request on a fresh load to exercise the page-level error. These checks
-can be run without modifying production records.
+If liveness or the API list returns a Heroku error page, inspect the router
+error code, web dyno status, release logs, and database configuration before
+changing application code. A successful liveness response with a failing
+readiness response indicates that the process is running but database
+connectivity is unavailable.
 
 ## Custom domain and HTTPS
 
