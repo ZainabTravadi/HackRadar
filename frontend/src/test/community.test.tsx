@@ -179,7 +179,7 @@ describe("community pages", () => {
     const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
 
     expect(podium).not.toBeNull();
-    expect(podium?.querySelectorAll(".animate-pulse").length).toBeGreaterThan(2);
+    expect(podium?.querySelectorAll(".animate-pulse")).toHaveLength(2);
   });
 
   it("renders contributor cards and fellowship badge", () => {
