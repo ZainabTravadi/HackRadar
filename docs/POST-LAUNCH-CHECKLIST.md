@@ -14,7 +14,7 @@ This checklist is for the project owner. No deployment, public submission, DNS c
 - [ ] Run the safe database migration plan in `docs/PRODUCTION-READINESS.md` only after a DBA/operator has inspected the existing production schema/history and verified a provider backup. Never apply blindly.
 - [ ] Run production backend health, DB readiness, listing, CORS, invalid payload, rate-limit and contributor-application smoke checks. Do not submit fake personal data to production.
 - [ ] Replace the privacy and terms contact placeholders with a monitored contact; identify the legal operator and provider/regions; set retention; obtain founder-managed review against official sources.
-- [ ] Confirm SMTP is configured securely if accepting contributor applications. Confirm recipient mailbox access and deletion process.
+- [ ] Confirm SMTP and historical application-retention handling remain isolated from the GitHub-first contributor flow.
 
 ## Search consoles
 
