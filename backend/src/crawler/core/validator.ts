@@ -83,7 +83,7 @@ export class Validator {
     'creator profiles', 'organizer profiles', 'community home', 'group home',
     'subreddit', 'r/', 'user/', 'u/', 'comments', 'post/', 'thread/',
     'issues', 'pull', 'pulls', 'releases', 'discussions', 'wiki', 'pulse', 'graphs',
-    'network', 'settings', 'security', 'codespaces', 'actions', 'packages', 'projects',
+    'settings', 'security', 'codespaces', 'actions', 'packages', 'projects',
   ];
 
   private readonly navigationUrlPatterns = [
