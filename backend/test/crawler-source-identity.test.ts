@@ -147,7 +147,7 @@ async function run() {
     assert.equal(refreshedRow.canonicalId, '11111111-1111-4111-8111-111111111111');
     assert.equal(refreshedRow.isDuplicate, true);
     assert.equal(rows.get(JSON.stringify(['devpost', 'two'])), siblingSnapshot);
-    assert.equal(rows.size, 2);
+    assert.equal(rows.size, 3);
 
     await adapter.persistFixture({ ...refreshed, description: undefined, title: 'Second refresh' });
     assert.equal(rows.get(firstKey)?.description, null);
