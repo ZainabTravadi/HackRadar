@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router-dom';
 
 test('transparency page renders and shows adapters list', async () => {
   render(<MemoryRouter><Transparency /></MemoryRouter>);
-  expect(await screen.findByRole('heading', { name: /Built in the open/i })).toBeInTheDocument();
   expect(screen.getByText(/Adapters present in the repository/i)).toBeInTheDocument();
 });
 
@@ -49,4 +48,16 @@ test('process cards preserve copy and use a balanced responsive layout', () => {
   processCards?.forEach((card) => {
     expect(card).toHaveClass("min-w-0");
   });
+});
+
+test("does not reintroduce the removed transparency hero", () => {
+  render(
+    <MemoryRouter>
+      <Transparency />
+    </MemoryRouter>,
+  );
+
+  expect(screen.queryByRole("heading", { name: "Built in the open" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Transparency", { selector: "div" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Pipeline visualization" })).toBeInTheDocument();
 });
