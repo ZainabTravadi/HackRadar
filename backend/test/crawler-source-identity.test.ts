@@ -156,7 +156,7 @@ async function run() {
     result = await adapter[path](); assert.equal(result.updatedItems, 1);
     assert.ok(rows.get(JSON.stringify(['devpost', 'two']))?.updatedAt instanceof Date);
     const other = new TestAdapter('mlh'); other.allowFixtures(); other.items = [raw('one', 'mlh')];
-    assert.equal((await other[path]()).newItems, 1); assert.equal(rows.size, 3);
+    assert.equal((await other[path]()).newItems, 1); assert.equal(rows.size, 4);
     adapter.items = [raw('first-123456'), raw('second-123456')];
     assert.equal((await adapter[path]()).newItems, 2);
     assert.notEqual(rows.get(JSON.stringify(['devpost', 'first-123456']))?.slug, rows.get(JSON.stringify(['devpost', 'second-123456']))?.slug);
