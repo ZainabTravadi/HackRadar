@@ -114,7 +114,7 @@ export async function subscribeToDeadlineAlerts(input: unknown): Promise<void> {
       from: email,
       to: email,
       subject: 'Confirm your HackRadar deadline alerts',
-      text: `Confirm your opt-in for HackRadar deadline alerts by opening:\\n\\n${confirmationUrl}\\n\\nNo alerts will be sent until you confirm. If you did not request this, ignore this email.`,
+      text: `Confirm your opt-in for HackRadar deadline alerts by opening:\n\n${confirmationUrl}\n\nNo alerts will be sent until you confirm. If you did not request this, ignore this email.`,
     }),
     releaseConfirmationCooldown: async (email, tokenHash) => {
       await getPool().query(
@@ -260,7 +260,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
         const claim = await client.query<{ id: string }>(
           `INSERT INTO notification_deliveries (subscription_id, hackathon_id, deadline_at, status, attempted_at)
            VALUES ($1, $2, $3, 'pending', now())
-           ON CONFLICT (subscription_id, hackathon_id, deadline_at) DO UPDATE\\n             SET status = 'pending', attempted_at = now()\\n             WHERE notification_deliveries.status = 'failed'\\n                OR (notification_deliveries.status = 'pending' AND notification_deliveries.attempted_at < now() - interval '30 minutes')\\n           RETURNING id`,
+           ON CONFLICT (subscription_id, hackathon_id, deadline_at) DO UPDATE\n             SET status = 'pending', attempted_at = now()\n             WHERE notification_deliveries.status = 'failed'\n                OR (notification_deliveries.status = 'pending' AND notification_deliveries.attempted_at < now() - interval '30 minutes')\n           RETURNING id`,
           [sub.id, item.id, item.deadline_at],
         );
         if (!claim.rowCount) { summary.skipped++; return; }
@@ -270,7 +270,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
           const deadlineLabel = item.deadline_kind === 'registration' ? 'Registration' : 'Submission';
           await sendSmtpMail({
             from: sub.email, to: sub.email, subject: `${deadlineLabel} deadline approaching: ${item.title}`,
-            text: `The ${deadlineLabel.toLowerCase()} deadline for ${item.title} is approaching.\\n\\nDeadline: ${new Date(item.deadline_at).toUTCString()}\\nDetails: ${item.source_url}\\n\\nStop these alerts: ${unsubscribe}`,
+            text: `The ${deadlineLabel.toLowerCase()} deadline for ${item.title} is approaching.\n\nDeadline: ${new Date(item.deadline_at).toUTCString()}\nDetails: ${item.source_url}\n\nStop these alerts: ${unsubscribe}`,
           });
           await client.query("UPDATE notification_deliveries SET status = 'sent', sent_at = now() WHERE id = $1", [claim.rows[0].id]);
           summary.sent++;
