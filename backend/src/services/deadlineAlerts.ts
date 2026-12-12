@@ -160,6 +160,50 @@ export async function unsubscribeDeadlineAlerts(token: string): Promise<boolean>
   return (result.rowCount ?? 0) === 1;
 }
 
+type DeadlineAlertMatch = {
+  id: string;
+  title: string;
+  source_url: string;
+  deadline_at: Date;
+  deadline_kind: string;
+};
+
+type DeadlineAlertMatchCursor = Pick<DeadlineAlertMatch, 'id' | 'deadline_at' | 'deadline_kind'>;
+
+/**
+ * Fetch and process matching deadlines in stable keyset-paginated batches.
+ * Keeping only one page in memory prevents large result sets from accumulating.
+ */
+export async function processDeadlineAlertMatches(
+  fetchBatch: (cursor: DeadlineAlertMatchCursor | null, limit: number) => Promise<DeadlineAlertMatch[]>,
+  processMatch: (match: DeadlineAlertMatch) => Promise<void>,
+  batchSize = 100,
+): Promise<void> {
+  if (!Number.isInteger(batchSize) || batchSize < 1) {
+    throw new Error('Deadline alert batch size must be a positive integer.');
+  }
+
+  let cursor: DeadlineAlertMatchCursor | null = null;
+  while (true) {
+    const batch = await fetchBatch(cursor, batchSize);
+    if (batch.length > batchSize) {
+      throw new Error('Deadline alert query returned more rows than the requested batch size.');
+    }
+
+    for (const match of batch) {
+      await processMatch(match);
+    }
+
+    if (batch.length < batchSize) return;
+    const last = batch[batch.length - 1];
+    cursor = {
+      id: last.id,
+      deadline_at: last.deadline_at,
+      deadline_kind: last.deadline_kind,
+    };
+  }
+}
+
 export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: number; failed: number; skipped: number }> {
   const apiBase = getApiPublicBase();
   getTokenSecret();
@@ -184,7 +228,8 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
       // Each participant deadline is a separate row, so a closed registration
       // never hides a later submission deadline and each alert is independent
       // of the event lifecycle status.
-      const matches = await client.query<{ id: string; title: string; source_url: string; deadline_at: Date; deadline_kind: string }>(
+      await processDeadlineAlertMatches(async (cursor, limit) => {
+        const matches = await client.query<DeadlineAlertMatch>(
         `SELECT h.id, h.title, h.source_url, d.deadline_at, d.deadline_kind
          FROM hackathons h
          CROSS JOIN LATERAL (
@@ -200,10 +245,18 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
            AND ($5::text = 'all' OR $5::text = '' OR array_to_string(h.themes, ' ') ILIKE '%' || $5 || '%')
            AND ($6::text = 'all' OR $6::text = '' OR h.country_code ILIKE '%' || $6 || '%' OR h.location ILIKE '%' || $6 || '%')
            AND ($7::text IS NULL OR h.status::text = $7)
-         ORDER BY d.deadline_at ASC, h.id ASC LIMIT 100`,
-        [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status],
-      );
-      for (const item of matches.rows) {
+         AND (
+           $8::timestamptz IS NULL
+           OR d.deadline_at > $8::timestamptz
+           OR (d.deadline_at = $8::timestamptz AND h.id::text > $9::text)
+           OR (d.deadline_at = $8::timestamptz AND h.id::text = $9::text AND d.deadline_kind > $10::text)
+         )
+         ORDER BY d.deadline_at ASC, h.id ASC, d.deadline_kind ASC LIMIT $11`,
+          [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status,
+            cursor?.deadline_at ?? null, cursor?.id ?? null, cursor?.deadline_kind ?? null, limit],
+        );
+        return matches.rows;
+      }, async (item) => {
         const claim = await client.query<{ id: string }>(
           `INSERT INTO notification_deliveries (subscription_id, hackathon_id, deadline_at, status, attempted_at)
            VALUES ($1, $2, $3, 'pending', now())
@@ -225,7 +278,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
           await client.query("UPDATE notification_deliveries SET status = 'failed', attempted_at = now() WHERE id = $1", [claim.rows[0].id]);
           summary.failed++;
         }
-      }
+      });
     }
     return summary;
   } finally {
