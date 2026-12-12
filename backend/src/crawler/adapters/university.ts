@@ -86,10 +86,11 @@ export class UniversityAdapter extends BaseAdapter {
           const event = Object.values(UNIVERSITY_EVENTS).find((candidate) => candidate.sourceUrl === item.sourceId);
           if (!event || item.source !== this.id || !item.imageUrl) continue;
           signal?.throwIfAborted();
-          await db.update(hackathons)
+          const updated = await db.update(hackathons)
             .set({ imageUrl: item.imageUrl, updatedAt: new Date() })
-            .where(and(eq(hackathons.source, this.id), eq(hackathons.sourceId, event.sourceUrl)));
-          updatedItems += 1;
+            .where(and(eq(hackathons.source, this.id), eq(hackathons.sourceId, event.sourceUrl)))
+            .returning({ id: hackathons.id });
+          if (updated.length > 0) updatedItems += 1;
         }
       } catch (error: unknown) {
         if (signal?.aborted) throw error;
@@ -189,7 +190,7 @@ function normalizeArtworkUrl(value: string | undefined): string | undefined {
   if (!value) return undefined;
   try {
     const url = new URL(value, 'https://hackathon.cornell.edu');
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : undefined;
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !isWixLowQualityImage(url.toString()) ? url.toString() : undefined;
   } catch {
     return undefined;
   }
