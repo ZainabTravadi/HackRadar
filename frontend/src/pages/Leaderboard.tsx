@@ -57,11 +57,13 @@ export default function Leaderboard() {
         <div className="absolute inset-0 radar-grid opacity-[0.18]" aria-hidden />
         <div className="container relative">
           <div className="mx-auto max-w-7xl">
+            <div className="mx-auto max-w-5xl">
             <SectionHeader
               eyebrow="HackRadar Fellowship"
               title="Fellowship leaderboard"
               subtitle="Only contributors with an official Fellowship application are ranked here. Points are awarded after merge, based on issue difficulty and merged work, not raw lines of code."
             />
+            </div>
 
             <div className="mt-6 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               <Badge variant="outline" className="gap-1.5 rounded-full border-border/70 bg-background/80 px-3 py-1.5">
