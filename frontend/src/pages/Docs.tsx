@@ -15,12 +15,12 @@ const docs = [
 export default function Docs() {
   return (
     <Layout>
-      <section className="section-surface relative overflow-hidden py-16">
+      <section className="section-surface relative overflow-hidden pb-16 pt-12 md:pb-20 md:pt-14">
         <div className="absolute inset-0 bg-hero-gradient" aria-hidden />
         <div className="absolute inset-0 radar-grid opacity-[0.18]" aria-hidden />
         <div className="container relative">
           <div className="mx-auto max-w-6xl">
-            <SectionHeader eyebrow="Docs" title="Developers & Documentation" subtitle="Resources for integrators, contributors, and maintainers." center />
+            <SectionHeader className="mx-0 max-w-2xl text-left" eyebrow="Docs" title="Developers & Documentation" subtitle="Resources for integrators, contributors, and maintainers." />
 
             <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
               {docs.map((d) => (
