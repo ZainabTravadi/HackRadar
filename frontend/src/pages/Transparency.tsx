@@ -93,10 +93,10 @@ export default function Transparency() {
       <section className="py-12">
         <div className="container max-w-6xl">
           <SectionHeader
+            className="mx-0 max-w-2xl text-left"
             eyebrow="How it works"
             title="Pipeline visualization"
             subtitle="The architecture stays horizontally scrollable inside its own container, while the page itself remains width constrained."
-            center
           />
 
           <div className="mt-8 rounded-[2rem] border border-border/70 bg-card/80 p-4 shadow-card">
