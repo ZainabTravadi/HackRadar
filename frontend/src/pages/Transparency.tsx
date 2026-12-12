@@ -76,17 +76,17 @@ function Connector() {
 export default function Transparency() {
   return (
     <Layout>
-      <section className="section-surface relative overflow-hidden py-16">
+      <section className="section-surface relative overflow-hidden pb-12 pt-12 md:pb-14 md:pt-14">
         <div className="absolute inset-0 bg-hero-gradient" aria-hidden />
         <div className="absolute inset-0 radar-grid opacity-[0.18]" aria-hidden />
         <div className="container relative">
-          <div className="mx-auto max-w-4xl text-center">
-            <Badge variant="secondary" className="rounded-full border border-border/70 bg-card/90 px-3 py-1.5">
+          <div className="mx-auto max-w-5xl"><div className="max-w-2xl">
+            <Badge variant="secondary" className="mb-4 rounded-full border border-border/70 bg-card/90 px-3 py-1.5">
               Transparency
             </Badge>
-            <h1 className="mt-4 font-display text-4xl font-bold tracking-tight">Built in the open</h1>
-            <p className="mt-3 text-muted-foreground">A transparent look at how HackRadar collects, normalizes, stores, and serves hackathon data.</p>
-          </div>
+            <h1 className="font-display text-4xl font-bold tracking-tight">Built in the open</h1>
+            <p className="mt-4 text-pretty text-base leading-7 text-muted-foreground md:text-lg">A transparent look at how HackRadar collects, normalizes, stores, and serves hackathon data.</p>
+          </div></div>
         </div>
       </section>
 
