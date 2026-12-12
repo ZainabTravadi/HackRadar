@@ -8,6 +8,7 @@ const DEFAULT_LIMIT = 120;
 const DEFAULT_WINDOW_MS = 60_000;
 const CLEANUP_EVERY = 100;
 let requestsSinceCleanup = 0;
+const localCounters = new Map<string, { count: number; expiresAt: number }>();
 
 export interface RateLimitConfig {
   limit: number;
@@ -82,6 +83,23 @@ export async function consumePublicRateLimit(
   const windowStart = new Date(windowStartMs);
   const resetAt = Math.ceil((windowStartMs + windowMs) / 1000);
   const ipHash = hashIp(ip, bucket);
+  // Explicit opt-in for local development against a database without the
+  // rate-limit migration. Production always uses shared PostgreSQL counters.
+  if (process.env.NODE_ENV !== 'production' && process.env.LOCAL_MEMORY_RATE_LIMIT === 'true') {
+    for (const [key, entry] of localCounters) {
+      if (entry.expiresAt <= now) localCounters.delete(key);
+    }
+    const key = `${ipHash}:${windowStartMs}`;
+    const requestCount = (localCounters.get(key)?.count ?? 0) + 1;
+    localCounters.set(key, { count: requestCount, expiresAt: windowStartMs + windowMs });
+    return {
+      limit,
+      remaining: Math.max(0, limit - requestCount),
+      resetAt,
+      retryAfterSeconds: Math.max(1, resetAt - Math.floor(now / 1000)),
+      limited: requestCount > limit,
+    };
+  }
   const result = await getPool().query<{ request_count: number }>(
     `INSERT INTO api_rate_limits (ip_hash, window_start, request_count)
      VALUES ($1, $2, 1)

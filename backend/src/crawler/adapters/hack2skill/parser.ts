@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 
 import type { RawHackathon } from '../../../pipeline/normalizer';
+import { resolveSourceLink } from '../../core/sourceLink';
 
 export function parseHack2SkillPayload(payload: string | Record<string, unknown>): RawHackathon[] {
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
@@ -89,20 +90,7 @@ function mapEventToRawHackathon(entry: unknown): RawHackathon[] {
 }
 
 function normalizeUrl(href: string | undefined): string | null {
-  if (!href) {
-    return null;
-  }
-
-  const trimmed = href.trim();
-  if (!trimmed || trimmed.startsWith('javascript:') || trimmed.startsWith('mailto:')) {
-    return null;
-  }
-
-  try {
-    return new URL(trimmed, 'https://hack2skill.com').toString();
-  } catch {
-    return trimmed;
-  }
+  return resolveSourceLink(href, { baseUrl: 'https://hack2skill.com', domain: 'hack2skill.com' });
 }
 
 function parseDate(value: unknown): Date | undefined {
@@ -117,5 +105,5 @@ function parseDate(value: unknown): Date | undefined {
 function looksLikeHackathon(title: string, url: string): boolean {
   const lowerTitle = title.toLowerCase();
   const lowerUrl = url.toLowerCase();
-  return lowerUrl.includes('hack2skill.com') && (lowerTitle.includes('hack') || lowerUrl.includes('/hackathon') || lowerUrl.includes('/hackathons'));
+  return lowerTitle.includes('hack') || lowerUrl.includes('/hackathon') || lowerUrl.includes('/hackathons');
 }

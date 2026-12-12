@@ -1,7 +1,7 @@
 import { Layout } from "@/components/Layout";
 import SectionHeader from "@/components/ui/SectionHeader";
 import FeatureCard from "@/components/ui/FeatureCard";
-import { Server, GitBranch, Zap, ShieldCheck, FileText } from "lucide-react";
+import { GitBranch, Zap, ShieldCheck, FileText, Server } from "lucide-react";
 
 const docs = [
   { icon: Server, title: "API", desc: "Public endpoints for discovery and programmatic access.", href: "/api" },
@@ -9,7 +9,6 @@ const docs = [
   { icon: Zap, title: "Crawler adapters", desc: "Adapter patterns and how to add support for new platforms.", href: "https://github.com/ZainabTravadi/HackRadar/tree/main/backend/src/crawler/adapters" },
   { icon: FileText, title: "Architecture", desc: "High level system overview and data flow for contributors.", href: "https://github.com/ZainabTravadi/HackRadar#readme" },
   { icon: ShieldCheck, title: "Transparency", desc: "Transparency reports and data quality notes.", href: "/transparency" },
-  { icon: Server, title: "Roadmap", desc: "Planned priorities and upcoming work.", href: "/roadmap" },
 ];
 
 export default function Docs() {
@@ -31,7 +30,7 @@ export default function Docs() {
                   href={d.href}
                   target={d.href.startsWith("http") ? "_blank" : undefined}
                   rel={d.href.startsWith("http") ? "noreferrer" : undefined}
-                  className="group"
+                  className="group block h-full"
                 >
                   <FeatureCard icon={d.icon} title={d.title} desc={d.desc} />
                 </a>

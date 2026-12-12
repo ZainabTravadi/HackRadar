@@ -15,7 +15,7 @@ GA4/product analytics is not configured. No registration/account system exists. 
 | Activation rate | Activated sessions divided by eligible sessions, with denominator documented | Only after instrumentation has enough data |
 | Returning sessions | Same consented browser returns within 7/30 days; not a unique human count | Analytics only after applicable consent and privacy review |
 | Listing interaction | detail opened and organizer link followed | Proposed events with source category only |
-| Contributor applications | backend successful submissions; restrict access to real personal data | Database operational metric, aggregate only |
+| Verified contributor PRs | merged upstream pull requests attributed to human contributors | Backend contribution ledger, aggregate only |
 | Feedback themes | grouped qualitative issue counts | owner-maintained feedback log; no names unless needed |
 
 Do not send email, free text, profile usernames, application IDs, full URLs, or raw search terms to analytics. Review outcomes by channel and activated sessions, not impressions alone. Current event plan: [analytics events](../analytics/EVENTS.md).
