@@ -113,3 +113,41 @@ test('Devpost parser keeps valid records surrounding malformed entries', () => {
   assert.deepEqual(parsed.map((item) => item.sourceId), ['123', 'second-event']);
   assert.equal(parsed[1]?.sourceUrl, secondHackathon.url);
 });
+
+test('Devpost parser resolves protocol-relative listing thumbnails to HTTPS', () => {
+  const [item] = parseDevpostPayload({
+    hackathons: [{
+      ...validHackathon,
+      thumbnail_url: '//d112y698adiu2z.cloudfront.net/devpost/cosmo-hacks-2026.png',
+    }],
+  }, 'https://devpost.com/api/hackathons');
+
+  assert.equal(
+    item?.imageUrl,
+    'https://d112y698adiu2z.cloudfront.net/devpost/cosmo-hacks-2026.png',
+  );
+});
+
+test('Devpost parser preserves valid absolute listing thumbnail URLs', () => {
+  const thumbnailUrl = 'https://images.example-cdn.com/events/ai-buildathon.jpg';
+  const [item] = parseDevpostPayload({
+    hackathons: [{ ...validHackathon, thumbnail_url: thumbnailUrl }],
+  }, 'https://devpost.com/api/hackathons');
+
+  assert.equal(item?.imageUrl, thumbnailUrl);
+});
+
+test('Devpost parser leaves absent or invalid listing thumbnails unset', () => {
+  const parsed = parseDevpostPayload({
+    hackathons: [
+      validHackathon,
+      { ...validHackathon, id: 124, thumbnail_url: null },
+      { ...validHackathon, id: 125, thumbnail_url: 'javascript:alert(1)' },
+      { ...validHackathon, id: 126, thumbnail_url: 'not a URL' },
+      { ...validHackathon, id: 127, thumbnail_url: 42 },
+    ],
+  }, 'https://devpost.com/api/hackathons');
+
+  assert.equal(parsed.length, 5);
+  assert.ok(parsed.every((item) => item.imageUrl === undefined));
+});
