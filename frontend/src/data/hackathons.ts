@@ -2,7 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 
 import { apiFetchJson } from "@/lib/api";
 import { formatHackathonDate } from "@/lib/date";
-import { computeHackathonStatus, resolveNextLifecycleMilestone } from "@/lib/hackathonStatus";
+import {
+  computeHackathonStatus,
+  resolveHackathonDeadline,
+  resolveNextLifecycleMilestone,
+} from "@/lib/hackathonStatus";
 
 export type Platform = string;
 export type Mode = "Online" | "In-person" | "Hybrid" | "Unknown";
@@ -83,6 +87,14 @@ export const getDeadlineInfo = (h: DeadlineFields) => {
   const status = computeDisplayStatus(h);
 
   if (!deadline) {
+    if (status === "Ended") {
+      return {
+        deadline: null as Date | null,
+        days: null as number | null,
+        status,
+        label: "Ended",
+      };
+    }
     return {
       deadline: null as Date | null,
       days: null as number | null,
@@ -187,8 +199,10 @@ export function sortHackathons(hackathons: Hackathon[], sort: string): Hackathon
   }
 
   sorted.sort((a, b) => {
-    const aDeadline = resolveNextLifecycleMilestone(a)?.getTime();
-    const bDeadline = resolveNextLifecycleMilestone(b)?.getTime();
+    const aDeadline = resolveNextLifecycleMilestone(a)?.getTime()
+      ?? resolveHackathonDeadline(a)?.getTime();
+    const bDeadline = resolveNextLifecycleMilestone(b)?.getTime()
+      ?? resolveHackathonDeadline(b)?.getTime();
     if (aDeadline === undefined && bDeadline === undefined) return a.slug.localeCompare(b.slug);
     if (aDeadline === undefined) return 1;
     if (bDeadline === undefined) return -1;
