@@ -43,7 +43,7 @@ function getApiPublicBase(): string {
 function signUnsubscribe(id: string, version: number): string {
   return createHmac('sha256', getTokenSecret()).update(`${id}:${version}`).digest('hex');
 }
-const emailPattern = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type DeadlineAlertSubscriptionTestDependencies = {
   getApiPublicBase: () => string;
@@ -145,7 +145,7 @@ export async function confirmDeadlineAlerts(token: string): Promise<boolean> {
 }
 
 export async function unsubscribeDeadlineAlerts(token: string): Promise<boolean> {
-  const match = /^([a-f0-9-]{36})\\.(0|[1-9]\\d*)\\.([a-f0-9]{64})$/.exec(token);
+  const match = /^([a-f0-9-]{36})\.(0|[1-9]\d*)\.([a-f0-9]{64})$/.exec(token);
   if (!match) return false;
   const [, id, versionValue, signature] = match;
   const version = Number(versionValue);
