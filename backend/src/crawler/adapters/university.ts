@@ -197,12 +197,12 @@ function normalizeArtworkUrl(value: string | undefined): string | undefined {
 }
 
 function isWixLowQualityImage(value: string): boolean {
-  if (!/wixstatic\\.com|wixmp\\.com/i.test(value)) return false;
+  if (!/wixstatic\.com|wixmp\.com/i.test(value)) return false;
   let path = value;
   try { path = decodeURIComponent(value); } catch { /* keep original URL */ }
-  const dimensions = path.match(/(?:^|[,/_])w_(\\d+)[,/_].*?h_(\\d+)/i);
+  const dimensions = path.match(/(?:^|[,/_])w_(\d+)[,/_].*?h_(\d+)/i);
   if (dimensions && Number(dimensions[1]) <= 128 && Number(dimensions[2]) <= 80) return true;
-  return /blur_\\d+/i.test(path) && /w_\\d+.*h_\\d+/i.test(path);
+  return /blur_\d+/i.test(path) && /w_\d+.*h_\d+/i.test(path);
 }
 
 function selectCardArtwork(item: cheerio.Cheerio<any>, image: cheerio.Cheerio<any>): string | undefined {
@@ -211,8 +211,8 @@ function selectCardArtwork(item: cheerio.Cheerio<any>, image: cheerio.Cheerio<an
     if (!raw) return;
     const url = normalizeArtworkUrl(raw.trim());
     if (!url || isWixLowQualityImage(url)) return;
-    const dimensions = url.match(/(?:^|[,/_])w_(\\d+)[,/_].*?h_(\\d+)/i);
-    const width = dimensions ? Number(dimensions[1]) : Number(descriptor.match(/(\\d+)w/)?.[1] ?? 0);
+    const dimensions = url.match(/(?:^|[,/_])w_(\d+)[,/_].*?h_(\d+)/i);
+    const width = dimensions ? Number(dimensions[1]) : Number(descriptor.match(/(\d+)w/)?.[1] ?? 0);
     const height = dimensions ? Number(dimensions[2]) : 1;
     candidates.push({ url, score: width * height });
   };
@@ -224,8 +224,8 @@ function selectCardArtwork(item: cheerio.Cheerio<any>, image: cheerio.Cheerio<an
     for (const attribute of ['srcset', 'data-srcset']) {
       const srcset = node.attr(attribute);
       if (!srcset) continue;
-      for (const entry of srcset.split(/,\\s+(?=(?:https?:)?\\/\\/|\\/)/)) {
-        const [url, descriptor] = entry.trim().split(/\\s+/, 2);
+      for (const entry of srcset.split(/,\s+(?=(?:https?:)?\/\/|\/)/)) {
+        const [url, descriptor] = entry.trim().split(/\s+/, 2);
         add(url, descriptor);
       }
     }
