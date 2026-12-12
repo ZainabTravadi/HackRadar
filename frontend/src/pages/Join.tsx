@@ -212,6 +212,7 @@ export default function Join() {
         <div className="absolute inset-0 radar-grid opacity-[0.18]" aria-hidden />
         <div className="container relative">
           <div className="mx-auto max-w-6xl">
+            <div className="mx-auto max-w-5xl">
             <SectionHeader
               className="mx-0 max-w-2xl text-left"
               eyebrow="Contribute to HackRadar"
@@ -219,6 +220,7 @@ export default function Join() {
               subtitle="HackRadar is a community-developed discovery platform. If you want to improve the crawler, refine the interface, write docs, or help the community grow, there is a clear place for you here."
               center={false}
             />
+            </div>
 
             <div className="mt-8 grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
               <section className="glass-surface-strong rounded-[2rem] p-6 md:p-8">
