@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 
 import { parseDevpostPayload } from './parser';
+import { DevpostAdapter } from './adapter';
 
 const validHackathon = {
   id: 123,
@@ -150,4 +151,37 @@ test('Devpost parser leaves absent or invalid listing thumbnails unset', () => {
 
   assert.equal(parsed.length, 5);
   assert.ok(parsed.every((item) => item.imageUrl === undefined));
+});
+
+test('Devpost adapter supplies the fetched response URL when parsing listing thumbnails', () => {
+  const adapter = new DevpostAdapter();
+  const parseResponse = adapter as unknown as {
+    parseResponse: (snapshot: {
+      url: string;
+      rawJson: string;
+      rawHtml?: string;
+      method: string;
+      statusCode: number;
+      responseTimeMs: number;
+      timestamp: string;
+      headers: Record<string, string>;
+    }) => Array<{ imageUrl?: string }>;
+  };
+
+  const [item] = parseResponse.parseResponse({
+    url: 'https://devpost.com/api/hackathons?page=1',
+    method: 'GET',
+    statusCode: 200,
+    responseTimeMs: 1,
+    timestamp: new Date().toISOString(),
+    headers: {},
+    rawJson: JSON.stringify({
+      hackathons: [{
+        ...validHackathon,
+        thumbnail_url: '//cdn.example.com/cosmo-hacks-2026.png',
+      }],
+    }),
+  });
+
+  assert.equal(item?.imageUrl, 'https://cdn.example.com/cosmo-hacks-2026.png');
 });
