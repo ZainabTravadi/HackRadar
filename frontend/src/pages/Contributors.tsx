@@ -21,11 +21,35 @@ function initials(value: string): string {
   );
 }
 
+const CONTRIBUTOR_GRID_CLASS = "grid gap-4 sm:grid-cols-2 xl:grid-cols-3";
+
+function ContributorCardSkeleton() {
+  return (
+    <div className="flex h-full flex-col rounded-[1.5rem] border border-border/70 bg-background/80 p-4 shadow-card">
+      <div className="flex items-start justify-between gap-3">
+        <Skeleton className="h-14 w-14 rounded-full" />
+        <Skeleton className="h-4 w-4 rounded-sm" />
+      </div>
+      <div className="mt-4 space-y-2">
+        <Skeleton className="h-4 w-3/5 rounded-md" />
+        <Skeleton className="h-3.5 w-2/5 rounded-md" />
+      </div>
+      <div className="mt-4 flex gap-2">
+        <Skeleton className="h-6 w-32 rounded-full" />
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Skeleton className="h-16 rounded-2xl" />
+        <Skeleton className="h-16 rounded-2xl" />
+      </div>
+    </div>
+  );
+}
+
 function ContributorsSkeleton() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {Array.from({ length: 8 }).map((_, index) => (
-        <Skeleton key={index} className="h-56 rounded-[1.5rem]" />
+    <div className={CONTRIBUTOR_GRID_CLASS} aria-busy="true" aria-live="polite">
+      {Array.from({ length: 6 }).map((_, index) => (
+        <ContributorCardSkeleton key={index} />
       ))}
     </div>
   );
@@ -121,14 +145,14 @@ export default function Contributors() {
                       </p>
                     </div>
                   ) : (
-                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className={CONTRIBUTOR_GRID_CLASS}>
                       {contributors.map((contributor) => (
                         <a
                           key={contributor.githubUsername}
                           href={contributor.profileUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="group rounded-[1.5rem] border border-border/70 bg-background/80 p-4 shadow-card transition-all hover:-translate-y-1 hover:border-primary/30 hover:bg-background/95"
+                          className="group flex h-full min-w-0 flex-col rounded-[1.5rem] border border-border/70 bg-background/80 p-4 shadow-card transition-all hover:-translate-y-1 hover:border-primary/30 hover:bg-background/95"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <Avatar className="h-14 w-14 border-2 border-background shadow-sm">
@@ -161,7 +185,7 @@ export default function Contributors() {
                               <FellowshipBadge />
                             ) : null}
                           </div>
-                          <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+                          <div className="mt-auto grid grid-cols-2 gap-2 pt-4 text-sm">
                             <div className="rounded-2xl border border-border/70 bg-card/80 p-3">
                               <div className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
                                 GitHub contribs
@@ -180,7 +204,7 @@ export default function Contributors() {
                             </div>
                           </div>
                           {contributor.contributionAreas.length > 0 ? (
-                            <div className="mt-4 flex flex-wrap gap-1.5">
+                            <div className="mt-3 flex flex-wrap gap-1.5">
                               {contributor.contributionAreas
                                 .slice(0, 3)
                                 .map((area) => (
@@ -220,7 +244,7 @@ export default function Contributors() {
 
                 <Card className="rounded-[1.75rem] border-border/70 bg-card/90 shadow-card">
                   <CardContent className="space-y-4 p-6">
-                    <div className="text-sm font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/80 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.22em] text-muted-foreground">
                       Fellowship visibility
                     </div>
                     <div className="text-3xl font-bold tracking-tight">
