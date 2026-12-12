@@ -2,29 +2,26 @@ import { sql } from 'drizzle-orm';
 
 import { db } from '../db';
 import { hackathons } from '../db/schema';
+import { hackathonStatusSql } from './status';
 
-// Recompute status from the live date fields instead of trusting stored values.
-export async function updateStatuses(): Promise<void> {
+// Recompute status from the shared lifecycle rule instead of trusting stored values.
+// The event end date alone can end an event; there is no start date fallback.
+export async function updateStatuses(now = new Date()): Promise<void> {
+  const computedStatus = hackathonStatusSql(
+    {
+      registrationDeadline: hackathons.registrationDeadline,
+      submissionDeadline: hackathons.submissionDeadline,
+      startDate: hackathons.startDate,
+      endDate: hackathons.endDate,
+    },
+    now,
+  );
+
   await db.execute(sql`
     UPDATE ${hackathons}
-    SET status =
-      CASE
-        WHEN COALESCE(registration_deadline, submission_deadline, end_date, start_date) IS NULL THEN 'upcoming'::status_enum
-        WHEN COALESCE(registration_deadline, submission_deadline, end_date, start_date) < NOW() THEN 'ended'::status_enum
-        WHEN COALESCE(registration_deadline, submission_deadline, end_date, start_date) <= NOW() + INTERVAL '3 days' THEN 'closing_soon'::status_enum
-        WHEN registration_deadline IS NULL AND submission_deadline IS NULL AND end_date IS NULL AND start_date IS NOT NULL AND start_date > NOW() THEN 'upcoming'::status_enum
-        ELSE 'open'::status_enum
-      END
-    WHERE (
-      CASE
-        WHEN COALESCE(registration_deadline, submission_deadline, end_date, start_date) IS NULL THEN 'upcoming'::status_enum
-        WHEN COALESCE(registration_deadline, submission_deadline, end_date, start_date) < NOW() THEN 'ended'::status_enum
-        WHEN COALESCE(registration_deadline, submission_deadline, end_date, start_date) <= NOW() + INTERVAL '3 days' THEN 'closing_soon'::status_enum
-        WHEN registration_deadline IS NULL AND submission_deadline IS NULL AND end_date IS NULL AND start_date IS NOT NULL AND start_date > NOW() THEN 'upcoming'::status_enum
-        ELSE 'open'::status_enum
-      END
-    ) != status
+    SET status = (${computedStatus})::status_enum
+    WHERE status IS DISTINCT FROM (${computedStatus})::status_enum
   `);
 
-  console.info('[Status] Updated hackathon statuses from current deadlines');
+  console.info('[Status] Updated hackathon statuses from current lifecycle dates');
 }

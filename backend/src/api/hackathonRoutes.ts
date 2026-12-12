@@ -1,6 +1,6 @@
 import { db } from '../db';
 import { hackathons, type Hackathon as DbHackathon } from '../db/schema';
-import { computeHackathonStatus } from '../pipeline/status';
+import { computeHackathonStatus, hackathonStatusSql } from '../pipeline/status';
 import { parseHackathonSort } from '../utils/hackathonSorting';
 import { and, eq, sql } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -14,6 +14,7 @@ type ApiHackathon = {
   imageUrl: string | null;
   registrationDeadline: string | null;
   submissionDeadline: string | null;
+  startDate: string | null;
   eventEndDate: string | null;
   mode: string;
   status: 'open' | 'closing-soon' | 'ended' | 'upcoming';
@@ -45,6 +46,7 @@ function toApiHackathon(
     imageUrl: row.imageUrl?.trim() || null,
     registrationDeadline: toApiDate(row.registrationDeadline),
     submissionDeadline: toApiDate(row.submissionDeadline),
+    startDate: toApiDate(row.startDate),
     eventEndDate: toApiDate(row.endDate),
     mode: toModeLabel(row.mode),
     status: computedStatus,
@@ -85,6 +87,7 @@ function getStatus(row: DbHackathon, now?: Date): 'open' | 'closing-soon' | 'end
   return computeHackathonStatus({
     registrationDeadline: row.registrationDeadline,
     submissionDeadline: row.submissionDeadline,
+    startDate: row.startDate,
     eventEndDate: row.endDate,
   }, now).replace('_', '-') as 'open' | 'closing-soon' | 'ended' | 'upcoming';
 }
@@ -257,13 +260,14 @@ export async function handleHackathonRoute(req: IncomingMessage, res: ServerResp
       return true;
     }
     const now = new Date();
-    const cutoff = new Date(now.getTime() + 3 * 86_400_000);
+    // Ordering uses the display deadline; lifecycle status uses the shared rule.
     const deadline = sql`coalesce(${hackathons.registrationDeadline}, ${hackathons.submissionDeadline}, ${hackathons.endDate})`;
-    const computedStatus = sql`case
-      when ${deadline} is null then 'upcoming'
-      when ${deadline} < ${now.toISOString()} then 'ended'
-      when ${deadline} <= ${cutoff.toISOString()} then 'closing_soon'
-      else 'open' end`;
+    const computedStatus = hackathonStatusSql({
+      registrationDeadline: hackathons.registrationDeadline,
+      submissionDeadline: hackathons.submissionDeadline,
+      startDate: hackathons.startDate,
+      endDate: hackathons.endDate,
+    }, now);
     const statusCondition = requestedStatus
       ? sql`${computedStatus} = ${requestedStatus}`
       : sql`${computedStatus} <> 'ended'`;

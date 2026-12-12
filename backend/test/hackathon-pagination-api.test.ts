@@ -59,6 +59,8 @@ async function run() {
     makeRow('delta', 'Delta Hack', 2, 'online'),
     makeRow('ended-one', 'Ended Hack', -2, 'online'),
   ];
+  // An event is ended only by its own end date, not by a past registration deadline.
+  rows[4].endDate = days(-1);
   rows[0].themes = ['AI'];
   rows[0].countryCode = 'IN';
   rows[1].source = 'mlh';

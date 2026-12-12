@@ -2,7 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 
 import { apiFetchJson } from "@/lib/api";
 import { formatHackathonDate } from "@/lib/date";
-import { computeHackathonStatus, resolveHackathonDeadline } from "@/lib/hackathonStatus";
+import {
+  computeHackathonStatus,
+  resolveHackathonDeadline,
+  resolveNextLifecycleMilestone,
+} from "@/lib/hackathonStatus";
 
 export type Platform = string;
 export type Mode = "Online" | "In-person" | "Hybrid" | "Unknown";
@@ -28,6 +32,7 @@ export interface Hackathon {
   imageUrl?: string | null;
   registrationDeadline: string | null;
   submissionDeadline: string | null;
+  startDate?: string | null;
   eventEndDate: string | null;
   mode: Mode;
   status: Status;
@@ -49,6 +54,7 @@ type ApiHackathon = {
   imageUrl?: string | null;
   registrationDeadline: string | null;
   submissionDeadline: string | null;
+  startDate?: string | null;
   eventEndDate: string | null;
   mode: Mode;
   status: "open" | "closing-soon" | "ended" | "upcoming";
@@ -62,7 +68,7 @@ type ApiHackathon = {
   updatedHoursAgo: number;
 };
 
-type DeadlineFields = Pick<Hackathon, "registrationDeadline" | "submissionDeadline" | "eventEndDate">;
+type DeadlineFields = Pick<Hackathon, "registrationDeadline" | "submissionDeadline" | "startDate" | "eventEndDate">;
 
 export const getDaysUntil = (iso: string | null | undefined) => {
   if (!iso) return null;
@@ -72,14 +78,23 @@ export const getDaysUntil = (iso: string | null | undefined) => {
 };
 
 export const getDeadlineInfo = (h: DeadlineFields) => {
-  const deadline = resolveHackathonDeadline({
+  const deadline = resolveNextLifecycleMilestone({
     registrationDeadline: h.registrationDeadline,
     submissionDeadline: h.submissionDeadline,
+    startDate: h.startDate,
     eventEndDate: h.eventEndDate,
   });
   const status = computeDisplayStatus(h);
 
   if (!deadline) {
+    if (status === "Ended") {
+      return {
+        deadline: null as Date | null,
+        days: null as number | null,
+        status,
+        label: "Ended",
+      };
+    }
     return {
       deadline: null as Date | null,
       days: null as number | null,
@@ -184,8 +199,10 @@ export function sortHackathons(hackathons: Hackathon[], sort: string): Hackathon
   }
 
   sorted.sort((a, b) => {
-    const aDeadline = resolveHackathonDeadline(a)?.getTime();
-    const bDeadline = resolveHackathonDeadline(b)?.getTime();
+    const aDeadline = resolveNextLifecycleMilestone(a)?.getTime()
+      ?? resolveHackathonDeadline(a)?.getTime();
+    const bDeadline = resolveNextLifecycleMilestone(b)?.getTime()
+      ?? resolveHackathonDeadline(b)?.getTime();
     if (aDeadline === undefined && bDeadline === undefined) return a.slug.localeCompare(b.slug);
     if (aDeadline === undefined) return 1;
     if (bDeadline === undefined) return -1;
@@ -288,6 +305,7 @@ function toHackathon(row: ApiHackathon): Hackathon {
   const status = computeDisplayStatus({
     registrationDeadline: row.registrationDeadline,
     submissionDeadline: row.submissionDeadline,
+    startDate: row.startDate,
     eventEndDate: row.eventEndDate,
   });
 
@@ -299,6 +317,7 @@ function toHackathon(row: ApiHackathon): Hackathon {
     imageUrl: resolveHackathonImageUrl(row.imageUrl, row.url),
     registrationDeadline: row.registrationDeadline,
     submissionDeadline: row.submissionDeadline,
+    startDate: row.startDate,
     eventEndDate: row.eventEndDate,
     mode: row.mode,
     status,
@@ -317,6 +336,7 @@ function computeDisplayStatus(dates: DeadlineFields): Status {
   const status = computeHackathonStatus({
     registrationDeadline: dates.registrationDeadline,
     submissionDeadline: dates.submissionDeadline,
+    startDate: dates.startDate,
     eventEndDate: dates.eventEndDate,
   });
 
