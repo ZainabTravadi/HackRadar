@@ -14,7 +14,7 @@ const Submit = () => {
           <p className="mt-3 text-muted-foreground">
             Found a public hackathon that belongs in the directory? Share it with the project.
           </p>
-        </div>
+        </div></div>
       </section>
 
       <section className="py-16">
