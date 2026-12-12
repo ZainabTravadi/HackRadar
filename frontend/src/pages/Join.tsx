@@ -207,12 +207,13 @@ export default function Join() {
 
   return (
     <Layout>
-      <section className="section-surface relative overflow-hidden py-12 md:py-16">
+      <section className="section-surface relative overflow-hidden pb-12 pt-12 md:pb-16 md:pt-14">
         <div className="absolute inset-0 bg-hero-gradient" aria-hidden />
         <div className="absolute inset-0 radar-grid opacity-[0.18]" aria-hidden />
         <div className="container relative">
           <div className="mx-auto max-w-6xl">
             <SectionHeader
+              className="mx-0 max-w-2xl text-left"
               eyebrow="Contribute to HackRadar"
               title="A contribution path for builders, designers, and community helpers."
               subtitle="HackRadar is a community-developed discovery platform. If you want to improve the crawler, refine the interface, write docs, or help the community grow, there is a clear place for you here."
