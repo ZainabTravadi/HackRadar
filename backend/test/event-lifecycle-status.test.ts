@@ -47,6 +47,8 @@ for (const invalid of ['', '   ', 'not-a-date', '2026-02-30', '2026-13-01', 'inv
   assert.notEqual(computeHackathonStatus({ eventEndDate: invalid }, now), 'ended', invalid);
   assert.notEqual(computeHackathonStatus({ registrationDeadline: invalid, endDate: null }, now), 'ended', invalid);
 }
+assert.notEqual(computeHackathonStatus({ eventEndDate: '2030-06-15T12:00:00' }, now), 'ended');
+assert.notEqual(computeHackathonStatus({ eventEndDate: '2030-06-15 12:00:00' }, now), 'ended');
 
 // Scenario 6: equivalent instants in different offsets agree.
 assert.equal(computeHackathonStatus({ eventEndDate: '2030-06-14T00:00:00Z' }, now), 'ended');

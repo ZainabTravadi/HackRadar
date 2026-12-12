@@ -14,6 +14,7 @@ type ApiHackathon = {
   imageUrl: string | null;
   registrationDeadline: string | null;
   submissionDeadline: string | null;
+  startDate: string | null;
   eventEndDate: string | null;
   mode: string;
   status: 'open' | 'closing-soon' | 'ended' | 'upcoming';
@@ -45,6 +46,7 @@ function toApiHackathon(
     imageUrl: row.imageUrl?.trim() || null,
     registrationDeadline: toApiDate(row.registrationDeadline),
     submissionDeadline: toApiDate(row.submissionDeadline),
+    startDate: toApiDate(row.startDate),
     eventEndDate: toApiDate(row.endDate),
     mode: toModeLabel(row.mode),
     status: computedStatus,

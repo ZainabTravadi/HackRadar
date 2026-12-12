@@ -40,6 +40,11 @@ describe("event lifecycle status", () => {
     }
   });
 
+  it("rejects offsetless ISO-like date-times", () => {
+    expect(computeHackathonStatus({ eventEndDate: "2030-06-15T12:00:00" }, now)).not.toBe("ended");
+    expect(computeHackathonStatus({ eventEndDate: "2030-06-15 12:00:00" }, now)).not.toBe("ended");
+  });
+
   it("treats equivalent timezone instants the same", () => {
     expect(computeHackathonStatus({ eventEndDate: "2030-06-14T00:00:00Z" }, now)).toBe("ended");
     expect(computeHackathonStatus({ eventEndDate: "2030-06-14T05:30:00+05:30" }, now)).toBe("ended");
@@ -79,5 +84,17 @@ describe("event lifecycle status", () => {
     const detailStatus = getDeadlineInfo(event).status;
     expect(listStatus).not.toBe("Ended");
     expect(detailStatus).toBe(listStatus);
+  });
+
+  it("shows the next future milestone instead of a past registration deadline", () => {
+    const event: Pick<Hackathon, "registrationDeadline" | "submissionDeadline" | "startDate" | "eventEndDate"> = {
+      registrationDeadline: realDays(-5),
+      submissionDeadline: realDays(9),
+      startDate: realDays(1),
+      eventEndDate: realDays(10),
+    };
+
+    const deadline = getDeadlineInfo(event);
+    expect(deadline.deadline?.toISOString()).toBe(new Date(event.submissionDeadline!).toISOString());
   });
 });

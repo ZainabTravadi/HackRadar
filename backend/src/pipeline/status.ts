@@ -153,13 +153,17 @@ function toDate(value: Date | string | null | undefined): Date | null {
     return null;
   }
 
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(trimmed)) {
+    return null;
+  }
+
   const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) {
     return null;
   }
 
   // Reject impossible calendar days such as 2026-02-30, which Date rolls over.
-  const isoLike = trimmed.match(/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/);
+  const isoLike = trimmed.match(/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}))?$/);
   if (isoLike) {
     const [year, month, day] = trimmed.slice(0, 10).split('-').map(Number);
     const normalized = new Date(Date.UTC(year, month - 1, day));
