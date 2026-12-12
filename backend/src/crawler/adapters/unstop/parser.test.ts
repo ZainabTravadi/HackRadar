@@ -113,7 +113,7 @@ test('invalid event cover falls back to a valid logoUrl2 candidate', () => {
 test('Unstop artwork URLs are normalized and non-HTTP candidates are rejected', () => {
   const parsed = parseUnstopPayload({
     data: [
-      { id: 105, title: 'Protocol relative', cover_image: '//cdn.example.test/event.png' },
+      { id: 105, title: 'Protocol relative', bannerImageUrl: '//cdn.example.test/event.png' },
       { id: 106, title: 'Relative', bannerImageUrl: '/uploads/event.png' },
       { id: 107, title: 'Invalid scheme', logoUrl2: 'data:image/png;base64,AAAA' },
       { id: 108, title: 'Missing artwork' },
