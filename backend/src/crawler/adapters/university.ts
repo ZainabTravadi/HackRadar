@@ -1,5 +1,8 @@
 import * as cheerio from 'cheerio';
+import { and, eq } from 'drizzle-orm';
 
+import { db } from '../../db';
+import { hackathons } from '../../db/schema';
 import { BaseAdapter } from './baseAdapter';
 
 const UNIVERSITY_EVENTS = {
@@ -60,6 +63,51 @@ export class UniversityAdapter extends BaseAdapter {
     return Object.values(UNIVERSITY_EVENTS).map((event) => event.sourceUrl);
   }
 
+
+  override async crawlDetails(signal?: AbortSignal) {
+    const startedAt = Date.now();
+    let requests = 0;
+    let pages = 0;
+    let itemsFound = 0;
+    let updatedItems = 0;
+    let failed = 0;
+    let totalResponseTime = 0;
+
+    for (const url of this.detailUrls()) {
+      signal?.throwIfAborted();
+      try {
+        const response = await this.fetchWithRetry(url, undefined, signal);
+        requests += 1;
+        pages += 1;
+        totalResponseTime += response.responseTimeMs;
+        const parsed = this.parseResponse(response);
+        itemsFound += parsed.length;
+        for (const item of parsed) {
+          const event = Object.values(UNIVERSITY_EVENTS).find((candidate) => candidate.sourceUrl === item.sourceId);
+          if (!event || item.source !== this.id || !item.imageUrl) continue;
+          signal?.throwIfAborted();
+          await db.update(hackathons)
+            .set({ imageUrl: item.imageUrl, updatedAt: new Date() })
+            .where(and(eq(hackathons.source, this.id), eq(hackathons.sourceId, event.sourceUrl)));
+          updatedItems += 1;
+        }
+      } catch (error: unknown) {
+        if (signal?.aborted) throw error;
+        failed += 1;
+        console.error(JSON.stringify({ event: 'crawler_detail_fetch_failed', source: this.id }));
+      }
+      await this.delay(this.config.delayMs, signal);
+    }
+
+    return {
+      source: this.id, pages, itemsFound, newItems: 0, updatedItems, duplicates: 0, failed,
+      durationMs: Date.now() - startedAt, requests,
+      averageResponseTimeMs: requests > 0 ? Math.round(totalResponseTime / requests) : 0,
+      accepted: updatedItems, rejected: failed, invalidPages: 0, parserErrors: 0,
+      qualityScore: itemsFound > 0 ? Math.round((updatedItems / itemsFound) * 100) : 0,
+    };
+  }
+
   protected override createRawHackathons(payload: unknown): ReturnType<BaseAdapter['createRawHackathons']> {
     if (typeof payload !== 'string') {
       return [];
@@ -70,17 +118,17 @@ export class UniversityAdapter extends BaseAdapter {
     const ogTitle = $('meta[property="og:title"]').attr('content')?.trim() || '';
     const ogDescription = $('meta[property="og:description"]').attr('content')?.trim() || '';
     const ogImage = $('meta[property="og:image"]').attr('content')?.trim() || undefined;
-    const detailMatch = Object.values(UNIVERSITY_EVENTS).find((event) => canonical === event.sourceUrl || ogTitle === event.title || ogTitle.startsWith('Cornell University '));
+    const detailMatch = Object.values(UNIVERSITY_EVENTS).find((event) => canonical === event.sourceUrl || ogTitle === event.title);
 
     if (detailMatch) {
       return [
         {
-          title: ogTitle || detailMatch.title,
+          title: detailMatch.title,
           description: ogDescription || $('body').text().replace(/\s+/g, ' ').trim().slice(0, 500),
-          sourceUrl: canonical || detailMatch.sourceUrl,
-          sourceId: canonical || detailMatch.sourceUrl,
+          sourceUrl: detailMatch.sourceUrl,
+          sourceId: detailMatch.sourceUrl,
           source: 'university',
-          imageUrl: ogImage,
+          imageUrl: normalizeArtworkUrl(ogImage),
           rawData: {
             html: payload.slice(0, 3000),
             title: ogTitle || detailMatch.title,
@@ -120,7 +168,7 @@ export class UniversityAdapter extends BaseAdapter {
         sourceUrl: event.sourceUrl,
         sourceId: event.sourceUrl,
         source: 'university',
-        imageUrl: image.attr('src')?.trim() || image.attr('data-src')?.trim() || undefined,
+        imageUrl: selectCardArtwork(item, image),
         startDate: dates?.startDate,
         endDate: dates?.endDate,
         locationText: locationText || undefined,
@@ -134,6 +182,56 @@ export class UniversityAdapter extends BaseAdapter {
 
     return items;
   }
+}
+
+
+function normalizeArtworkUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value, 'https://hackathon.cornell.edu');
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isWixLowQualityImage(value: string): boolean {
+  if (!/wixstatic\\.com|wixmp\\.com/i.test(value)) return false;
+  let path = value;
+  try { path = decodeURIComponent(value); } catch { /* keep original URL */ }
+  const dimensions = path.match(/(?:^|[,/_])w_(\\d+)[,/_].*?h_(\\d+)/i);
+  if (dimensions && Number(dimensions[1]) <= 128 && Number(dimensions[2]) <= 80) return true;
+  return /blur_\\d+/i.test(path) && /w_\\d+.*h_\\d+/i.test(path);
+}
+
+function selectCardArtwork(item: cheerio.Cheerio<any>, image: cheerio.Cheerio<any>): string | undefined {
+  const candidates: Array<{ url: string; score: number }> = [];
+  const add = (raw: string | undefined, descriptor = '') => {
+    if (!raw) return;
+    const url = normalizeArtworkUrl(raw.trim());
+    if (!url || isWixLowQualityImage(url)) return;
+    const dimensions = url.match(/(?:^|[,/_])w_(\\d+)[,/_].*?h_(\\d+)/i);
+    const width = dimensions ? Number(dimensions[1]) : Number(descriptor.match(/(\\d+)w/)?.[1] ?? 0);
+    const height = dimensions ? Number(dimensions[2]) : 1;
+    candidates.push({ url, score: width * height });
+  };
+
+  item.find('img').each((_, element) => {
+    const node = cheerio.load(element)('img');
+    add(node.attr('src'));
+    add(node.attr('data-src'));
+    for (const attribute of ['srcset', 'data-srcset']) {
+      const srcset = node.attr(attribute);
+      if (!srcset) continue;
+      for (const entry of srcset.split(',')) {
+        const [url, descriptor] = entry.trim().split(/\\s+/, 2);
+        add(url, descriptor);
+      }
+    }
+  });
+  add(image.attr('src'));
+  add(image.attr('data-src'));
+  return candidates.sort((a, b) => b.score - a.score)[0]?.url;
 }
 
 function normalizeKey(value: string): keyof typeof UNIVERSITY_EVENTS {
