@@ -139,6 +139,22 @@ describe("community pages", () => {
     expect(screen.queryByText(/No Fellowship points yet/i)).not.toBeInTheDocument();
   });
 
+  it("left-aligns the Fellowship leaderboard introduction", () => {
+    renderWithRouter(<Leaderboard />);
+
+    const label = screen.getByText("HackRadar Fellowship", {
+      selector: "div",
+    });
+    const intro = label.parentElement as HTMLElement;
+
+    expect(intro).toHaveClass("text-left");
+    expect(intro).not.toHaveClass("text-center");
+    expect(intro).not.toHaveClass("mx-auto");
+    expect(
+      within(intro).getByRole("heading", { name: "Fellowship leaderboard" }),
+    ).toBeInTheDocument();
+  });
+
   it("renders empty leaderboard state", () => {
     renderWithRouter(<Leaderboard />);
 

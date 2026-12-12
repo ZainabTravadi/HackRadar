@@ -20,13 +20,13 @@ if (!process.env.HACKRADAR_STATUS_TEST_CHILD) {
 async function run() {
   const now = Date.now();
   const days = (n: number) => new Date(now + n * 86_400_000);
-  const row = (slug: string, deadline: Date | null, status: Hackathon['status'], mode: Hackathon['mode'] = 'online') => ({
+  const row = (slug: string, deadline: Date | null, status: Hackathon['status'], mode: Hackathon['mode'] = 'online', endDate: Date | null = null) => ({
     id: slug, sourceId: slug, slug, title: slug, source: 'devpost', sourceUrl: `https://example.com/${slug}`, status, mode,
-    registrationDeadline: deadline, submissionDeadline: null, endDate: null, updatedAt: days(-1), scrapedAt: days(-1),
+    registrationDeadline: deadline, submissionDeadline: null, endDate, updatedAt: days(-1), scrapedAt: days(-1),
     description: '', imageUrl: null, countryCode: null, prizeDescription: null, prizePool: null, themes: [], organizerName: null,
     startDate: null, eligibility: 'unknown', location: null, prizeType: 'unknown', participantCount: null, canonicalId: null, isDuplicate: false, rawData: null,
   } as Hackathon);
-  const rows = [row('active', days(10), 'ended'), row('closing', days(1), 'open'), row('past', days(-1), 'open'), row('no-dates', null, 'ended'), row('hybrid-active', days(20), 'ended', 'hybrid')];
+  const rows = [row('active', days(10), 'ended'), row('closing', days(1), 'open'), row('past', days(-1), 'open', 'online', days(-1)), row('no-dates', null, 'ended'), row('hybrid-active', days(20), 'ended', 'hybrid')];
   rows[0].eligibility = 'student_only';
   rows[1].eligibility = 'invite_only';
   rows[0].location = 'Jaipur';
@@ -200,9 +200,40 @@ async function run() {
     result = await request('/api/hackathons?status=upcoming');
     const invalid = result.body.find((r: { slug: string }) => r.slug === 'invalid-date');
     assert.equal(invalid.status, 'upcoming'); assert.equal(invalid.registrationDeadline, null);
+
+    // Lifecycle regressions: closed participant deadlines must not hide ongoing events.
+    const registrationClosed = row('past-registration', days(-2), 'upcoming', 'online', days(6));
+    registrationClosed.themes = ['RegClosed'];
+    const submissionClosed = row('past-submission', null, 'upcoming', 'online', days(6));
+    submissionClosed.submissionDeadline = days(-2);
+    submissionClosed.themes = ['SubClosed'];
+    rows.push(registrationClosed, submissionClosed);
+    rows.find((item) => item.slug === 'past')!.themes = ['EndedOnly'];
+
+    result = await request('/api/hackathons');
+    const ongoing = result.body.filter((r: { slug: string }) => ['past-registration', 'past-submission'].includes(r.slug));
+    assert.deepEqual(
+      ongoing.map((r: { slug: string; status: string }) => [r.slug, r.status]),
+      [['past-registration', 'open'], ['past-submission', 'open']],
+    );
+    assert.ok(!result.body.some((r: { slug: string }) => r.slug === 'past'));
+    for (const slug of ['past-registration', 'past-submission']) {
+      const detail = await request(`/api/hackathons/${slug}`);
+      const listed = result.body.find((r: { slug: string }) => r.slug === slug);
+      assert.equal(detail.body.status, listed.status, `${slug} detail must match the list`);
+    }
+    result = await request('/api/hackathons?status=ended');
+    assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['past']);
+    result = await request('/api/hackathons?status=open');
+    assert.ok(result.body.some((r: { slug: string }) => r.slug === 'past-registration'));
+    assert.ok(result.body.some((r: { slug: string }) => r.slug === 'past-submission'));
+    let options = await request('/api/hackathons/options');
+    assert.deepEqual(options.body.themes, ['RegClosed', 'SubClosed']);
+    options = await request('/api/hackathons/options?status=ended');
+    assert.deepEqual(options.body.themes, ['EndedOnly']);
   } finally { await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve())); }
 
-  // Preserve the existing deadline precedence and boundaries, including offset dates.
+  // Lifecycle boundaries: only a past event end date ends an event, including offset dates.
   const RealDate = Date; const fixed = Date.parse('2030-01-01T00:00:00Z');
   class FixedDate extends RealDate { constructor(value?: string | number) { super(value === undefined ? fixed : value); } static now() { return fixed; } }
   globalThis.Date = FixedDate as DateConstructor;
@@ -210,11 +241,16 @@ async function run() {
     assert.equal(computeHackathonStatus({}), 'upcoming');
     assert.equal(computeHackathonStatus({ registrationDeadline: 'invalid', eventEndDate: null }), 'upcoming');
     assert.equal(computeHackathonStatus({ registrationDeadline: 'invalid', submissionDeadline: '2030-01-05T00:00:00Z' }), 'open');
-    assert.equal(computeHackathonStatus({ registrationDeadline: '2029-12-31T23:59:59.999Z', eventEndDate: '2030-01-10T00:00:00Z' }), 'ended');
+    assert.equal(computeHackathonStatus({ registrationDeadline: '2029-12-31T23:59:59.999Z', eventEndDate: '2030-01-10T00:00:00Z' }), 'open');
+    assert.equal(computeHackathonStatus({ registrationDeadline: '2029-12-31T23:59:59.999Z' }), 'open');
+    assert.equal(computeHackathonStatus({ eventEndDate: '2029-12-31T23:59:59.999Z' }), 'ended');
+    assert.equal(computeHackathonStatus({ eventEndDate: '2029-12-31T05:30:00+05:30' }), 'ended');
+    assert.equal(computeHackathonStatus({ eventEndDate: 'invalid' }), 'upcoming');
     assert.equal(computeHackathonStatus({ registrationDeadline: '2030-01-01T05:30:00+05:30' }), 'closing_soon');
     assert.equal(computeHackathonStatus({ registrationDeadline: '2030-01-04T00:00:00Z' }), 'closing_soon');
     assert.equal(computeHackathonStatus({ registrationDeadline: '2030-01-04T00:00:00.001Z' }), 'open');
     assert.equal(computeHackathonStatus({ eventEndDate: '2030-01-02T00:00:00Z' }), 'closing_soon');
+    assert.equal(computeHackathonStatus({ startDate: '2030-01-05T00:00:00Z' }), 'upcoming');
   } finally { globalThis.Date = RealDate; }
   console.log('Computed status endpoint and date behavior tests passed');
 }
