@@ -128,6 +128,21 @@ async function run() {
     assert.equal(refreshedRow.eligibility, 'regional');
     assert.equal(refreshedRow.countryCode, 'CA');
     assert.equal(refreshedRow.imageUrl, 'https://curated.example/image.png');
+
+    // A valid upstream thumbnail fills a previously empty image column.
+    const imageKey = JSON.stringify(['devpost', 'thumbnail-refresh']);
+    const imageSource = raw('thumbnail-refresh');
+    await adapter.persistFixture(normalize(imageSource), undefined, imageSource);
+    assert.equal(rows.get(imageKey)?.imageUrl, null);
+    const thumbnail = 'https://cdn.example.com/devpost/thumbnail-refresh.jpg';
+    const imageUpdate = { ...imageSource, imageUrl: thumbnail };
+    await adapter.persistFixture(normalize(imageUpdate), undefined, imageUpdate);
+    assert.equal(rows.get(imageKey)?.imageUrl, thumbnail);
+
+    // Missing/invalid source thumbnails are represented as undefined and must
+    // not erase an already valid image during a later listing refresh.
+    await adapter.persistFixture(normalize(imageSource), undefined, imageSource);
+    assert.equal(rows.get(imageKey)?.imageUrl, thumbnail);
     assert.equal(refreshedRow.slug, 'curated-slug');
     assert.equal(refreshedRow.canonicalId, '11111111-1111-4111-8111-111111111111');
     assert.equal(refreshedRow.isDuplicate, true);
