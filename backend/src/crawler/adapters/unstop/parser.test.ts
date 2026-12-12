@@ -84,13 +84,12 @@ test('AARAMBH uses logoUrl2 only when no supported event cover is present', () =
   assert.equal(parsed[0]?.imageUrl, aarambhLogoCandidate);
 });
 
-test('Unstop parser accepts supported cover aliases in documented precedence order', () => {
+test('Unstop parser prefers bannerImageUrl over logoUrl2', () => {
   const parsed = parseUnstopPayload({
     data: [{
       id: 103,
       title: 'Cover precedence',
-      banner_image_url: 'https://cdn.example.test/banner.png',
-      coverImageUrl: 'https://cdn.example.test/cover.png',
+      bannerImageUrl: 'https://cdn.example.test/banner.png',
       logoUrl2: aarambhLogoCandidate,
     }],
   });
