@@ -75,19 +75,34 @@ export class CrawlQueueService {
     return result[0]?.id || '';
   }
 
-  async getNextJob(): Promise<QueueJob | null> {
+  async claimNextJob(): Promise<QueueJob | null> {
     const now = new Date();
-    const job = await db.select()
-      .from(crawlQueue)
-      .where(and(
-        eq(crawlQueue.status, 'queued'),
-        lte(crawlQueue.scheduledAt, now)
-      ))
-      .orderBy(asc(crawlQueue.priority), asc(crawlQueue.scheduledAt))
-      .limit(1);
+    const result = await db.execute(sql`
+      WITH next_job AS (
+        SELECT id
+        FROM ${crawlQueue}
+        WHERE ${crawlQueue.status} = 'queued'
+          AND ${crawlQueue.scheduledAt} <= ${now}
+        ORDER BY ${crawlQueue.priority} ASC, ${crawlQueue.scheduledAt} ASC
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+      )
+      UPDATE ${crawlQueue}
+      SET status = 'processing',
+          started_at = ${now},
+          attempts = ${crawlQueue.attempts} + 1
+      FROM next_job
+      WHERE ${crawlQueue.id} = next_job.id
+      RETURNING ${crawlQueue}.*
+    `);
 
-    if (job.length === 0) return null;
-    return this.mapJob(job[0]);
+    const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? [];
+    if (rows.length === 0) return null;
+    return this.mapJob(rows[0] as typeof crawlQueue.$inferSelect);
+  }
+
+  async getNextJob(): Promise<QueueJob | null> {
+    return this.claimNextJob();
   }
 
   async getDueJobs(limit = 50): Promise<QueueJob[]> {

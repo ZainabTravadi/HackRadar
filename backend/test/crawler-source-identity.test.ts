@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { generateSlug } from '../src/pipeline/normalizer';
 import type { RawHackathon } from '../src/pipeline/normalizer';
 import type { NewHackathon } from '../src/db/schema';
 import { classifyCrawlResult } from '../src/crawler/core/crawlResultAggregation';
@@ -15,6 +16,19 @@ if (!process.env.HACKRADAR_IDENTITY_TEST_CHILD) {
 }
 
 async function run() {
+  const collisionSlugOne = generateSlug('Same event title', 'devpost', 'first-123456');
+  const collisionSlugTwo = generateSlug('Same event title', 'devpost', 'second-123456');
+  assert.notEqual(collisionSlugOne, collisionSlugTwo);
+  assert.equal(collisionSlugOne, generateSlug('Same event title', 'devpost', 'first-123456'));
+
+  const ordinarySlug = generateSlug('My Hackathon Event', 'devpost', 'event-987654');
+  assert.match(ordinarySlug, /^my-hackathon-event-devpost-987654-[a-f0-9]{10}$/);
+  assert.equal(ordinarySlug, generateSlug('My Hackathon Event', 'devpost', 'event-987654'));
+  assert.notEqual(
+    generateSlug('Same event title', 'devpost', '---'),
+    generateSlug('Same event title', 'devpost', '___'),
+  );
+
   const database = await import('../src/db');
   const rows = new Map<string, NewHackathon>();
   const dialect = new PgDialect();
@@ -133,6 +147,10 @@ async function run() {
     assert.equal(refreshedRow.isDuplicate, true);
     assert.equal(rows.get(JSON.stringify(['devpost', 'two'])), siblingSnapshot);
     assert.equal(rows.size, 2);
+
+    const eligibilitySource = { ...refreshedSource, eligibility: 'student_only' as const };
+    await adapter.persistFixture({ ...refreshed, eligibility: 'student_only' }, undefined, eligibilitySource);
+    assert.equal(rows.get(firstKey)?.eligibility, 'student_only');
 
     await adapter.persistFixture({ ...refreshed, description: undefined, title: 'Second refresh' });
     assert.equal(rows.get(firstKey)?.description, null);

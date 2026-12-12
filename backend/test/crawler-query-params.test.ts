@@ -5,6 +5,8 @@ import {
   CRAWLER_HISTORY_MAX_LIMIT,
   CRAWLER_METRICS_DEFAULT_HOURS,
   CRAWLER_METRICS_MAX_HOURS,
+  CRAWLER_METRICS_RAW_MAX_OFFSET,
+  parseNonNegativeBoundedInteger,
   parsePositiveBoundedNumber,
 } from '../src/utils/crawlerQueryParams';
 
@@ -53,5 +55,15 @@ assertInvalid('999999999999999999999999999999999999', 'limit', 100, 1_000, true)
 
 assert.equal(parsePositiveBoundedNumber(' 25 ', 'limit', 100, 1_000, true), 25);
 assert.equal(parsePositiveBoundedNumber(' 2.5 ', 'hours', 24, 720), 2.5);
+
+assert.equal(parseNonNegativeBoundedInteger(null, 'offset', 0, CRAWLER_METRICS_RAW_MAX_OFFSET), 0);
+assert.equal(parseNonNegativeBoundedInteger('0', 'offset', 0, CRAWLER_METRICS_RAW_MAX_OFFSET), 0);
+assert.equal(parseNonNegativeBoundedInteger('100000', 'offset', 0, CRAWLER_METRICS_RAW_MAX_OFFSET), 100_000);
+for (const value of ['-1', '1.5', '100001', '9007199254740992']) {
+  assert.throws(
+    () => parseNonNegativeBoundedInteger(value, 'offset', 0, CRAWLER_METRICS_RAW_MAX_OFFSET),
+    /Invalid offset parameter/,
+  );
+}
 
 console.log('Crawler query parameter validation tests passed');

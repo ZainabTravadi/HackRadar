@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 
 import Leaderboard from "@/pages/Leaderboard";
@@ -119,9 +119,39 @@ describe("community pages", () => {
     expect(
       screen.getAllByRole("link", { name: /@alpha/i }).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByText("+5", { selector: "div" })).toBeInTheDocument();
+    ["+5", "+15", "+30", "+50"].forEach((points) => {
+      expect(screen.getByText(points, { selector: "div" })).toBeInTheDocument();
+    });
+    const podium = screen.getByText("Top 3 podium").closest(".rounded-\\[1\\.75rem\\]");
+    expect(podium).not.toBeNull();
     expect(
-      screen.getByText(/Points are awarded for merged, difficulty-rated work/i),
+      within(podium as HTMLElement)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["@beta", "@alpha", "@gamma"]);
+    expect(
+      screen.getByText(/Points are awarded for merged upstream pull requests/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Every verified human contributor/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No Fellowship points yet/i)).not.toBeInTheDocument();
+  });
+
+  it("left-aligns the Fellowship leaderboard introduction", () => {
+    renderWithRouter(<Leaderboard />);
+
+    const label = screen.getByText("HackRadar Fellowship", {
+      selector: "div",
+    });
+    const intro = label.parentElement as HTMLElement;
+
+    expect(intro).toHaveClass("text-left");
+    expect(intro).not.toHaveClass("text-center");
+    expect(intro).not.toHaveClass("mx-auto");
+    expect(
+      within(intro).getByRole("heading", { name: "Fellowship leaderboard" }),
     ).toBeInTheDocument();
   });
 
@@ -129,13 +159,39 @@ describe("community pages", () => {
     renderWithRouter(<Leaderboard />);
 
     expect(screen.getByText(/No Fellowship points yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("renders leaderboard error state", () => {
+  it("renders leaderboard error state in the podium and full leaderboard", () => {
     leaderboardState.isError = true;
     renderWithRouter(<Leaderboard />);
 
-    expect(screen.getByText(/could not be loaded/i)).toBeInTheDocument();
+    expect(
+      screen.getByText("The top 3 podium could not be loaded right now."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("The leaderboard could not be loaded right now."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No Fellowship points yet/i)).not.toBeInTheDocument();
+  });
+
+  it("retries the leaderboard request from the podium error state", () => {
+    leaderboardState.isError = true;
+    renderWithRouter(<Leaderboard />);
+
+    // The podium renders before the full leaderboard.
+    const [podiumRetry, fullRetry] = screen.getAllByRole("button", {
+      name: "Try again",
+    });
+
+    fireEvent.click(podiumRetry);
+    expect(leaderboardState.refetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(fullRetry);
+    expect(leaderboardState.refetch).toHaveBeenCalledTimes(2);
   });
 
   it("renders leaderboard loading state", () => {
@@ -143,6 +199,17 @@ describe("community pages", () => {
     renderWithRouter(<Leaderboard />);
 
     expect(screen.getByText(/Fellowship leaderboard/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No Fellowship points yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Try again" }),
+    ).not.toBeInTheDocument();
+    const podium = screen.getByRole("status", {
+      name: "Loading leaderboard podium",
+    });
+
+    expect(podium.children).toHaveLength(3);
+    expect(podium.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0);
   });
 
   it("renders contributor cards and fellowship badge", () => {

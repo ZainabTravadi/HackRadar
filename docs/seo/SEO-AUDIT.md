@@ -8,13 +8,13 @@ Audit date: 2026-11-14. Official site URL supplied by the project owner: <https:
 - The checkout now uses the supplied Vercel origin for the canonical base, sitemap, robots directive, social previews, JSON-LD `WebSite` URL, and `.env.example`.
 - The Vite build now prerenders stable public routes into static HTML with route-specific titles, descriptions, canonicals, Open Graph metadata, Twitter cards, and page body content. This directly addresses the observed empty app-shell HTML and improves compatibility with social preview bots. Hackathon detail pages are data-dependent and remain client-rendered.
 - Vercel routing is explicit for the application routes; static assets and prerendered files take filesystem precedence. `public/404.html` is supplied for unknown paths. Verify deployed status behavior on a Vercel preview before promoting.
-- `sitemap.xml` contains only absolute HTTPS URLs on the supplied origin and the curated public routes. It excludes unknown/detail IDs. `robots.txt` allows crawlable public pages and points at that sitemap. There are no authenticated browser routes in the inspected app; contributor applications are public content and not a private account area.
+- `sitemap.xml` contains only absolute HTTPS URLs on the supplied origin and the curated public routes. It excludes unknown/detail IDs. `robots.txt` allows crawlable public pages and points at that sitemap. There are no authenticated browser routes in the inspected app; contributor onboarding is GitHub-first and does not submit an application through the frontend.
 - A factual `llms.txt` page describes product scope and links to public pages. This is optional machine-readable context, not a search submission or ranking mechanism.
 - Structured data is limited to the truthful `WebSite` entity. `SoftwareApplication`/`Organization`/`FAQPage` markup is not added: the current legal operator is not established, FAQs are not a supported Google FAQ rich-result target for this general service, and no ratings, reviews, price, or download claims exist.
 
 ## Route coverage
 
-Stable routes prerendered by `frontend/scripts/prerender.mjs`: `/`, `/hackathons`, five supported filter pages (`ai`, `web3`, `online`, `india`, `closing-soon`), `/about`, `/organizers`, `/transparency`, `/impact`, `/roadmap`, `/governance`, `/docs`, `/join`, `/contributors`, `/leaderboard`, `/submit`, `/api`, `/faq`, `/privacy`, and `/terms`.
+Stable routes prerendered by `frontend/scripts/prerender.mjs`: `/`, `/hackathons`, five supported filter pages (`ai`, `web3`, `online`, `india`, `closing-soon`), `/about`, `/organizers`, `/transparency`, `/docs`, `/join`, `/contributors`, `/leaderboard`, `/submit`, `/api`, `/faq`, `/privacy`, and `/terms`.
 
 Detail routes `/h/:slug` use event data loaded from the API and cannot be prerendered from the repository without a build-time production database dependency. Their route metadata is updated after JavaScript runs. Social crawlers that only read initial HTML will see the generic app-shell metadata on these detail URLs until a dynamic server render is added. Unknown filter values are client routes but are not in the sitemap.
 

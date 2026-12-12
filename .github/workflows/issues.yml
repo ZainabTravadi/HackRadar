@@ -15,7 +15,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: issue-automation-${{ github.event.issue.number }}
+  group: issue-automation-${{ github.event.comment.user.login || github.event.issue.user.login || github.event.issue.number }}
   cancel-in-progress: false
 
 jobs:

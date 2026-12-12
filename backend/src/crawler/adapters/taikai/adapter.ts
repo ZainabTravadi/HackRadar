@@ -146,7 +146,7 @@ export class TaikaiAdapter extends BaseAdapter {
             continue;
           }
 
-          const outcome = await this.persistListing(normalized, signal);
+          const outcome = await this.persistListing(normalized, signal, item);
           seen.add(identity);
           if (outcome === 'new') newItems += 1;
           else updatedItems += 1;

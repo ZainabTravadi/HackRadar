@@ -9,6 +9,7 @@ const GITHUB_GRAPHQL_BASE = process.env.GITHUB_GRAPHQL_URL || "https://api.githu
 const GITHUB_REPOSITORY = process.env.GITHUB_REPOSITORY || "";
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
 const GITHUB_TOKEN_SOURCE = process.env.GITHUB_TOKEN ? "GITHUB_TOKEN" : process.env.GH_TOKEN ? "GH_TOKEN" : "none";
+export const MAX_ACTIVE_ISSUE_ASSIGNMENTS = 5;
 
 const STOP_WORDS = new Set([
   "a",
@@ -539,9 +540,30 @@ async function assignIssue(issueNumber, assignee) {
   });
 }
 
+const KNOWN_AUTOMATION_ACCOUNTS = new Set([
+  "copilot",
+  "copilot-swe-agent",
+  "cursor",
+  "devin",
+  "openai-codex",
+  "chatgpt-codex",
+  "sweep",
+  "coderabbitai",
+  "dependabot",
+  "renovate",
+  "github-actions",
+]);
+
 function isBotUser(user) {
   if (!user) return false;
-  return Boolean(user.type === "Bot" || /(\[bot\])$/i.test(user.login || ""));
+
+  const login = String(user.login || "").trim().toLowerCase();
+
+  return Boolean(
+    user.type === "Bot" ||
+    /\[bot\]$/i.test(login) ||
+    KNOWN_AUTOMATION_ACCOUNTS.has(login)
+  );
 }
 
 async function handleIssueOpened(config, event, options = {}) {
@@ -574,15 +596,21 @@ async function handleIssueOpened(config, event, options = {}) {
     }
   }
 
-  if (isContribution) {
-    const openContributionIssues = await countOpenContributionIssuesByUser(issue.user.login, config);
-    if (openContributionIssues > 7) {
-      await addContributionLimitNotice(issue, issue.user.login, openContributionIssues);
-      return;
-    }
+  if (!isContribution || issue.user?.login?.toLowerCase() === config.maintainerIssueAuthor?.toLowerCase()) {
+    return;
   }
 
-  if (!options.skipAssignment && isContribution && issue.assignees?.length === 0) {
+  const openContributionIssues = await countOpenContributionIssuesByUser(issue.user.login, config);
+  if (openContributionIssues > 7) {
+    await addContributionLimitNotice(issue, issue.user.login, openContributionIssues);
+    return;
+  }
+
+  if (!options.skipAssignment && issue.assignees?.length === 0) {
+    if (!(await hasAssignmentSlot(issue.number, issue.user.login))) {
+      return;
+    }
+
     try {
       await assignIssue(issue.number, issue.user.login);
       console.log(`Assigned issue #${issue.number} to ${issue.user.login}`);
@@ -625,6 +653,10 @@ async function handleIssueClaim(config, event) {
     return;
   }
 
+  if (!(await hasAssignmentSlot(issue.number, comment.user.login))) {
+    return;
+  }
+
   try {
     await assignIssue(issue.number, comment.user.login);
     if (!issue.labels?.some((label) => (label.name || label) === "in progress")) {
@@ -640,6 +672,135 @@ async function handleIssueClaim(config, event) {
   } catch (error) {
     console.log(`Could not claim issue #${issue.number} for ${comment.user.login}: ${error.message}`);
   }
+}
+
+export function countActiveIssueAssignments(issues, login) {
+  const normalizedLogin = String(login || "").toLowerCase();
+  if (!normalizedLogin) {
+    return 0;
+  }
+
+  return issues.filter((issue) =>
+    issue.state === "open" &&
+    !issue.pull_request &&
+    (issue.assignees || []).some((assignee) => String(assignee.login || "").toLowerCase() === normalizedLogin),
+  ).length;
+}
+
+export async function listOpenAssignedIssues(login) {
+  const issues = await githubPaginate(
+    `/repos/${GITHUB_REPOSITORY}/issues?state=open&assignee=${encodeURIComponent(login)}`,
+  );
+  return issues.filter((issue) => issue.state === "open" && !issue.pull_request);
+}
+
+async function hasAssignmentSlot(issueNumber, login) {
+  const issues = await listOpenAssignedIssues(login);
+  if (countActiveIssueAssignments(issues, login) < MAX_ACTIVE_ISSUE_ASSIGNMENTS) {
+    return true;
+  }
+
+  await addAssignmentLimitNotice(issueNumber, login, false);
+  return false;
+}
+
+function assignmentLimitComment(login, removed, unableToVerify = false) {
+  const marker = "<!-- hackradar-active-assignment-limit -->";
+  const action = unableToVerify && !removed
+    ? "The workflow could not remove this assignment; please alert a maintainer."
+    : removed
+      ? "Your assignment to this issue has been removed."
+      : "This issue was not assigned to you.";
+  const reason = unableToVerify
+    ? `GitHub could not verify your active assignments, so the workflow removed this assignment as a precaution to avoid exceeding HackRadar's limit of ${MAX_ACTIVE_ISSUE_ASSIGNMENTS}.`
+    : `You've reached HackRadar's limit of ${MAX_ACTIVE_ISSUE_ASSIGNMENTS} active issue assignments. To keep contributions fair and give everyone an opportunity to participate, you can work on up to ${MAX_ACTIVE_ISSUE_ASSIGNMENTS} open issues at a time.`;
+  return `${marker}\nHey @${login}! ${reason} ${action} Once one of your existing assigned issues is closed or you're unassigned from it, you'll be able to claim another issue. Thanks for contributing to HackRadar!`;
+}
+
+async function addAssignmentLimitNotice(issueNumber, login, removed) {
+  const marker = "<!-- hackradar-active-assignment-limit -->";
+  if (!(await commentExists(issueNumber, marker))) {
+    await addIssueComment(issueNumber, assignmentLimitComment(login, removed));
+  }
+}
+
+export async function enforceActiveIssueAssignmentLimit({
+  issueNumber,
+  login,
+  fetchIssue,
+  listAssignedIssues,
+  removeAssignment,
+  addCommentOnce,
+}) {
+  const failClosed = async (reason, error) => {
+    const cleanupFailures = [];
+    let removed = false;
+    try {
+      await removeAssignment(issueNumber, login);
+      removed = true;
+    } catch (cleanupError) {
+      cleanupFailures.push(`assignment removal failed: ${cleanupError.message}`);
+    }
+    try {
+      await addCommentOnce(issueNumber, assignmentLimitComment(login, removed, true));
+    } catch (cleanupError) {
+      cleanupFailures.push(`notification failed: ${cleanupError.message}`);
+    }
+    const cleanupMessage = cleanupFailures.length > 0 ? `; ${cleanupFailures.join("; ")}` : "";
+    const removalStatus = removed ? "removed" : "could not remove";
+    throw new Error(`Could not verify ${reason} for @${login}; ${removalStatus} the triggering assignment as a precaution. ${error.message}${cleanupMessage}`);
+  };
+
+  let issue;
+  try {
+    issue = await fetchIssue(issueNumber);
+  } catch (error) {
+    await failClosed("the triggering issue", error);
+  }
+
+  const currentlyAssigned = issue?.state === "open" &&
+    !issue.pull_request &&
+    (issue.assignees || []).some((assignee) => String(assignee.login || "").toLowerCase() === login.toLowerCase());
+  if (!currentlyAssigned) {
+    return { status: "not-active" };
+  }
+
+  let count;
+  try {
+    count = countActiveIssueAssignments(await listAssignedIssues(login), login);
+  } catch (error) {
+    await failClosed("active assignments", error);
+  }
+
+  if (count <= MAX_ACTIVE_ISSUE_ASSIGNMENTS) {
+    return { status: "allowed", count };
+  }
+
+  await removeAssignment(issueNumber, login);
+  await addCommentOnce(issueNumber, assignmentLimitComment(login, true));
+  return { status: "removed", count };
+}
+
+async function handleIssueAssigned(event) {
+  const issue = event.issue;
+  const login = event.assignee?.login;
+  if (!issue || issue.pull_request || !login) {
+    return;
+  }
+
+  await enforceActiveIssueAssignmentLimit({
+    issueNumber: issue.number,
+    login,
+    fetchIssue: fetchIssueDetails,
+    listAssignedIssues: listOpenAssignedIssues,
+    removeAssignment: async (number, assignee) => removeIssueAssignees(number, [assignee]),
+    addCommentOnce: async (number, body) => {
+      const marker = "<!-- hackradar-active-assignment-limit -->";
+      if (!(await commentExists(number, marker))) {
+        await addIssueComment(number, body);
+      }
+    },
+  });
 }
 
 async function countOpenContributionIssuesByUser(login, config) {
@@ -701,18 +862,30 @@ async function fetchIssueDetails(issueNumber) {
 }
 
 async function pickPrimaryLinkedIssue(issueNumbers) {
-  for (const issueNumber of issueNumbers) {
+  const qualifyingIssues = [];
+
+  // Deterministic policy: choose the lowest-numbered qualifying issue.
+  for (const issueNumber of [...new Set(issueNumbers)].sort((a, b) => a - b)) {
     try {
       const issue = await fetchIssueDetails(issueNumber);
-      if (issue && !issue.pull_request && issueLooksLikeHackRadarContribution(issue)) {
-        return issue;
+
+      if (
+        issue &&
+        !issue.pull_request &&
+        issueLooksLikeHackRadarContribution(issue)
+      ) {
+        qualifyingIssues.push(issue);
       }
     } catch (error) {
-      console.log(`Could not load linked issue #${issueNumber}: ${error.message}`);
+      if (error?.status === 404) {
+        console.log(`Linked issue #${issueNumber} was not found; skipping it.`);
+        continue;
+      }
+      throw error;
     }
   }
 
-  return null;
+  return qualifyingIssues.sort((a, b) => a.number - b.number)[0] || null;
 }
 
 async function sendContributionToBackend(payload) {
@@ -720,73 +893,109 @@ async function sendContributionToBackend(payload) {
   const secret = (process.env.HACKRADAR_INTERNAL_SECRET || process.env.INTERNAL_SECRET || "").trim();
 
   if (!baseUrl || !secret) {
-    console.log("Fellowship contribution sync skipped because BACKEND URL or internal secret is missing.");
-    return;
+    throw new Error("HACKRADAR_BACKEND_URL and HACKRADAR_INTERNAL_SECRET are required.");
   }
 
-  try {
-    const response = await fetch(`${baseUrl}/internal/fellowship/contributions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${secret}`,
-      },
-      body: JSON.stringify(payload),
-    });
+  const response = await fetch(`${baseUrl}/internal/fellowship/contributions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${secret}`,
+    },
+    body: JSON.stringify(payload),
+  });
 
-    const text = await response.text();
-    const parsed = text ? safeJsonParse(text) : {};
-    if (!response.ok) {
-      console.log(`Fellowship contribution sync failed: ${response.status} ${parsed?.error || text || response.statusText}`);
-      return;
-    }
+  const responseText = await response.text();
+  const parsed = responseText ? safeJsonParse(responseText) : {};
 
-    if (parsed?.duplicate) {
-      console.log(`Fellowship contribution sync skipped duplicate PR #${payload.prNumber}.`);
-      return;
-    }
-
-    console.log(`Recorded fellowship contribution for PR #${payload.prNumber}.`);
-  } catch (error) {
-    console.log(`Fellowship contribution sync error: ${error.message}`);
+  if (!response.ok) {
+    throw new Error(
+      `Contribution sync failed for PR #${payload.prNumber}: ${response.status} ${parsed?.error || responseText || response.statusText}`
+    );
   }
+
+  if (parsed?.recorded === false && !parsed?.duplicate) {
+    throw new Error(
+      `Contribution rejected for PR #${payload.prNumber}: ${parsed?.reason || "Unknown backend reason"}`
+    );
+  }
+
+  if (parsed?.duplicate) {
+    console.log(`Contribution already recorded for PR #${payload.prNumber}.`);
+    return { success: true, duplicate: true };
+  }
+
+  console.log(`Recorded contribution for PR #${payload.prNumber}.`);
+  return { success: true, duplicate: false };
 }
 
-async function handleFellowshipContributionRecord(config, event) {
-  const pr = event.pull_request;
-  if (!pr || !pr.merged || isBotUser(pr.user)) {
+async function recordOneMergedPullRequest(pr) {
+  if (!pr || !pr.merged_at || isBotUser(pr.user)) {
     return;
   }
 
-  const body = String(pr.body || "");
-  const linkedIssueNumbers = extractLinkedIssueNumbers(body);
-  if (linkedIssueNumbers.length === 0) {
-    return;
-  }
+  const linkedIssueNumbers = extractLinkedIssueNumbers(String(pr.body || ""));
+  const primaryIssue = linkedIssueNumbers.length > 0
+    ? await pickPrimaryLinkedIssue(linkedIssueNumbers)
+    : null;
 
-  const primaryIssue = await pickPrimaryLinkedIssue(linkedIssueNumbers);
-  if (!primaryIssue) {
-    return;
-  }
-
-  const issueLabels = (primaryIssue.labels || []).map((label) => label.name || label);
-  if (!issueLooksLikeHackRadarContribution(primaryIssue)) {
-    return;
-  }
+  const issueLabels = primaryIssue
+    ? (primaryIssue.labels || []).map((label) => label.name || label)
+    : [];
 
   await sendContributionToBackend({
     repository: GITHUB_REPOSITORY,
     prNumber: pr.number,
     prUrl: pr.html_url,
     githubUsername: pr.user?.login,
-    issueNumber: primaryIssue.number,
+    issueNumber: primaryIssue?.number ?? null,
     linkedIssueNumbers,
     issueLabels,
-    issueBody: primaryIssue.body || "",
-    mergedAt: pr.merged_at || pr.closed_at || new Date().toISOString(),
+    issueBody: primaryIssue?.body || "",
+    mergedAt: pr.merged_at,
     additions: pr.additions ?? 0,
     deletions: pr.deletions ?? 0,
   });
+}
+
+async function handleFellowshipContributionRecord(config, event) {
+  await recordOneMergedPullRequest(event.pull_request);
+}
+
+async function backfillFellowshipContributions() {
+  if (!GITHUB_REPOSITORY) {
+    throw new Error("GITHUB_REPOSITORY is required for historical backfill");
+  }
+
+  console.log(`Starting merged PR backfill for ${GITHUB_REPOSITORY}...`);
+
+  const closedPullRequests = await githubPaginate(
+    `/repos/${GITHUB_REPOSITORY}/pulls?state=closed&sort=created&direction=asc`
+  );
+
+  let mergedCount = 0;
+
+  for (const listedPr of closedPullRequests) {
+    if (!listedPr.merged_at || isBotUser(listedPr.user)) {
+      continue;
+    }
+
+    const pr = await githubRequest(
+      "GET",
+      `/repos/${GITHUB_REPOSITORY}/pulls/${listedPr.number}`
+    );
+
+    if (!pr.merged_at) {
+      continue;
+    }
+
+    await recordOneMergedPullRequest(pr);
+    mergedCount += 1;
+
+    console.log(`Backfill processed merged PR #${pr.number}`);
+  }
+
+  console.log(`Backfill complete. Processed ${mergedCount} merged human PRs.`);
 }
 
 async function handleDuplicateDetection(config, event) {
@@ -959,7 +1168,7 @@ async function handleOwnershipExpiry(config) {
 async function main() {
   const command = process.argv[2];
   const config = await loadContributorConfig();
-  const event = await readEvent();
+  const event = command === "backfill-fellowship" ? null : await readEvent();
 
   switch (command) {
     case "ensure-labels":
@@ -974,12 +1183,18 @@ async function main() {
     case "issue-claimed":
       await handleIssueClaim(config, event);
       break;
+    case "issue-assigned":
+      await handleIssueAssigned(event);
+      break;
     case "pr-labels":
       await ensureLabels(config);
       await handlePrLabelInheritance(config, event);
       break;
     case "record-fellowship":
       await handleFellowshipContributionRecord(config, event);
+      break;
+    case "backfill-fellowship":
+      await backfillFellowshipContributions();
       break;
     case "expire-ownership":
       await ensureLabels(config);

@@ -7,7 +7,7 @@
 
 ## 1. Executive summary
 
-HackRadar has no user accounts, marketing list, analytics SDK, mounted tracking cookie, or stored contact/feedback form. Its main personal-data path is a private contributor application at `/join`, stored in PostgreSQL and copied in a notification email to the configured mailbox if SMTP is configured. New applications request email, optional GitHub username, contribution selections and free text; they do not ask name, age/DOB, school, LinkedIn or personal website. A linked Fellowship ledger exposes GitHub usernames and contribution attribution publicly. The backend stores keyed HMAC IP hashes for shared rate limiting. Google Fonts has been removed in favor of system fonts. Hosting, mail, database, backup and crawler providers can process technical/request data; their actual settings remain unverified.
+HackRadar has no user accounts, marketing list, analytics SDK, mounted tracking cookie, or stored contact/feedback form. Contributor onboarding at `/join` is now GitHub-first and does not collect application fields. Historical private contributor applications may remain in PostgreSQL and legacy SMTP notification records; they are not collected by the current flow. A linked Fellowship ledger exposes GitHub usernames and contribution attribution publicly. The backend stores keyed HMAC IP hashes for shared rate limiting. Google Fonts has been removed in favor of system fonts. Hosting, mail, database, backup and crawler providers can process technical/request data; their actual settings remain unverified.
 
 The repository now has a conclusion-date schema and maintainer-controlled conclusion operation, plus a bounded retention command that remains DRY RUN unless the deletion, integration-test and founder-review-decision flags and `--apply` are all present. No disposable PostgreSQL integration test or founder approval after documented review is evidenced, and the migrations/scheduler are not active. Source interval defaults are disabled and runtime requires an explicit source allowlist; no source is cleared for use. Provider settings remain unverified.
 
@@ -21,9 +21,9 @@ Repository configuration documents Vercel frontend and Heroku backend, Node 22, 
 
 ## 3. Actual personal-data inventory
 
-The `/join` form collects `email`, optional `github_username`, contribution areas/types, experience, availability, motivation and required privacy acknowledgement. It does not request name, LinkedIn, website, age, DOB or school. The API validates the payload; accepted fields plus `privacy_consent_at`, `privacy_policy_version`, `status`, `created_at`, and `updated_at` are stored in `initiative_applications`. Legacy name/profile columns remain for existing data.
+The current `/join` page collects no contributor application fields. It links to GitHub issues, repository guidelines and pull-request onboarding. Legacy `initiative_applications` records may retain historical fields and are governed by the retention process; they are not collected by the current flow.
 
-All submitted application fields are included in a transactional SMTP notification to the configured recipient. The application is not returned by public endpoints and is not shown on the public site. Linked `fellowship_contributions` include a GitHub username and PR/issue attribution and are used for a public leaderboard/profile. Deleting an application cascades to this ledger, so attribution requests require review.
+Historical submitted application fields may have been included in transactional SMTP notifications to the configured recipient. Legacy applications are not returned by public endpoints and are not shown on the public site. Linked `fellowship_contributions` include a GitHub username and PR/issue attribution and are used for a public leaderboard/profile. Deleting an application cascades to this ledger, so attribution requests require review.
 
 The rate limiter stores HMAC-SHA256 hashes of request IP plus bucket and window counters in PostgreSQL, not raw IP in that table. Hosting logs may still handle raw IP/request metadata. See [`DATA-INVENTORY.md`](./DATA-INVENTORY.md) for exact table and field inventory.
 
@@ -72,7 +72,7 @@ Official source links, access date, phase analysis, and review questions are in 
 
 ## 10. Children
 
-Students, including minors, may use the product. No age or date-of-birth is requested; no age gate or age verification exists. The contributor form collects contact data and does not establish applicant age. Avoid collecting age by default. Decide with founder-managed review whether to accept under-18 contributor applications and prepare safeguards before child-data provisions commence on 13 May 2027.
+Students, including minors, may use the product. No age or date-of-birth is requested; no age gate or age verification exists. The current contributor flow does not collect contact data and does not establish applicant age. Avoid collecting age by default. Founder-managed review should assess any future application collection before child-data provisions commence on 13 May 2027.
 
 ## 11. Open-source licensing
 
@@ -113,7 +113,7 @@ No deployment or push occurred. Operator must identify Vercel/Heroku/PostgreSQL/
 - Define what “relevant initiative concludes” means and how the date is recorded; approve manual or automated deletion ownership.
 - Resolve founder's 90-day application, 30-day log and 90-day backup targets against future DPDP one-year retention provisions and legal/operational exceptions.
 - Confirm legal identity and contact disclosure/grievance role for an individual operator.
-- Decide how to handle contributor applications from under-18 users.
+- Decide how to handle any future contributor application collection from under-18 users.
 - Identify actual providers, regions, SMTP recipient, log/backup retention and scheduler/source enablement.
 - Review each crawler's legal/contractual access and display rights; disable uncertain sources until cleared.
 - Complete a founder-led, documented review of copyright, privacy, accuracy, and potential statutory notice handling, including current IT Rules timelines if applicable; record uncertainty and conservative operational choices.
@@ -130,7 +130,7 @@ See [`LEGAL-PUBLICATION-CHECKLIST.md`](./LEGAL-PUBLICATION-CHECKLIST.md) for sta
 
 This addendum supersedes any earlier statements above about the current application fields, conclusion-date schema, retention implementation, raw crawler storage, User-Agent, child collection, logs, and present test results.
 
-- New contributor applications no longer request a name, LinkedIn URL, or website URL. Existing legacy values are preserved. Current fields and exact tables are in `DATA-INVENTORY.md` and `RETENTION-IMPLEMENTATION.md`.
+- Current contributor onboarding collects no application fields. Existing legacy values are preserved. Current fields and exact tables are in `DATA-INVENTORY.md` and `RETENTION-IMPLEMENTATION.md`.
 - Migrations `0006_retention_foundation.sql` and `0007_retention_constraints.sql` add a maintainer-recorded initiative conclusion date, non-null application relationship, state checks and retention hold. The protected conclusion operation uses a separate `HACKRADAR_MAINTAINER_SECRET`; cleanup is a dry-run-first CLI requiring both `--apply` and `RETENTION_DELETE_ENABLED=true`. The migrations were not applied, PostgreSQL integration was not available, and no scheduler/deletion was activated.
 - New normalized crawler rows set `hackathons.raw_data` to NULL after in-memory parse/quality checks; new `raw_crawls` rows omit response bodies and headers. Existing raw crawl and listing data remain. Adapters use `HackRadarBot/1.0`. The empty-by-default `CRAWLER_APPROVED_SOURCES` allowlist and hard denylist gate all sources; no production config/DB row was changed. No source is cleared for reuse; see the source register/assessment.
 - Application and SMTP failure logs now emit fixed event names without error payloads. Provider/router/DB logs are external and unverified.

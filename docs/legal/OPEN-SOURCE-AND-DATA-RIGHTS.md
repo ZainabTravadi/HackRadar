@@ -28,6 +28,6 @@ The prospective rule is documented in CONTRIBUTING and the PR template. Obtain a
 
 ## Submission treatment
 
-The `/join` form is private and does not transfer ownership. Repository code contributions become public through GitHub and may be covered by a project license only after rights are confirmed. Hackathon listings and public-source material remain subject to their respective owners' rights and source terms.
+The `/join` page is GitHub-first and does not collect or transfer ownership of a contributor application. Repository code contributions become public through GitHub and may be covered by a project license only after rights are confirmed. Hackathon listings and public-source material remain subject to their respective owners' rights and source terms.
 
 Status: **Scoped MIT license is present. Historical code permission, founder ownership confirmation, full asset provenance and dependency notice review remain unresolved; no repository-wide rights guarantee is made.**
