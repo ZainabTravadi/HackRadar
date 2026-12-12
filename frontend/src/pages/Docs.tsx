@@ -20,7 +20,9 @@ export default function Docs() {
         <div className="absolute inset-0 radar-grid opacity-[0.18]" aria-hidden />
         <div className="container relative">
           <div className="mx-auto max-w-6xl">
+            <div className="mx-auto max-w-5xl">
             <SectionHeader className="mx-0 max-w-2xl text-left" eyebrow="Docs" title="Developers & Documentation" subtitle="Resources for integrators, contributors, and maintainers." />
+            </div>
 
             <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
               {docs.map((d) => (
