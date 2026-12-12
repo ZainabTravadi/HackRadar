@@ -3,7 +3,7 @@ import type { ComponentType, SVGProps } from "react";
 import { Layout } from "@/components/Layout";
 import { Badge } from "@/components/ui/badge";
 import SectionHeader from "@/components/ui/SectionHeader";
-import { Globe, Settings, Search, Columns, Layers, Database, Server, Monitor, ArrowRight } from "lucide-react";
+import { Globe, Settings, Search, Columns, Layers, Database, Server, Monitor, ArrowRight, type LucideIcon } from "lucide-react";
 
 const ADAPTERS = [
   "devpost",
@@ -117,11 +117,11 @@ export default function Transparency() {
             <div className="pointer-events-none absolute left-0 top-0 h-full w-12 rounded-l-[2rem] bg-gradient-to-r from-background/90 to-transparent" aria-hidden />
           </div>
 
-          <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <InfoCard title="Source attribution" desc="Official source pages remain the authority. Each listing links to the original event page." />
-            <InfoCard title="Normalization" desc="Different platforms are mapped into a common structure so the UI can present consistent fields." />
-            <InfoCard title="Deduplication" desc="Duplicate discoveries are consolidated into unique event records using heuristics." />
-            <InfoCard title="Data storage" desc="Normalized records are stored in PostgreSQL and served via the public API." />
+          <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2">
+            <InfoCard icon={Globe} title="Source attribution" desc="Official source pages remain the authority. Each listing links to the original event page." />
+            <InfoCard icon={Columns} title="Normalization" desc="Different platforms are mapped into a common structure so the UI can present consistent fields." />
+            <InfoCard icon={Layers} title="Deduplication" desc="Duplicate discoveries are consolidated into unique event records using heuristics." />
+            <InfoCard icon={Database} title="Data storage" desc="Normalized records are stored in PostgreSQL and served via the public API." />
           </div>
 
           <div className="mt-12">
@@ -149,9 +149,18 @@ export default function Transparency() {
   );
 }
 
-const InfoCard = ({ title, desc }: { title: string; desc: string }) => (
-  <div className="hover-lift rounded-[1.5rem] border border-border/70 bg-card/90 p-6 shadow-card">
-    <h4 className="text-sm font-semibold uppercase tracking-[0.24em] text-muted-foreground">{title}</h4>
-    <p className="mt-3 text-sm leading-7 text-muted-foreground">{desc}</p>
-  </div>
-);
+function InfoCard({ icon: Icon, title, desc }: { icon: LucideIcon; title: string; desc: string }) {
+  return (
+    <article className="min-w-0 rounded-[1.5rem] border border-border/70 bg-card/90 p-5 shadow-card sm:p-6">
+      <div className="flex items-start gap-4">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden="true">
+          <Icon className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-base font-semibold tracking-tight text-card-foreground">{title}</h3>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">{desc}</p>
+        </div>
+      </div>
+    </article>
+  );
+}
