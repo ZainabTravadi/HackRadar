@@ -251,7 +251,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
            OR (d.deadline_at = $8::timestamptz AND h.id::text > $9::text)
            OR (d.deadline_at = $8::timestamptz AND h.id::text = $9::text AND d.deadline_kind > $10::text)
          )
-         ORDER BY d.deadline_at ASC, h.id ASC, d.deadline_kind ASC LIMIT $11`,
+         ORDER BY d.deadline_at ASC, h.id::text ASC, d.deadline_kind ASC LIMIT $11`,
           [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status,
             cursor?.deadline_at ?? null, cursor?.id ?? null, cursor?.deadline_kind ?? null, limit],
         );
