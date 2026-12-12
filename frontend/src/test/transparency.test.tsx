@@ -49,3 +49,15 @@ test('process cards preserve copy and use a balanced responsive layout', () => {
     expect(card).toHaveClass("min-w-0");
   });
 });
+
+test("does not reintroduce the removed transparency hero", () => {
+  render(
+    <MemoryRouter>
+      <Transparency />
+    </MemoryRouter>,
+  );
+
+  expect(screen.queryByRole("heading", { name: "Built in the open" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Transparency", { selector: "div" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Pipeline visualization" })).toBeInTheDocument();
+});
