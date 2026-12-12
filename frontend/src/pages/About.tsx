@@ -47,6 +47,7 @@ export default function About() {
         <div className="absolute inset-0 radar-grid opacity-[0.18]" aria-hidden />
         <div className="container relative">
           <div className="mx-auto max-w-6xl">
+            <div className="mx-auto max-w-5xl">
             <SectionHeader
               className="mx-0 max-w-2xl text-left"
               eyebrow="About HackRadar"
@@ -54,6 +55,7 @@ export default function About() {
               subtitle="A visual story about the problem, the system, and the people who help keep the radar sharp."
               center={false}
             />
+            </div>
 
             <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
               {sections.map((item) => (
