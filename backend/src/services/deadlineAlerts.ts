@@ -1,6 +1,31 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { getPool } from '../db';
+import { hackathonStatusSql } from '../pipeline/status';
 import { sendSmtpMail } from './smtp';
+
+const pgDialect = new PgDialect();
+
+/**
+ * Lifecycle status for alert filtering, computed from dates at `now` with the
+ * same rule the public API uses (`hackathonStatusSql`). The stored
+ * `hackathons.status` column is never read, so a deadline that passed after the
+ * last crawl cannot leave the filter stale. Placeholders are renumbered so the
+ * returned SQL can sit inside a query whose first parameter is `firstParam`.
+ */
+export function renderAlertLifecycleStatus(now: Date, firstParam: number): { sql: string; params: unknown[] } {
+  const rendered = pgDialect.sqlToQuery(hackathonStatusSql({
+    registrationDeadline: sql.raw('h.registration_deadline'),
+    submissionDeadline: sql.raw('h.submission_deadline'),
+    startDate: sql.raw('h.start_date'),
+    endDate: sql.raw('h.end_date'),
+  }, now));
+  return {
+    sql: rendered.sql.replace(/\$(\d+)/g, (_match, index: string) => `$${Number(index) + firstParam - 1}`),
+    params: rendered.params,
+  };
+}
 
 export type DeadlineAlertFilters = { query?: string; mode?: string; theme?: string; country?: string; status?: string };
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -180,10 +205,11 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
     for (const sub of subscriptions.rows) {
       const f = sub.filters || {};
       const mode = f.mode === 'Online' ? 'online' : f.mode === 'In-person' ? 'in_person' : f.mode === 'Hybrid' ? 'hybrid' : null;
-      const status = f.status === 'Open' ? 'open' : f.status === 'Closing Soon' ? 'closing_soon' : f.status === 'Ended' ? 'ended' : null;
+      const statusFilter = f.status === 'Open' ? 'open' : f.status === 'Closing Soon' ? 'closing_soon' : f.status === 'Ended' ? 'ended' : null;
+      const lifecycle = renderAlertLifecycleStatus(now, 8);
       // Each participant deadline is a separate row, so a closed registration
-      // never hides a later submission deadline and each alert is independent
-      // of the event lifecycle status.
+      // never hides a later submission deadline. The status filter is evaluated
+      // per event from its dates, using the same rule as the public API.
       const matches = await client.query<{ id: string; title: string; source_url: string; deadline_at: Date; deadline_kind: string }>(
         `SELECT h.id, h.title, h.source_url, d.deadline_at, d.deadline_kind
          FROM hackathons h
@@ -199,15 +225,19 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
            AND ($4::text = '' OR $4::text = 'all' OR h.title ILIKE '%' || $4 || '%' OR h.description ILIKE '%' || $4 || '%' OR h.organizer_name ILIKE '%' || $4 || '%' OR array_to_string(h.themes, ' ') ILIKE '%' || $4 || '%')
            AND ($5::text = 'all' OR $5::text = '' OR array_to_string(h.themes, ' ') ILIKE '%' || $5 || '%')
            AND ($6::text = 'all' OR $6::text = '' OR h.country_code ILIKE '%' || $6 || '%' OR h.location ILIKE '%' || $6 || '%')
-           AND ($7::text IS NULL OR h.status::text = $7)
+           AND ($7::text IS NULL OR (${lifecycle.sql}) = $7)
          ORDER BY d.deadline_at ASC, h.id ASC LIMIT 100`,
-        [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status],
+        [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', statusFilter, ...lifecycle.params],
       );
       for (const item of matches.rows) {
         const claim = await client.query<{ id: string }>(
           `INSERT INTO notification_deliveries (subscription_id, hackathon_id, deadline_at, status, attempted_at)
            VALUES ($1, $2, $3, 'pending', now())
-           ON CONFLICT (subscription_id, hackathon_id, deadline_at) DO UPDATE\n             SET status = 'pending', attempted_at = now()\n             WHERE notification_deliveries.status = 'failed'\n                OR (notification_deliveries.status = 'pending' AND notification_deliveries.attempted_at < now() - interval '30 minutes')\n           RETURNING id`,
+                     ON CONFLICT (subscription_id, hackathon_id, deadline_at) DO UPDATE
+             SET status = 'pending', attempted_at = now()
+             WHERE notification_deliveries.status = 'failed'
+                OR (notification_deliveries.status = 'pending' AND notification_deliveries.attempted_at < now() - interval '30 minutes')
+           RETURNING id`,
           [sub.id, item.id, item.deadline_at],
         );
         if (!claim.rowCount) { summary.skipped++; continue; }
