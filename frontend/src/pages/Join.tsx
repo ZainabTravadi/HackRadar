@@ -56,17 +56,20 @@ const CONTRIBUTING_URL = "https://github.com/ZainabTravadi/HackRadar/blob/main/C
 export default function Join() {
   return (
     <Layout>
-      <section className="section-surface relative overflow-hidden py-12 md:py-16">
+      <section className="section-surface relative overflow-hidden pb-12 pt-12 md:pb-16 md:pt-14">
         <div className="absolute inset-0 bg-hero-gradient" aria-hidden />
         <div className="absolute inset-0 radar-grid opacity-[0.18]" aria-hidden />
         <div className="container relative">
           <div className="mx-auto max-w-6xl">
+            <div className="mx-auto max-w-5xl">
             <SectionHeader
+              className="mx-0 max-w-2xl text-left"
               eyebrow="Contribute to HackRadar"
               title="Build something useful. Contribute directly on GitHub."
               subtitle="HackRadar is open to everyone. Whether you enjoy coding, improving data, writing documentation, testing, or supporting the community, you can make a difference."
               center={false}
             />
+            </div>
 
             <section className="glass-surface-strong mt-8 rounded-[2rem] p-6 md:p-10">
               <div className="max-w-3xl">

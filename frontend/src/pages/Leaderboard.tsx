@@ -93,17 +93,19 @@ export default function Leaderboard() {
 
   return (
     <Layout>
-      <section className="section-surface relative overflow-hidden py-16">
+      <section className="section-surface relative overflow-hidden pb-16 pt-12 md:pb-20 md:pt-14">
         <div className="absolute inset-0 bg-hero-gradient" aria-hidden />
         <div className="absolute inset-0 radar-grid opacity-[0.18]" aria-hidden />
         <div className="container relative">
           <div className="mx-auto max-w-7xl">
+            <div className="mx-auto max-w-5xl">
             <SectionHeader
               className="mx-0 text-left"
               eyebrow="HackRadar Fellowship"
               title="Fellowship leaderboard"
               subtitle="Every verified human contributor with a merged upstream HackRadar pull request is included automatically. Points are awarded from issue difficulty, not raw lines of code."
             />
+            </div>
 
             <div className="mt-6 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               <Badge variant="outline" className="gap-1.5 rounded-full border-border/70 bg-background/80 px-3 py-1.5">

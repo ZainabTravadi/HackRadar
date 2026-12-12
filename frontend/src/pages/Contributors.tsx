@@ -41,7 +41,7 @@ export default function Contributors() {
 
   return (
     <Layout>
-      <section className="section-surface relative overflow-hidden py-16">
+      <section className="section-surface relative overflow-hidden pb-16 pt-12 md:pb-20 md:pt-14">
         <div className="absolute inset-0 bg-hero-gradient" aria-hidden />
         <div
           className="absolute inset-0 radar-grid opacity-[0.18]"
@@ -49,11 +49,14 @@ export default function Contributors() {
         />
         <div className="container relative">
           <div className="mx-auto max-w-7xl">
+            <div className="mx-auto max-w-5xl">
             <SectionHeader
+              className="mx-0 max-w-2xl text-left"
               eyebrow="Community"
               title="The HackRadar contributor directory"
               subtitle="This page includes every real GitHub contributor to the repository, whether or not they are part of the HackRadar Fellowship."
             />
+            </div>
 
             <div className="mt-6 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               <Badge
