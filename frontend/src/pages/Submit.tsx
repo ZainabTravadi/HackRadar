@@ -6,8 +6,8 @@ import { ArrowUpRight, Github } from "lucide-react";
 const Submit = () => {
   return (
     <Layout>
-      <section className="bg-hero-gradient py-16">
-        <div className="container max-w-2xl text-center">
+      <section className="bg-hero-gradient pb-16 pt-12 md:pb-20 md:pt-14">
+        <div className="container max-w-5xl"><div className="max-w-2xl">
           <h1 className="text-balance text-4xl font-semibold tracking-tight md:text-5xl">
             Submit a <span className="font-serif-display italic text-primary">hackathon</span>
           </h1>
