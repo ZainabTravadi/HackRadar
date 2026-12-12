@@ -216,14 +216,14 @@ function selectCardArtwork(item: cheerio.Cheerio<any>, image: cheerio.Cheerio<an
     candidates.push({ url, score: width * height });
   };
 
-  item.find('img').each((_, element) => {
-    const node = cheerio.load(element)('img');
+  item.find('img').each((index) => {
+    const node = item.find('img').eq(index);
     add(node.attr('src'));
     add(node.attr('data-src'));
     for (const attribute of ['srcset', 'data-srcset']) {
       const srcset = node.attr(attribute);
       if (!srcset) continue;
-      for (const entry of srcset.split(',')) {
+      for (const entry of srcset.split(/,\\s+(?=(?:https?:)?\\/\\/|\\/)/)) {
         const [url, descriptor] = entry.trim().split(/\\s+/, 2);
         add(url, descriptor);
       }
