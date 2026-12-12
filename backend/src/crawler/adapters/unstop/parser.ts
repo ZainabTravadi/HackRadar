@@ -39,27 +39,13 @@ export function parseUnstopPayload(payload: unknown): RawHackathon[] {
  * only a fallback because it may represent the organiser's logo.
  *
  * Supported cover-field precedence:
- * bannerImageUrl -> banner_image_url -> coverImageUrl -> cover_image_url ->
- * bannerImage -> banner_image -> coverImage -> cover_image -> logoUrl2.
+ * bannerImageUrl (event banner) -> logoUrl2 (secondary candidate only).
  */
 function extractUnstopArtwork(entry: unknown): string | undefined {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
   const fields = entry as Record<string, unknown>;
-  const eventCoverFields = [
-    'bannerImageUrl',
-    'banner_image_url',
-    'coverImageUrl',
-    'cover_image_url',
-    'bannerImage',
-    'banner_image',
-    'coverImage',
-    'cover_image',
-  ] as const;
-
-  for (const field of eventCoverFields) {
-    const candidate = normalizeUnstopImageUrl(fields[field]);
-    if (candidate) return candidate;
-  }
+  const eventCover = normalizeUnstopImageUrl(fields.bannerImageUrl);
+  if (eventCover) return eventCover;
 
   return normalizeUnstopImageUrl(fields.logoUrl2);
 }
@@ -81,7 +67,7 @@ function stripHtml(value: string): string {
     return '';
   }
 
-  return value.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim();
+  return value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function parseDate(value: unknown): Date | undefined {
@@ -125,8 +111,8 @@ export function parseUnstopEligibility(value: unknown, filters?: unknown): Eligi
 
   const onlyStudents = eligibleCategories.every((name) =>
     typeof name === 'string' &&
-    /\\b(students?|undergraduates?|postgraduates?)\\b/i.test(name) &&
-    !/\\b(professionals?|freshers?|alumni|working)\\b/i.test(name),
+    /\b(students?|undergraduates?|postgraduates?)\b/i.test(name) &&
+    !/\b(professionals?|freshers?|alumni|working)\b/i.test(name),
   );
   return onlyStudents ? 'student_only' : 'unknown';
 }
