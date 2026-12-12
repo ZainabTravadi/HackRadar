@@ -148,6 +148,7 @@ async function run() {
   }
   class TestUnstopAdapter extends UnstopAdapter {
     registrationDeadline: string | undefined;
+    artworkFields: Record<string, unknown> = {};
 
     protected override async fetchWithRetry() {
       return {
@@ -158,6 +159,7 @@ async function run() {
           public_url: 'hackathons/campus-buildathon',
           registration_deadline: this.registrationDeadline,
           updated_at: '2027-01-15T10:00:00Z',
+          ...this.artworkFields,
         }] }),
       };
     }
@@ -171,14 +173,30 @@ async function run() {
     const key = JSON.stringify(['unstop', 'campus-buildathon']);
     unstop.registrationDeadline = '2027-01-15T10:00:00Z';
     assert.equal((await unstop[path]()).newItems, 1);
+    assert.equal(rows.get(key)?.imageUrl, null);
 
+    const validArtwork = 'https://cdn.example.test/campus-buildathon-cover.png';
     unstop.registrationDeadline = undefined;
+    unstop.artworkFields = { bannerImageUrl: validArtwork };
     assert.equal((await unstop[path]()).updatedItems, 1);
     assert.equal(rows.get(key)?.registrationDeadline, null);
+    assert.equal(rows.get(key)?.imageUrl, validArtwork);
+
+    // Invalid candidates are treated as omitted source data, not an instruction
+    // to erase a previously persisted, valid image.
+    unstop.artworkFields = { bannerImageUrl: 'javascript:alert(1)', logoUrl2: 'data:image/png;base64,AAAA' };
+    assert.equal((await unstop[path]()).updatedItems, 1);
+    assert.equal(rows.get(key)?.imageUrl, validArtwork);
+
+    // A later partial payload with no artwork fields also preserves the image.
+    unstop.artworkFields = {};
+    assert.equal((await unstop[path]()).updatedItems, 1);
+    assert.equal(rows.get(key)?.imageUrl, validArtwork);
 
     unstop.registrationDeadline = '2027-02-01T10:00:00Z';
     assert.equal((await unstop[path]()).updatedItems, 1);
     assert.equal(rows.get(key)?.registrationDeadline?.toISOString(), '2027-02-01T10:00:00.000Z');
+    assert.equal(rows.get(key)?.imageUrl, validArtwork);
   }
 
   rows.clear();
