@@ -9,6 +9,7 @@ interface GenericParserOptions {
   urlPatterns?: RegExp[];
   rejectPatterns?: RegExp[];
   maxItems?: number;
+  extractEventImage?: boolean;
 }
 
 export function parseGenericListingHtml(
@@ -71,12 +72,17 @@ export function parseGenericListingHtml(
     };
     const cleanedTitle = cleanHackathonTitle(title, rawData, href);
     const cleanedDescription = cleanHackathonDescription(description || title, cleanedTitle, rawData);
+    const imageUrl = options.extractEventImage
+      ? extractEventCardImage($, anchor, title, options.baseUrl)
+      : undefined;
+
     const organizerName = inferHackathonOrganizer({
       title: cleanedTitle,
       description: cleanedDescription || cleanedTitle,
       sourceUrl: href,
       sourceId: href,
       source,
+      imageUrl,
       organizerName: organizerText || undefined,
       locationText: locationText || undefined,
       rawData,
@@ -88,6 +94,7 @@ export function parseGenericListingHtml(
       sourceUrl: href,
       sourceId: href,
       source,
+      imageUrl,
       organizerName: organizerName || organizerText || undefined,
       locationText: locationText || undefined,
       rawData,
@@ -95,6 +102,90 @@ export function parseGenericListingHtml(
   });
 
   return items.slice(0, maxItems);
+}
+
+
+// Extract artwork only from a clearly identifiable event card.
+// Deliberately returns undefined rather than guessing when card ownership is unclear.
+function extractEventCardImage(
+  $: ReturnType<typeof import('cheerio').load>,
+  anchor: ReturnType<ReturnType<typeof import('cheerio').load>>,
+  title: string,
+  baseUrl: string,
+): string | undefined {
+  const card = anchor.closest(
+    'article, li, [data-testid*="event-card"], [data-event-id], [class*="event-card"], [class*="eventCard"]',
+  );
+
+  if (!card.length) return undefined;
+
+  const candidates: Array<{ url: string; width: number; priority: number }> = [];
+
+  card.find('img, picture source').each((_, element) => {
+    const image = $(element);
+    const alt = image.attr('alt') || '';
+    const identity = [
+      alt,
+      image.attr('class') || '',
+      image.attr('aria-label') || '',
+      image.attr('data-testid') || '',
+      image.parent().attr('class') || '',
+      image.parent().attr('data-testid') || '',
+    ].join(' ').toLowerCase();
+
+    if (/avatar|profile|organizer|member|group-photo|group-avatar|host-photo|user-photo/.test(identity)) {
+      return;
+    }
+
+    const isEventArtwork =
+      /event[-_ ]?(photo|image|cover|banner|artwork)|cover[-_ ]?photo/.test(identity) ||
+      (alt.trim().length > 0 && title.trim().length > 0 &&
+        alt.toLowerCase().includes(title.toLowerCase()));
+
+    if (!isEventArtwork) return;
+
+    const add = (url: string | undefined, width: number, priority: number) => {
+      if (url?.trim()) candidates.push({ url: url.trim(), width, priority });
+    };
+
+    add(image.attr('data-src'), 0, 3);
+    add(image.attr('data-lazy-src'), 0, 3);
+    add(image.attr('data-original'), 0, 3);
+
+    for (const attribute of ['srcset', 'data-srcset', 'data-lazy-srcset']) {
+      const srcset = image.attr(attribute);
+      if (!srcset) continue;
+
+      for (const candidate of srcset.split(',')) {
+        const parts = candidate.trim().split(/\s+/);
+        if (!parts[0]) continue;
+        const descriptor = parts[1] || '';
+        const width = descriptor.endsWith('w')
+          ? Number.parseInt(descriptor, 10)
+          : descriptor.endsWith('x')
+            ? Number.parseFloat(descriptor) * 1000
+            : 1000;
+        add(parts[0], width, 2);
+      }
+    }
+
+    add(image.attr('src'), 0, 1);
+  });
+
+  candidates.sort((a, b) => b.priority - a.priority || b.width - a.width);
+
+  for (const candidate of candidates) {
+    try {
+      const url = new URL(candidate.url, baseUrl);
+      if (!['http:', 'https:'].includes(url.protocol)) continue;
+      if (/avatar|profile|member|organizer|placeholder|default-user/i.test(url.pathname)) continue;
+      return url.href;
+    } catch {
+      continue;
+    }
+  }
+
+  return undefined;
 }
 
 function normalizeUrl(href: string | undefined, baseUrl: string): string | null {

@@ -204,6 +204,7 @@ async function run() {
     // Lifecycle regressions: closed participant deadlines must not hide ongoing events.
     const registrationClosed = row('past-registration', days(-2), 'upcoming', 'online', days(6));
     registrationClosed.themes = ['RegClosed'];
+    registrationClosed.imageUrl = 'https://images.example.test/meetup-event.jpg';
     const submissionClosed = row('past-submission', null, 'upcoming', 'online', days(6));
     submissionClosed.submissionDeadline = days(-2);
     submissionClosed.themes = ['SubClosed'];
@@ -221,6 +222,7 @@ async function run() {
       const detail = await request(`/api/hackathons/${slug}`);
       const listed = result.body.find((r: { slug: string }) => r.slug === slug);
       assert.equal(detail.body.status, listed.status, `${slug} detail must match the list`);
+      assert.equal(detail.body.imageUrl, listed.imageUrl, `${slug} image must match between list and detail`);
     }
     result = await request('/api/hackathons?status=ended');
     assert.deepEqual(result.body.map((r: { slug: string }) => r.slug), ['past']);
