@@ -25,6 +25,49 @@ const MAX_RETRY_AFTER_MS = 30_000;
 
 export class FetchRetryError extends Error {}
 
+export class CircuitBreakerOpenError extends Error {
+  constructor(public readonly source: string) {
+    super(`Circuit breaker is open for source: ${source}`);
+    this.name = 'CircuitBreakerOpenError';
+  }
+}
+
+export class SourceCircuitBreaker {
+  private readonly states = new Map<string, { failures: number; openedAt: number | null }>();
+
+  constructor(
+    private readonly failureThreshold = 5,
+    private readonly cooldownMs = 60_000,
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  beforeRequest(source: string): void {
+    const entry = this.states.get(source);
+    if (!entry || entry.openedAt === null) return;
+    if (this.now() - entry.openedAt < this.cooldownMs) {
+      throw new CircuitBreakerOpenError(source);
+    }
+    // Cooldown elapsed: allow a half-open probe
+  }
+
+  recordSuccess(source: string): void {
+    this.states.delete(source);
+  }
+
+  recordFailure(source: string): void {
+    const entry = this.states.get(source) ?? { failures: 0, openedAt: null };
+    const failures = entry.failures + 1;
+    const openedAt = failures >= this.failureThreshold ? this.now() : null;
+    this.states.set(source, { failures, openedAt });
+  }
+
+  getState(source: string): 'closed' | 'open' | 'half_open' {
+    const entry = this.states.get(source);
+    if (!entry || entry.openedAt === null) return 'closed';
+    return this.now() - entry.openedAt < this.cooldownMs ? 'open' : 'half_open';
+  }
+}
+
 export class HttpStatusRetryError extends FetchRetryError {
   constructor(status: number) {
     super(`HTTP ${status} after ${MAX_ATTEMPTS} attempts`);
