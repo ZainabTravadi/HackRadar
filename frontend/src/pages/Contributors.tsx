@@ -185,6 +185,21 @@ export default function Contributors() {
                               <FellowshipBadge />
                             ) : null}
                           </div>
+                          {contributor.contributionAreas.length > 0 ? (
+                            <div className="mt-3 flex flex-wrap gap-1.5">
+                              {contributor.contributionAreas
+                                .slice(0, 3)
+                                .map((area) => (
+                                  <Badge
+                                    key={area}
+                                    variant="outline"
+                                    className="rounded-full border-border/70 bg-background/80 text-[11px] uppercase tracking-[0.16em]"
+                                  >
+                                    {area}
+                                  </Badge>
+                                ))}
+                            </div>
+                          ) : null}
                           <div className="mt-auto grid grid-cols-2 gap-2 pt-4 text-sm">
                             <div className="rounded-2xl border border-border/70 bg-card/80 p-3">
                               <div className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
@@ -203,21 +218,6 @@ export default function Contributors() {
                               </div>
                             </div>
                           </div>
-                          {contributor.contributionAreas.length > 0 ? (
-                            <div className="mt-3 flex flex-wrap gap-1.5">
-                              {contributor.contributionAreas
-                                .slice(0, 3)
-                                .map((area) => (
-                                  <Badge
-                                    key={area}
-                                    variant="outline"
-                                    className="rounded-full border-border/70 bg-background/80 text-[11px] uppercase tracking-[0.16em]"
-                                  >
-                                    {area}
-                                  </Badge>
-                                ))}
-                            </div>
-                          ) : null}
                         </a>
                       ))}
                     </div>
