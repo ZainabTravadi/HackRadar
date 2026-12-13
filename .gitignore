@@ -49,3 +49,6 @@ backend/*.png
 
 # Local-only launch planning
 /docs/product-hunt/LAUNCH.md
+
+# Local-only agent instructions
+/AGENTS.md
