@@ -20,7 +20,7 @@
 | Explore | Contribute | Community |
 | --- | --- | --- |
 | [Hackathons](./frontend/src/pages/Hackathons.tsx) | [Join](./frontend/src/pages/Join.tsx) | [Contributors](./frontend/src/pages/Contributors.tsx) |
-| [Leaderboard](./frontend/src/pages/Leaderboard.tsx) | [Docs](./frontend/src/pages/Docs.tsx) | [Roadmap](./frontend/src/pages/Roadmap.tsx) |
+| [Leaderboard](./frontend/src/pages/Leaderboard.tsx) | [Docs](./frontend/src/pages/Docs.tsx) | [Transparency](./frontend/src/pages/Transparency.tsx) |
 
 The repository includes the HackRadar detective brand asset in `assets/`.
 
@@ -231,26 +231,13 @@ Capture production screenshots after the domain, live backend data, and final UI
 
 Start with [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-## 🔵 Community & Governance
+## 🔵 Community & Transparency
 
 HackRadar is community-driven and designed to be transparent.
 
-- [Governance](./frontend/src/pages/Governance.tsx)
 - [Code of Conduct](./CODE_OF_CONDUCT.md)
 - [Security](./SECURITY.md)
 - [Transparency](./frontend/src/pages/Transparency.tsx)
-- [Roadmap](./frontend/src/pages/Roadmap.tsx)
-
-## 🔹 Roadmap
-
-The current roadmap focuses on four lanes:
-
-- **Now** - discovery improvements, the Join flow, contributors, and documentation / transparency pages
-- **Next** - crawler health summaries, API improvements, and normalization / deduplication refinements
-- **Exploring** - SDKs, contributor recognition, and improved search / recommendations
-- **Completed** - the discovery UI and filters, the normalized API, and the community Join flow
-
-See the full page here: [Roadmap](./frontend/src/pages/Roadmap.tsx)
 
 ## 💙 Project Links
 
@@ -259,9 +246,6 @@ See the full page here: [Roadmap](./frontend/src/pages/Roadmap.tsx)
 | HackRadar website | `/` | [Homepage source](./frontend/src/pages/Index.tsx) |
 | Discover Hackathons | `/hackathons` | [Hackathons page source](./frontend/src/pages/Hackathons.tsx) |
 | Join Fellowship | `/join` | [Join page source](./frontend/src/pages/Join.tsx) |
-| Contributors | `/contributors` | [Contributors page source](./frontend/src/pages/Contributors.tsx) |
-| Leaderboard | `/leaderboard` | [Leaderboard page source](./frontend/src/pages/Leaderboard.tsx) |
-| Roadmap | `/roadmap` | [Roadmap page source](./frontend/src/pages/Roadmap.tsx) |
 | Transparency | `/transparency` | [Transparency page source](./frontend/src/pages/Transparency.tsx) |
 | Documentation | `/docs` | [Docs page source](./frontend/src/pages/Docs.tsx) |
 | GitHub repository | `main` branch | [ZainabTravadi/HackRadar](https://github.com/ZainabTravadi/HackRadar) |

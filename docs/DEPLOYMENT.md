@@ -27,6 +27,29 @@ For an existing database, follow the backup and schema/history reconciliation pr
 
 After migration and release, verify `https://<heroku-app>.herokuapp.com/health`, `/health/ready`, and public API routes.
 
+## Deployed API and image smoke check
+
+After deploying both the backend and current frontend source, run the checked-in
+smoke command from `backend/`:
+
+```sh
+npm run smoke:deployed -- \
+  --api-url https://<your-heroku-app>.herokuapp.com \
+  --frontend-url https://hackradar-nine.vercel.app
+```
+
+The command verifies HTTP 200 JSON responses from liveness, readiness, list,
+and detail endpoints; checks list/detail `imageUrl` serialization; and opens
+the deployed frontend in Chromium to exercise valid, null, broken, and API
+failure cases without changing production records. It requires the Playwright
+Chromium browser to be installed (`npx playwright install chromium`).
+
+If liveness or the API list returns a Heroku error page, inspect the router
+error code, web dyno status, release logs, and database configuration before
+changing application code. A successful liveness response with a failing
+readiness response indicates that the process is running but database
+connectivity is unavailable.
+
 ## Custom domain and HTTPS
 
 The current official origin is `https://hackradar-nine.vercel.app`. If a project-owned domain is added later, add it in Vercel and follow its DNS instructions; then set `VITE_SITE_URL` and backend `FRONTEND_URL` to the exact canonical HTTPS origin and update the sitemap, robots directive, static prerender output, metadata, and Search Console/Bing properties. Vercel provisions TLS after DNS validation. Keep one canonical host and redirect alternate hosts.

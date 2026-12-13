@@ -53,14 +53,14 @@ const Index = () => {
 
   return (
     <Layout>
-      <section className="section-surface relative overflow-hidden pb-12 pt-10 md:pb-20 md:pt-14">
+      <section className="section-surface relative overflow-hidden pb-12 pt-12 md:pb-20 md:pt-14">
         <div className="absolute inset-0 bg-hero-gradient" aria-hidden />
         <div className="absolute inset-0 radar-grid opacity-[0.28]" aria-hidden />
         <div className="absolute left-1/2 top-14 h-72 w-72 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" aria-hidden />
         <div className="container relative">
-          <div className="grid items-center gap-12 lg:grid-cols-[1.08fr_0.92fr]">
+          <div className="mx-auto grid max-w-5xl items-center gap-12 lg:grid-cols-[1.08fr_0.92fr]">
             <div className="mx-auto max-w-2xl lg:mx-0">
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-border/70 bg-card/80 px-4 py-2 text-xs font-semibold uppercase tracking-[0.26em] text-muted-foreground backdrop-blur">
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-border/70 bg-card/80 px-4 py-2 text-xs font-semibold uppercase tracking-[0.26em] text-muted-foreground backdrop-blur">
                 <span
                   className={`h-2 w-2 rounded-full ${
                     hasError
@@ -77,7 +77,7 @@ const Index = () => {
             <span className="text-primary">.</span>
           </h1>
 
-              <p className="mt-5 max-w-2xl text-pretty text-lg leading-8 text-muted-foreground md:text-xl">
+              <p className="mt-4 max-w-2xl text-pretty text-lg leading-8 text-muted-foreground md:text-xl">
                 HackRadar brings public hackathon listings together and normalizes key details so builders can spot the right opportunities faster.
               </p>
 

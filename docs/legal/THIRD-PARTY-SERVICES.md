@@ -8,8 +8,8 @@ Repository/configuration review performed 2026-11-15. Remote accounts and live c
 |---|---|---|
 | Vercel | Frontend hosting/CDN, deployment; visitor request metadata | `frontend/vercel.json` configures routes and security headers. Confirm account, region, logs and retention. |
 | Heroku | Backend hosting/routing and process logs | `backend/Procfile` starts API. Confirm app, region, log drains/retention, buildpacks and scheduler. |
-| PostgreSQL provider | Public listings, private contributor applications, Fellowship attribution, crawler state, HMAC rate counters | `DATABASE_URL` is configured externally; actual provider, region, backups, access and restore retention are unknown. |
-| SMTP provider and recipient | Full contributor application fields for notification and reply | Code reads `SMTP_*` and recipient environment variables. Actual provider, recipient, mailbox access, encryption and deletion are unknown. |
+| PostgreSQL provider | Public listings, historical private contributor applications, Fellowship attribution, crawler state, HMAC rate counters | `DATABASE_URL` is configured externally; actual provider, region, backups, access and restore retention are unknown. |
+| SMTP provider and recipient | Historical contributor application fields for notification and reply | Code reads `SMTP_*` and recipient environment variables. Current GitHub-first onboarding does not submit application fields. Actual provider, recipient, mailbox access, encryption and deletion are unknown. |
 | GitHub API/repository | Public contributor/profile data; GitHub username submitted in Join; merged PR event data | Optional server token and repository config. Confirm scopes; never expose in Vite variables. Public attribution has no removal workflow. |
 | Fonts | Browser system fonts | Frontend system font stack; no remote font import in current source. |
 | Crawled source websites/APIs | Server requests for public opportunity listings and source discovery | See `SOURCE-INVENTORY.md`; source terms/API/robots and display rights have not been cleared source-by-source. |

@@ -1,0 +1,29 @@
+name: Active Issue Assignment Limit
+
+on:
+  issues:
+    types:
+      - assigned
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: active-issue-assignment-limit-${{ github.event.assignee.login || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  enforce:
+    name: Enforce five active issue assignments
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enforce active issue assignment limit
+        run: node scripts/hackradar-contributor-automation.mjs issue-assigned
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}

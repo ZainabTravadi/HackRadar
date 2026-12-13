@@ -1,4 +1,4 @@
-import { eq, desc, gte } from 'drizzle-orm';
+import { eq, desc, gte, and } from 'drizzle-orm';
 
 import { db } from '../../db';
 import { crawlerMetrics, scrapeLogs } from '../../db/schema';
@@ -94,12 +94,33 @@ export async function recordDetailedMetrics(metrics: DetailedQualityMetrics): Pr
   });
 }
 
-export async function getQualityReport(source?: string, hours = 24): Promise<DetailedQualityMetrics[]> {
+export const QUALITY_REPORT_DEFAULT_LIMIT = 100;
+export const QUALITY_REPORT_MAX_LIMIT = 500;
+export const QUALITY_REPORT_MAX_OFFSET = 100_000;
+
+export async function getQualityReport(
+  source?: string,
+  hours = 24,
+  limit = QUALITY_REPORT_DEFAULT_LIMIT,
+  offset = 0,
+): Promise<DetailedQualityMetrics[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > QUALITY_REPORT_MAX_LIMIT) {
+    throw new Error(`Invalid limit parameter: must be an integer between 1 and ${QUALITY_REPORT_MAX_LIMIT}.`);
+  }
+  if (!Number.isInteger(offset) || offset < 0 || offset > QUALITY_REPORT_MAX_OFFSET) {
+    throw new Error(`Invalid offset parameter: must be an integer between 0 and ${QUALITY_REPORT_MAX_OFFSET}.`);
+  }
   const since = new Date(Date.now() - hours * 60 * 60 * 1000);
   const whereClause = source
-    ? eq(crawlerMetrics.source, source as any)
+    ? and(eq(crawlerMetrics.source, source as any), gte(crawlerMetrics.startedAt, since))
     : gte(crawlerMetrics.startedAt, since);
-  const results = await db.select().from(crawlerMetrics).where(whereClause).orderBy(desc(crawlerMetrics.startedAt)).limit(100);
+  const results = await db
+    .select()
+    .from(crawlerMetrics)
+    .where(whereClause)
+    .orderBy(desc(crawlerMetrics.startedAt), desc(crawlerMetrics.id))
+    .limit(limit)
+    .offset(offset);
 
   return results.map(r => ({
     source: r.source,

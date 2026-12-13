@@ -23,7 +23,7 @@ function changeJournal(dir, change) {
 }
 
 test('accepts the checked-in journal and linked snapshots', (t) => {
-  assert.deepEqual(validateMigrationDirectory(fixture(t)), { migrations: 10, snapshots: 8 });
+  assert.deepEqual(validateMigrationDirectory(fixture(t)), { migrations: 11, snapshots: 9 });
 });
 test('rejects a missing journaled SQL file', (t) => {
   const dir = fixture(t); unlinkSync(join(dir, '0005_persist_privacy_consent.sql'));
@@ -44,9 +44,9 @@ test('rejects missing, duplicate, and reordered journal entries', (t) => {
 test('rejects malformed metadata and broken snapshot chains', (t) => {
   const malformed = fixture(t); writeFileSync(join(malformed, 'meta', '_journal.json'), '{');
   assert.throws(() => validateMigrationDirectory(malformed), /valid JSON/);
-  const missing = fixture(t); unlinkSync(join(missing, 'meta', '0009_snapshot.json'));
+  const missing = fixture(t); unlinkSync(join(missing, 'meta', '0010_snapshot.json'));
   assert.throws(() => validateMigrationDirectory(missing), /latest journal entry/);
-  const broken = fixture(t); const path = join(broken, 'meta', '0009_snapshot.json');
+  const broken = fixture(t); const path = join(broken, 'meta', '0010_snapshot.json');
   const snapshot = JSON.parse(readFileSync(path, 'utf8')); snapshot.prevId = 'not-the-previous-id'; writeFileSync(path, JSON.stringify(snapshot));
   assert.throws(() => validateMigrationDirectory(broken), /disconnected snapshot/);
 });

@@ -40,7 +40,7 @@ export const Footer = () => {
 
             <FooterColumn title="Discover" links={[["/hackathons", "Hackathons"], ["/organizers", "Organizers"]]} />
             <FooterColumn title="Community" links={[["/join", "Join"], ["/contributors", "Contributors"], ["/leaderboard", "Leaderboard"]]} />
-            <FooterColumn title="Project" links={[["/about", "About"], ["/transparency", "Transparency"], ["/roadmap", "Roadmap"], ["/governance", "Governance"], ["/impact", "Impact"], ["/docs", "Docs"], ["/api", "API"]]} />
+            <FooterColumn title="Project" links={[["/about", "About"], ["/transparency", "Transparency"], ["/docs", "Docs"], ["/api", "API"]]} />
           </div>
 
           <div className="flex flex-col gap-4 border-t border-border/70 px-6 py-5 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between md:px-8">

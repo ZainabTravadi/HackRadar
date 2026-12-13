@@ -1,4 +1,5 @@
 import type { RawHackathon } from '../../../pipeline/normalizer';
+import { resolveSourceLink } from '../../core/sourceLink';
 
 const MLH_EVENT_PATTERN = /events\.mlh\.io\/events\/[a-z0-9-]+/i;
 const MLH_REJECT_PATTERNS = [
@@ -30,6 +31,9 @@ const MLH_REJECT_PATTERNS = [
 ];
 
 function isValidMlhEventUrl(url: string): boolean {
+  if (!resolveSourceLink(url, { baseUrl: 'https://events.mlh.io', domain: 'events.mlh.io' })) {
+    return false;
+  }
   if (!MLH_EVENT_PATTERN.test(url)) {
     return false;
   }

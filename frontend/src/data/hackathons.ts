@@ -2,11 +2,27 @@ import { useQuery } from "@tanstack/react-query";
 
 import { apiFetchJson } from "@/lib/api";
 import { formatHackathonDate } from "@/lib/date";
-import { computeHackathonStatus, resolveHackathonDeadline } from "@/lib/hackathonStatus";
+import {
+  computeHackathonStatus,
+  resolveHackathonDeadline,
+  resolveNextLifecycleMilestone,
+} from "@/lib/hackathonStatus";
 
 export type Platform = string;
 export type Mode = "Online" | "In-person" | "Hybrid" | "Unknown";
 export type Status = "Open" | "Closing Soon" | "Ended" | "Upcoming";
+
+export type Eligibility = "open" | "student_only" | "invite_only" | "regional" | "unknown";
+
+export function formatEligibility(value: unknown): string {
+  switch (value) {
+    case "open": return "Open to everyone";
+    case "student_only": return "Students only";
+    case "invite_only": return "Invitation only";
+    case "regional": return "Regional restrictions";
+    default: return "Eligibility not specified";
+  }
+}
 
 export interface Hackathon {
   slug: string;
@@ -16,6 +32,7 @@ export interface Hackathon {
   imageUrl?: string | null;
   registrationDeadline: string | null;
   submissionDeadline: string | null;
+  startDate?: string | null;
   eventEndDate: string | null;
   mode: Mode;
   status: Status;
@@ -25,6 +42,7 @@ export interface Hackathon {
   tags: string[];
   organizer: string;
   url: string;
+  eligibility?: Eligibility;
   updatedHoursAgo: number;
 }
 
@@ -36,6 +54,7 @@ type ApiHackathon = {
   imageUrl?: string | null;
   registrationDeadline: string | null;
   submissionDeadline: string | null;
+  startDate?: string | null;
   eventEndDate: string | null;
   mode: Mode;
   status: "open" | "closing-soon" | "ended" | "upcoming";
@@ -45,10 +64,11 @@ type ApiHackathon = {
   tags: string[];
   organizer: string;
   url: string;
+  eligibility?: Eligibility;
   updatedHoursAgo: number;
 };
 
-type DeadlineFields = Pick<Hackathon, "registrationDeadline" | "submissionDeadline" | "eventEndDate">;
+type DeadlineFields = Pick<Hackathon, "registrationDeadline" | "submissionDeadline" | "startDate" | "eventEndDate">;
 
 export const getDaysUntil = (iso: string | null | undefined) => {
   if (!iso) return null;
@@ -58,14 +78,23 @@ export const getDaysUntil = (iso: string | null | undefined) => {
 };
 
 export const getDeadlineInfo = (h: DeadlineFields) => {
-  const deadline = resolveHackathonDeadline({
+  const deadline = resolveNextLifecycleMilestone({
     registrationDeadline: h.registrationDeadline,
     submissionDeadline: h.submissionDeadline,
+    startDate: h.startDate,
     eventEndDate: h.eventEndDate,
   });
   const status = computeDisplayStatus(h);
 
   if (!deadline) {
+    if (status === "Ended") {
+      return {
+        deadline: null as Date | null,
+        days: null as number | null,
+        status,
+        label: "Ended",
+      };
+    }
     return {
       deadline: null as Date | null,
       days: null as number | null,
@@ -87,13 +116,24 @@ export const getStatus = (h: DeadlineFields): Status => getDeadlineInfo(h).statu
 
 export const formatDate = (iso: string | null | undefined) => formatHackathonDate(iso);
 
+export const DISCOVERY_PAGE_SIZE = 24;
+
 export interface HackathonFilters {
   query: string;
   mode: string;
   theme: string;
   status: string;
   country: string;
+  platform?: string;
   sort: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface HackathonFilterOptions {
+  themes: string[];
+  countries: string[];
+  platforms: string[];
 }
 
 export type HackathonSort = "closing" | "newest" | "deadline-latest" | "name-asc" | "name-desc";
@@ -127,6 +167,7 @@ export function filterHackathons(hackathons: Hackathon[], filters: HackathonFilt
     if (filters.mode !== "all" && h.mode !== filters.mode) return false;
     if (filters.theme !== "all" && !h.tags.some((tag) => tag.toLowerCase() === filters.theme.toLowerCase())) return false;
     if (filters.country !== "all" && h.country !== filters.country) return false;
+    if (filters.platform && filters.platform !== "all" && h.platform.toLowerCase() !== filters.platform.toLowerCase()) return false;
     if (filters.status !== "all" && getStatus(h) !== filters.status) return false;
 
     return true;
@@ -158,8 +199,10 @@ export function sortHackathons(hackathons: Hackathon[], sort: string): Hackathon
   }
 
   sorted.sort((a, b) => {
-    const aDeadline = resolveHackathonDeadline(a)?.getTime();
-    const bDeadline = resolveHackathonDeadline(b)?.getTime();
+    const aDeadline = resolveNextLifecycleMilestone(a)?.getTime()
+      ?? resolveHackathonDeadline(a)?.getTime();
+    const bDeadline = resolveNextLifecycleMilestone(b)?.getTime()
+      ?? resolveHackathonDeadline(b)?.getTime();
     if (aDeadline === undefined && bDeadline === undefined) return a.slug.localeCompare(b.slug);
     if (aDeadline === undefined) return 1;
     if (bDeadline === undefined) return -1;
@@ -181,12 +224,29 @@ export async function fetchHackathons(filters?: Partial<HackathonFilters>): Prom
     if (filters.theme && filters.theme !== "all") qs.set("theme", filters.theme);
     if (filters.status && filters.status !== "all") qs.set("status", filters.status);
     if (filters.country && filters.country !== "all") qs.set("country", filters.country);
+    if (filters.platform && filters.platform !== "all") qs.set("platform", filters.platform.toLowerCase());
     if (filters.sort) qs.set("sort", filters.sort);
+    if (typeof filters.limit === "number") qs.set("limit", String(filters.limit));
+    if (typeof filters.offset === "number") qs.set("offset", String(filters.offset));
   }
 
   const path = `/api/hackathons${qs.toString() ? `?${qs.toString()}` : ""}`;
   const rows = await apiFetchJson<ApiHackathon[]>(path);
   return rows.map(toHackathon);
+}
+
+export async function fetchHackathonFilterOptions(
+  filters?: Pick<HackathonFilters, "query" | "mode" | "status">,
+): Promise<HackathonFilterOptions> {
+  const qs = new URLSearchParams();
+  if (filters) {
+    if (filters.query) qs.set("q", filters.query);
+    if (filters.mode && filters.mode !== "all") qs.set("mode", filters.mode);
+    if (filters.status && filters.status !== "all") qs.set("status", filters.status);
+  }
+
+  const path = `/api/hackathons/options${qs.toString() ? `?${qs.toString()}` : ""}`;
+  return apiFetchJson<HackathonFilterOptions>(path);
 }
 
 export async function fetchHackathon(slug: string): Promise<Hackathon | null> {
@@ -202,6 +262,16 @@ export function useHackathons(filters?: Partial<HackathonFilters>) {
   });
 }
 
+export function useHackathonFilterOptions(
+  filters?: Pick<HackathonFilters, "query" | "mode" | "status">,
+) {
+  return useQuery({
+    queryKey: ["hackathon-filter-options", filters ?? {}],
+    queryFn: () => fetchHackathonFilterOptions(filters),
+    staleTime: 60_000,
+  });
+}
+
 export function useHackathon(slug?: string) {
   return useQuery({
     queryKey: ["hackathon", slug],
@@ -211,10 +281,31 @@ export function useHackathon(slug?: string) {
   });
 }
 
+export function resolveHackathonImageUrl(imageUrl: string | null | undefined, sourceUrl: string): string | null {
+  if (!imageUrl?.trim()) return null;
+  try {
+    const resolved = new URL(imageUrl.trim(), sourceUrl);
+    if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return null;
+    // Some source listings store a Next.js optimizer path. Use its original
+    // image, since that path belongs to the source site, not HackRadar.
+    if (resolved.pathname === "/_next/image") {
+      const original = resolved.searchParams.get("url");
+      if (original) {
+        const image = new URL(original, resolved.origin);
+        return image.protocol === "http:" || image.protocol === "https:" ? image.href : null;
+      }
+    }
+    return resolved.href;
+  } catch {
+    return null;
+  }
+}
+
 function toHackathon(row: ApiHackathon): Hackathon {
   const status = computeDisplayStatus({
     registrationDeadline: row.registrationDeadline,
     submissionDeadline: row.submissionDeadline,
+    startDate: row.startDate,
     eventEndDate: row.eventEndDate,
   });
 
@@ -223,9 +314,10 @@ function toHackathon(row: ApiHackathon): Hackathon {
     title: row.title,
     platform: row.platform,
     description: row.description,
-    imageUrl: row.imageUrl ?? null,
+    imageUrl: resolveHackathonImageUrl(row.imageUrl, row.url),
     registrationDeadline: row.registrationDeadline,
     submissionDeadline: row.submissionDeadline,
+    startDate: row.startDate,
     eventEndDate: row.eventEndDate,
     mode: row.mode,
     status,
@@ -235,6 +327,7 @@ function toHackathon(row: ApiHackathon): Hackathon {
     tags: row.tags ?? [],
     organizer: row.organizer,
     url: row.url,
+    eligibility: row.eligibility ?? "unknown",
     updatedHoursAgo: row.updatedHoursAgo,
   };
 }
@@ -243,6 +336,7 @@ function computeDisplayStatus(dates: DeadlineFields): Status {
   const status = computeHackathonStatus({
     registrationDeadline: dates.registrationDeadline,
     submissionDeadline: dates.submissionDeadline,
+    startDate: dates.startDate,
     eventEndDate: dates.eventEndDate,
   });
 

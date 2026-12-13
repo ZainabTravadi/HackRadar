@@ -42,7 +42,7 @@ The formal GitHub tracks are:
 - Testing
 - Accessibility
 
-The Join page on the site also accepts broader interest areas such as outreach, translation, and partnerships, but the GitHub issue templates use the formal tracks above.
+The Join page directs contributors to GitHub issues and highlights four broad areas: crawler and data, frontend and UX, documentation and community, and testing and reliability. The GitHub issue templates use the formal tracks above.
 
 ## 4. How to find an issue
 
@@ -59,6 +59,10 @@ The Join page on the site also accepts broader interest areas such as outreach, 
 4. If the issue is already open and you want to work on it, comment `/assign` or `/claim` on the issue to request assignment.
 5. The workflow will only assign the issue if it is still unassigned and eligible for contributor ownership.
 6. If someone else already owns the issue, the workflow will leave a clear comment and keep the current assignment intact.
+
+### Five active issue assignments
+
+Every contributor may have up to five assigned open issues across the repository at a time. This limit applies regardless of issue track, labels, or contribution history. Closed issues, unassigned issues, and pull requests do not count. Closing an assigned issue or being unassigned from it immediately frees a slot; reopening an assigned issue makes it count again. GitHub Actions checks the current issue assignments when an issue is assigned or claimed.
 
 ## 6. 72-hour ownership rule
 
@@ -270,7 +274,7 @@ Follow `SECURITY.md` for responsible disclosure. If the issue could expose user 
 
 ## Contributor notes
 
-- Use the Join page if you want to introduce yourself before choosing an issue.
+- Use the Join page to find contribution areas and go directly to GitHub issues.
 - Keep PRs focused.
 - Update docs when your change affects behavior.
 - Prefer small, reviewable contributions.

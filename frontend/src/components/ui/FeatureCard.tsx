@@ -7,7 +7,7 @@ type FeatureCardProps = {
 };
 
 export const FeatureCard = ({ icon: Icon, title, desc }: FeatureCardProps) => (
-  <div className="hover-lift group rounded-3xl border border-border/70 bg-card/90 p-6 shadow-card">
+  <div className="hover-lift group h-full rounded-3xl border border-border/70 bg-card/90 p-6 shadow-card">
     <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary-gradient text-primary-foreground shadow-glow transition-transform group-hover:scale-105">
       <Icon className="h-5 w-5" />
     </div>

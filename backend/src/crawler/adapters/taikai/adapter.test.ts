@@ -5,6 +5,7 @@ import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { TaikaiAdapter } from './adapter';
 import type { RawResponseSnapshot } from '../../core/types';
 import type { NewHackathon } from '../../../db/schema';
+import type { RawHackathon } from '../../../pipeline/normalizer';
 
 const challenge = {
   id: 'challenge-1',
@@ -28,11 +29,14 @@ function response(status: number, data: unknown): AxiosResponse {
 }
 
 class TestTaikaiAdapter extends TaikaiAdapter {
+  readonly persisted: Array<{ item: NewHackathon; sourceItem?: RawHackathon }> = [];
+
   protected override async saveRawCrawl(_snapshot: RawResponseSnapshot): Promise<void> {}
 
   protected override async delay(_ms: number): Promise<void> {}
 
-  protected override async persistListing(_item: NewHackathon): Promise<'new' | 'updated'> {
+  protected override async persistListing(item: NewHackathon, _signal?: AbortSignal, sourceItem?: RawHackathon): Promise<'new' | 'updated'> {
+    this.persisted.push({ item, sourceItem });
     return 'new';
   }
 }
@@ -106,16 +110,21 @@ test('valid empty GraphQL data is a successful empty crawl', async (t) => {
 test('valid GraphQL records continue through parsing and persistence', async (t) => {
   t.mock.method(axios, 'request', async () => response(200, {
     data: {
-      challenges: [challenge],
+      challenges: [{ ...challenge, industries: [{ title: 'Healthcare' }] }],
       challengesPageInfo: { pageCount: 1 },
     },
   }));
 
-  const result = await new TestTaikaiAdapter().crawlListings();
+  const adapter = new TestTaikaiAdapter();
+  const result = await adapter.crawlListings();
 
   assert.equal(result.failed, 0);
   assert.equal(result.itemsFound, 1);
   assert.equal(result.newItems, 1);
+  const [persisted] = adapter.persisted;
+  assert.equal(persisted.item.location, null);
+  assert.ok(persisted.sourceItem);
+  assert.equal(persisted.sourceItem.locationText, undefined);
 });
 
 test('valid JSON text GraphQL responses continue through parsing', async (t) => {
