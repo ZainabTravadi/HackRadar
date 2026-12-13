@@ -188,8 +188,14 @@ export class UniversityAdapter extends BaseAdapter {
 
 function normalizeArtworkUrl(value: string | undefined): string | undefined {
   if (!value) return undefined;
+  const candidate = value.trim();
+  if (!candidate.startsWith('//') &&
+      !candidate.startsWith('/') &&
+      !/^https?:\/\//i.test(candidate)) {
+    return undefined;
+  }
   try {
-    const url = new URL(value, 'https://hackathon.cornell.edu');
+    const url = new URL(candidate, 'https://hackathon.cornell.edu');
     return (url.protocol === 'https:' || url.protocol === 'http:') && !isWixLowQualityImage(url.toString()) ? url.toString() : undefined;
   } catch {
     return undefined;
@@ -224,7 +230,7 @@ function selectCardArtwork(item: cheerio.Cheerio<any>, image: cheerio.Cheerio<an
     for (const attribute of ['srcset', 'data-srcset']) {
       const srcset = node.attr(attribute);
       if (!srcset) continue;
-      for (const entry of srcset.split(/,\s+(?=(?:https?:)?\/\/|\/)/)) {
+      for (const entry of srcset.split(/,\s*(?=(?:https?:)?\/\/|\/)/)) {
         const [url, descriptor] = entry.trim().split(/\s+/, 2);
         add(url, descriptor);
       }

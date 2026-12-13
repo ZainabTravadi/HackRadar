@@ -30,6 +30,11 @@ test('University listing returns no artwork when only a Wix LQIP exists', () => 
   assert.equal(adapter.parseFixture(html)[0]?.imageUrl, undefined);
 });
 
+test('University listing rejects malformed and non-HTTP artwork candidates', () => {
+  const html = `<div class="wixui-repeater__item"><img alt="Qatar '27" src="not a URL" data-src="javascript:alert(1)"><p>Qatar event</p></div>`;
+  assert.equal(adapter.parseFixture(html)[0]?.imageUrl, undefined);
+});
+
 test('University detail metadata is associated only with the exact configured event', () => {
   const matching = adapter.parseFixture(`<link rel="canonical" href="https://hackathon.cornell.edu/qatar"><meta property="og:title" content="Precision Health AI Hackathon - Qatar"><meta property="og:image" content="https://images.example.test/qatar.jpg">`);
   assert.equal(matching[0]?.sourceId, 'https://hackathon.cornell.edu/qatar');
