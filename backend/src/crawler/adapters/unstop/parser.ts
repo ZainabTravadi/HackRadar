@@ -1,4 +1,4 @@
-import type { RawHackathon, Eligibility } from '../../../pipeline/normalizer';
+import type { RawHackathon } from '../../../pipeline/normalizer';
 
 export function parseUnstopPayload(payload: unknown): RawHackathon[] {
   if (!payload || typeof payload !== 'object') {
@@ -28,7 +28,6 @@ export function parseUnstopPayload(payload: unknown): RawHackathon[] {
     registrationDeadline: parseDate(entry?.registration_deadline),
     prizeText: extractPrizeText(entry?.prizes),
     locationText: entry?.region ? String(entry.region) : undefined,
-    eligibility: parseUnstopEligibility(entry?.eligibility, entry?.filters),
     rawData: { entry, payload },
   }));
 }
@@ -53,8 +52,15 @@ function extractUnstopArtwork(entry: unknown): string | undefined {
 function normalizeUnstopImageUrl(value: unknown): string | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined;
 
+  const candidate = value.trim();
+  if (!candidate.startsWith('//') &&
+      !candidate.startsWith('/') &&
+      !/^https?:\/\//i.test(candidate)) {
+    return undefined;
+  }
+
   try {
-    const url = new URL(value.trim(), 'https://unstop.com');
+    const url = new URL(candidate, 'https://unstop.com');
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
     return url.toString();
   } catch {
@@ -93,31 +99,3 @@ function extractPrizeText(prizes: unknown): string | undefined {
     .join(' | ');
 }
 
-// Only explicit, unambiguous eligibility labels are supported.
-export function parseUnstopEligibility(value: unknown, filters?: unknown): Eligibility {
-  const explicitValue = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  switch (explicitValue) {
-    case 'open': case 'open to all': case 'open to everyone': return 'open';
-    case 'student_only': case 'students only': case 'student only': return 'student_only';
-    case 'invite_only': case 'invite only': case 'invitation only': return 'invite_only';
-    case 'regional': case 'regional only': return 'regional';
-    default:
-      if (explicitValue) return 'unknown';
-  }
-
-  if (!Array.isArray(filters)) return 'unknown';
-  const eligibleCategories = filters.filter(isUnstopEligibilityFilter).map(({ name }) => name);
-  if (!eligibleCategories.length) return 'unknown';
-
-  const onlyStudents = eligibleCategories.every((name) =>
-    typeof name === 'string' &&
-    /\b(students?|undergraduates?|postgraduates?)\b/i.test(name) &&
-    !/\b(professionals?|freshers?|alumni|working)\b/i.test(name),
-  );
-  return onlyStudents ? 'student_only' : 'unknown';
-}
-
-function isUnstopEligibilityFilter(value: unknown): value is { type: string; name?: unknown } {
-  return typeof value === 'object' && value !== null &&
-    'type' in value && typeof value.type === 'string' && value.type.toLowerCase() === 'eligible';
-}
