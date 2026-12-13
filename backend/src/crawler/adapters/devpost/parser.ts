@@ -11,6 +11,7 @@ interface DevpostApiHackathon {
   location?: string | null;
   themes?: unknown[] | null;
   organization_name?: string | null;
+  thumbnail_url?: unknown;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -58,7 +59,7 @@ function isDevpostHackathon(value: unknown): value is DevpostApiHackathon {
     (value.themes === undefined || value.themes === null || Array.isArray(value.themes));
 }
 
-export function parseDevpostPayload(payload: unknown): RawHackathon[] {
+export function parseDevpostPayload(payload: unknown, responseUrl?: string): RawHackathon[] {
   if (!isRecord(payload) || !Array.isArray(payload.hackathons)) {
     return [];
   }
@@ -79,6 +80,7 @@ export function parseDevpostPayload(payload: unknown): RawHackathon[] {
     const submissionDeadline = parseDateFromRange(submissionPeriod, false);
 
     const descriptionText = normalizeDescription(item.tagline?.trim() || '', title);
+    const imageUrl = normalizeThumbnailUrl(item.thumbnail_url, responseUrl);
 
     return [{
       title,
@@ -92,6 +94,7 @@ export function parseDevpostPayload(payload: unknown): RawHackathon[] {
       prizeText: item.prize_amount != null ? String(item.prize_amount).trim() : undefined,
       locationText: item.location?.trim() || undefined,
       participantCount,
+      ...(imageUrl ? { imageUrl } : {}),
       rawData: {
         payload: item,
         parsedAt: new Date().toISOString(),
@@ -136,4 +139,31 @@ function parseRegistrationCount(value: number | string | null | undefined): numb
   const count = Math.trunc(parsed);
   // The persisted participant count uses a PostgreSQL integer column.
   return parsed >= 0 && count <= 2_147_483_647 ? count : null;
+}
+
+/**
+ * Devpost listing thumbnails may be protocol-relative CloudFront URLs.
+ * Resolve those against the response URL and force HTTPS; accept only valid
+ * absolute HTTP(S) URLs otherwise. Missing or malformed thumbnails are omitted
+ * so persistence can distinguish an absent value from an explicit image.
+ */
+function normalizeThumbnailUrl(value: unknown, responseUrl?: string): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+
+  const candidate = value.trim();
+  try {
+    if (candidate.startsWith('//')) {
+      if (!responseUrl) return undefined;
+      const resolved = new URL(candidate, responseUrl);
+      resolved.protocol = 'https:';
+      return resolved.toString();
+    }
+
+    const resolved = new URL(candidate);
+    return resolved.protocol === 'https:' || resolved.protocol === 'http:'
+      ? resolved.toString()
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
