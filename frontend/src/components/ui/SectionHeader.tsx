@@ -17,7 +17,7 @@ export const SectionHeader = ({
 }) => (
   <div className={cn('mx-auto max-w-3xl', center ? 'text-center' : 'text-left', className)}>
     {eyebrow ? (
-      <div className="mb-3 inline-flex items-center rounded-full border border-border/70 bg-card/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
+      <div className="mb-4 inline-flex items-center rounded-full border border-border/70 bg-card/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
         {eyebrow}
       </div>
     ) : null}

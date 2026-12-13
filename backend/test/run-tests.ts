@@ -48,3 +48,4 @@ import './participant-count-validation.test';
 import '../src/crawler/core/sourceLink.test';
 import './crawler-parser-link-hosts.test';
 import './deadline-alert-status.test';
+import '../src/crawler/adapters/university.test';

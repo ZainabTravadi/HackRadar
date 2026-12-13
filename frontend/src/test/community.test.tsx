@@ -257,6 +257,18 @@ describe("community pages", () => {
     expect(
       screen.getAllByRole("link", { name: /@bob/i }).length,
     ).toBeGreaterThan(0);
+
+    const alphaCard = screen.getByRole("link", { name: /@alpha/i });
+    const alphaChildren = Array.from(alphaCard.children);
+    const areasIndex = alphaChildren.findIndex((child) =>
+      child.textContent?.includes("frontend"),
+    );
+    const statsIndex = alphaChildren.findIndex((child) =>
+      child.classList.contains("mt-auto"),
+    );
+
+    expect(areasIndex).toBeGreaterThanOrEqual(0);
+    expect(statsIndex).toBeGreaterThan(areasIndex);
   });
 
   it("shows a warning when contributor results are partial", () => {
