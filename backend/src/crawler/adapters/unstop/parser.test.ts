@@ -117,12 +117,14 @@ test('Unstop artwork URLs are normalized and non-HTTP candidates are rejected', 
       { id: 106, title: 'Relative', bannerImageUrl: '/uploads/event.png' },
       { id: 107, title: 'Invalid scheme', logoUrl2: 'data:image/png;base64,AAAA' },
       { id: 108, title: 'Missing artwork' },
+      { id: 109, title: 'Malformed text', bannerImageUrl: 'not a URL' },
     ],
   });
 
   assert.deepEqual(parsed.map((item) => item.imageUrl), [
     'https://cdn.example.test/event.png',
     'https://unstop.com/uploads/event.png',
+    undefined,
     undefined,
     undefined,
   ]);
