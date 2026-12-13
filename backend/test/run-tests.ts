@@ -49,3 +49,6 @@ import '../src/crawler/core/sourceLink.test';
 import './crawler-parser-link-hosts.test';
 import './deadline-alert-status.test';
 import '../src/crawler/adapters/university.test';
+import '../src/crawler/adapters/reskilll.test';
+
+import './reskilll-image-parity-api.test';
