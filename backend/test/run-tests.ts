@@ -6,6 +6,7 @@ import './crawler-query-params.test';
 import './crawler-metrics-api.test';
 import './discovery-queue.test';
 import './queue-atomic-claim.test';
+import './queue-failed-transaction.test';
 import './public-rate-limit.test';
 import './database-ssl.test';
 import './retention.test';
