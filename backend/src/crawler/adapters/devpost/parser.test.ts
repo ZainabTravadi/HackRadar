@@ -119,13 +119,13 @@ test('Devpost parser resolves protocol-relative listing thumbnails to HTTPS', ()
   const [item] = parseDevpostPayload({
     hackathons: [{
       ...validHackathon,
-      thumbnail_url: '//d112y698adiu2z.cloudfront.net/devpost/cosmo-hacks-2026.png',
+      thumbnail_url: '//d112y698adiu2z.cloudfront.net/photos/production/challenge_thumbnails/005/321/162/datas/medium_square.png',
     }],
   }, 'https://devpost.com/api/hackathons');
 
   assert.equal(
     item?.imageUrl,
-    'https://d112y698adiu2z.cloudfront.net/devpost/cosmo-hacks-2026.png',
+    'https://d112y698adiu2z.cloudfront.net/photos/production/challenge_thumbnails/005/321/162/datas/medium_square.png',
   );
 });
 
