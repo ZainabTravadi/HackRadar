@@ -195,6 +195,21 @@ type DeadlineAlertMatch = {
 
 type DeadlineAlertMatchCursor = Pick<DeadlineAlertMatch, 'id' | 'deadline_at' | 'deadline_kind'>;
 
+const deadlineList = new Intl.ListFormat('en');
+
+export function formatDeadlineAlert(title: string, deadlineKind: string) {
+  const kinds = deadlineKind.split(',');
+  const labels = [];
+  if (kinds.includes('registration')) labels.push('registration deadline');
+  if (kinds.includes('submission')) labels.push('submission deadline');
+  if (kinds.includes('event_end')) labels.push('event end');
+  const label = deadlineList.format(labels);
+  return {
+    subject: `${label[0].toUpperCase()}${label.slice(1)} approaching: ${title}`,
+    intro: `The ${label} for ${title} ${labels.length === 1 ? 'is' : 'are'} approaching.`,
+  };
+}
+
 /**
  * Fetch and process matching deadlines in stable keyset-paginated batches.
  * Keeping only one page in memory prevents large result sets from accumulating.
@@ -251,19 +266,23 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
       const mode = f.mode === 'Online' ? 'online' : f.mode === 'In-person' ? 'in_person' : f.mode === 'Hybrid' ? 'hybrid' : null;
       const statusFilter = f.status === 'Open' ? 'open' : f.status === 'Closing Soon' ? 'closing_soon' : f.status === 'Ended' ? 'ended' : null;
       const lifecycle = renderAlertLifecycleStatus(now, 12);
-      // Each participant deadline is a separate row, so a closed registration
-      // cannot hide a later submission deadline. Lifecycle filtering follows
-      // the public API's date-derived status rule.
+      // Deliveries are unique per subscription, hackathon and timestamp.
+      // Keep distinct times independent and name every milestone sharing a time.
       await processDeadlineAlertMatches(async (cursor, limit) => {
         const matches = await client.query<DeadlineAlertMatch>(
           `SELECT h.id, h.title, h.source_url, d.deadline_at, d.deadline_kind
            FROM hackathons h
            CROSS JOIN LATERAL (
-             VALUES
+             SELECT deadline_at, string_agg(kind, ',' ORDER BY kind) AS deadline_kind
+             FROM (VALUES
                ('registration', h.registration_deadline),
-               ('submission', h.submission_deadline)
-           ) AS d(deadline_kind, deadline_at)
+               ('submission', h.submission_deadline),
+               ('event_end', h.end_date)
+             ) AS milestones(kind, deadline_at)
+             GROUP BY deadline_at
+           ) AS d
            WHERE h.is_duplicate = false
+             AND (h.end_date IS NULL OR h.end_date >= $1)
              AND d.deadline_at > $1
              AND d.deadline_at <= $1::timestamptz + ($2::text || ' days')::interval
              AND ($3::text IS NULL OR h.mode::text = $3)
@@ -309,10 +328,10 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
         try {
           const unsubscribeToken = `${sub.id}.${sub.unsubscribe_token_version}.${signUnsubscribe(sub.id, sub.unsubscribe_token_version)}`;
           const unsubscribe = `${apiBase}/api/notifications/unsubscribe?token=${unsubscribeToken}`;
-          const deadlineLabel = item.deadline_kind === 'registration' ? 'Registration' : 'Submission';
+          const { subject, intro } = formatDeadlineAlert(item.title, item.deadline_kind);
           await sendSmtpMail({
-            from: sub.email, to: sub.email, subject: `${deadlineLabel} deadline approaching: ${item.title}`,
-            text: `The ${deadlineLabel.toLowerCase()} deadline for ${item.title} is approaching.\n\nDeadline: ${new Date(item.deadline_at).toUTCString()}\nDetails: ${item.source_url}\n\nStop these alerts: ${unsubscribe}`,
+            from: sub.email, to: sub.email, subject,
+            text: `${intro}\n\nDeadline: ${new Date(item.deadline_at).toUTCString()}\nDetails: ${item.source_url}\n\nStop these alerts: ${unsubscribe}`,
           });
           await client.query("UPDATE notification_deliveries SET status = 'sent', sent_at = now() WHERE id = $1", [claim.rows[0].id]);
           summary.sent++;

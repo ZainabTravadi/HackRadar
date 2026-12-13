@@ -1,6 +1,7 @@
 import './initiative-mail.test';
 import './initiative.test';
 import './deadline-alerts.test';
+import './deadline-alert-batch.test';
 import './fellowship.test';
 import './crawler-query-params.test';
 import './crawler-metrics-api.test';

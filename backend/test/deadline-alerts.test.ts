@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import type { DeadlineAlertFilters, DeadlineAlertSubscriptionTestDependencies } from '../src/services/deadlineAlerts';
-import { NotificationRequestError, processDeadlineAlertMatches, subscribeToDeadlineAlertsForTest } from '../src/services/deadlineAlerts';
+import { formatDeadlineAlert, NotificationRequestError, processDeadlineAlertMatches, subscribeToDeadlineAlertsForTest } from '../src/services/deadlineAlerts';
 import { handleNotificationRoute } from '../src/notificationRoutes';
 
 function createDependencies(
@@ -141,6 +141,19 @@ test('confirmation and unsubscribe GET links require a user POST action', async 
   });
   assert.equal(unsubscribe.status, 400);
   assert.match(await unsubscribe.text(), /Unsubscribe link invalid/);
+});
+
+test('deadline emails name each milestone that occurs at the delivery time', () => {
+  assert.equal(formatDeadlineAlert('Expo', 'registration').subject, 'Registration deadline approaching: Expo');
+  assert.equal(formatDeadlineAlert('Expo', 'submission').subject, 'Submission deadline approaching: Expo');
+  assert.deepEqual(formatDeadlineAlert('Expo', 'event_end'), {
+    subject: 'Event end approaching: Expo',
+    intro: 'The event end for Expo is approaching.',
+  });
+  assert.deepEqual(formatDeadlineAlert('Expo', 'event_end,registration,submission'), {
+    subject: 'Registration deadline, submission deadline, and event end approaching: Expo',
+    intro: 'The registration deadline, submission deadline, and event end for Expo are approaching.',
+  });
 });
 
 test('processes every deadline match beyond 100 in bounded, deterministic batches', async () => {
