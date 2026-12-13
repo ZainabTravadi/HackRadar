@@ -47,3 +47,4 @@ import './route-groups-api.test';
 import './participant-count-validation.test';
 import '../src/crawler/core/sourceLink.test';
 import './crawler-parser-link-hosts.test';
+import '../src/crawler/adapters/university.test';
