@@ -9,6 +9,7 @@ import './queue-atomic-claim.test';
 import './public-rate-limit.test';
 import './database-ssl.test';
 import './retention.test';
+import './retention-batch.test';
 import './crawler-source-config.test';
 import './normalizer-source.test';
 import './privacy-logging-auth.test';
