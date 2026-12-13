@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { EventbriteAdapter } from './eventbrite';
 
 class TestAdapter extends EventbriteAdapter {
-  parse(html: string) {
+  parseFixture(html: string) {
     return this.createRawHackathons(html);
   }
 }
@@ -14,13 +14,13 @@ test('extracts Eventbrite event artwork and preserves CDN query parameters', () 
   const image = 'https://img.evbuc.com/example.jpg?auto=format%2Ccompress&q=85';
   const html = `<article><a href="https://www.eventbrite.com/e/example-123"><h2>Example Hackathon</h2><img src="${image}"></a></article>`;
 
-  assert.equal(adapter.parse(html)[0]?.imageUrl, image);
+  assert.equal(adapter.parseFixture(html)[0]?.imageUrl, image);
 });
 
 test('ignores generic Eventbrite branding', () => {
   const html = `<article><a href="https://www.eventbrite.com/e/example-123"><h2>Example Hackathon</h2><img src="https://cdn.evbstatic.com/eventbrite-logo.png"></a></article>`;
 
-  assert.equal(adapter.parse(html)[0]?.imageUrl, undefined);
+  assert.equal(adapter.parseFixture(html)[0]?.imageUrl, undefined);
 });
 
 test('selects the largest srcset candidate', () => {
@@ -28,7 +28,7 @@ test('selects the largest srcset candidate', () => {
   const large = 'https://img.evbuc.com/large.jpg?w=1200';
   const html = `<article><a href="https://www.eventbrite.com/e/example-123"><h2>Example Hackathon</h2><img srcset="${small} 320w, ${large} 1200w"></a></article>`;
 
-  assert.equal(adapter.parse(html)[0]?.imageUrl, large);
+  assert.equal(adapter.parseFixture(html)[0]?.imageUrl, large);
 });
 
 test('does not use a neighboring event card image', () => {
@@ -38,7 +38,7 @@ test('does not use a neighboring event card image', () => {
       <article><a href="https://www.eventbrite.com/e/second-456"><h2>Second Hackathon</h2><img src="https://img.evbuc.com/second.jpg"></a></article>
     </div>`;
 
-  const results = adapter.parse(html);
+  const results = adapter.parseFixture(html);
 
   assert.equal(results.length, 2);
   assert.equal(results[0]?.imageUrl, undefined);
@@ -49,11 +49,12 @@ test('prefers lazy-loaded artwork over a placeholder', () => {
   const actual = 'https://img.evbuc.com/actual.jpg?width=1200';
   const html = `<article><a href="https://www.eventbrite.com/e/example-123"><h2>Example Hackathon</h2><img src="https://cdn.evbstatic.com/placeholder.png" data-src="${actual}"></a></article>`;
 
-  assert.equal(adapter.parse(html)[0]?.imageUrl, actual);
+  assert.equal(adapter.parseFixture(html)[0]?.imageUrl, actual);
 });
 
 test('returns no image when the event card has no artwork', () => {
   const html = `<article><a href="https://www.eventbrite.com/e/example-123"><h2>Example Hackathon</h2></a></article>`;
 
-  assert.equal(adapter.parse(html)[0]?.imageUrl, undefined);
+  assert.equal(adapter.parseFixture(html)[0]?.imageUrl, undefined);
 });
+
