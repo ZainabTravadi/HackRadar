@@ -870,9 +870,17 @@ export async function getPublicContributorsWithDeps(
   const contributorByUsername = new Map<string, GitHubContributor>();
   for (const contributor of contributors) {
     const username = normalizeGithubUsername(contributor.login);
-    if (username && !contributorByUsername.has(username)) {
-      contributorByUsername.set(username, contributor);
+
+    if (
+      !username ||
+      contributor.type === 'Bot' ||
+      isKnownAutomationAccount(username) ||
+      contributorByUsername.has(username)
+    ) {
+      continue;
     }
+
+    contributorByUsername.set(username, contributor);
   }
 
   const usernames = new Set<string>();
@@ -885,6 +893,11 @@ export async function getPublicContributorsWithDeps(
     const contributorInfo = contributorByUsername.get(username);
     const aggregate = mergedByUsername.get(username);
     const userInfo = contributorInfo ? null : await loadUser(username);
+
+    if (isKnownAutomationAccount(username) || userInfo?.type === 'Bot') {
+      continue;
+    }
+
     const profile = buildProfileFromAggregate(
       username,
       aggregate,
@@ -967,7 +980,12 @@ export async function getFellowshipLeaderboardWithDeps(
 
   for (const contributor of repositoryContributors) {
     const username = normalizeGithubUsername(contributor.login);
-    if (username && !repositoryContributorByUsername.has(username)) {
+    if (
+      username &&
+      contributor.type !== 'Bot' &&
+      !isKnownAutomationAccount(username) &&
+      !repositoryContributorByUsername.has(username)
+    ) {
       repositoryContributorByUsername.set(username, contributor);
     }
   }
@@ -985,6 +1003,10 @@ export async function getFellowshipLeaderboardWithDeps(
 
       const contributorInfo = repositoryContributorByUsername.get(username);
       const userInfo = contributorInfo ? null : await loadUser(username);
+      if (userInfo?.type === 'Bot' || isKnownAutomationAccount(username)) {
+        return null;
+      }
+
       const displayName = publicDisplayName(
         username,
         contributorInfo,

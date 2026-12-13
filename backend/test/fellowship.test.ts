@@ -333,6 +333,23 @@ async function run() {
   assert.strictEqual((publicContributors[1] as Record<string, unknown>).email, undefined);
   assert.strictEqual((publicContributors[1] as Record<string, unknown>).motivation, undefined);
 
+  const humanOnlyDirectory = await getPublicContributorsWithDeps({
+    loadApplications: async () => [],
+    loadContributions: async () => [],
+    listRepositoryContributors: async () => [
+      { login: "human-user", type: "User", contributions: 5 } as any,
+      { login: "copilot", type: "User", contributions: 4 } as any,
+      { login: "dependabot[bot]", type: "Bot", contributions: 3 } as any,
+      { login: "github-bot", type: "Bot", contributions: 2 } as any,
+    ],
+    loadGithubUser: async () => null,
+  });
+
+  assert.deepStrictEqual(
+    humanOnlyDirectory.map((entry) => entry.githubUsername),
+    ["human-user"],
+  );
+
 
   const emptyDirectory = await getPublicContributorsResultWithDeps({
     listRepositoryContributorsWithStatus: async () => ({

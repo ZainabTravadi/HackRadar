@@ -2,6 +2,7 @@ import './initiative-mail.test';
 import './initiative.test';
 import './deadline-alerts.test';
 import './fellowship.test';
+import './health-routes-schema.test';
 import './crawler-query-params.test';
 import './crawler-metrics-api.test';
 import './discovery-queue.test';

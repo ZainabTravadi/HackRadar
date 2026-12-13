@@ -6,13 +6,16 @@ For frontend changes, run `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm run
 
 ## Fellowship leaderboard automation
 
-The leaderboard includes verified human contributors with merged pull requests in
-`ZainabTravadi/HackRadar`; a Fellowship application is optional profile data,
-not an eligibility requirement. GitHub accounts with a `Bot` type, a `[bot]`
-login suffix, or one of the maintained automation accounts in
+The public `/contributors` directory includes identifiable human contributors
+returned by the paginated GitHub repository-contributors API, whether or not
+they have a Fellowship application. The Fellowship badge is based on application
+data and does not determine directory eligibility. The leaderboard separately
+includes verified contributors with qualifying merged pull requests in
+`ZainabTravadi/HackRadar`. Both exclude GitHub accounts with a `Bot` type, a
+`[bot]` login suffix, or one of the maintained automation accounts in
 `scripts/hackradar-contributor-automation.mjs` and
-`backend/src/services/fellowship.ts` are excluded. Add a known ordinary GitHub
-`User` account to both lists only after confirming it is an automated agent.
+`backend/src/services/fellowship.ts`. Add a known ordinary GitHub `User`
+account to both lists only after confirming it is an automated agent.
 
 An issue with multiple linked references is resolved deterministically by the
 lowest-numbered qualifying HackRadar issue. Missing issue links or recognized

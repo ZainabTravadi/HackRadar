@@ -97,6 +97,7 @@ export default function Contributors() {
                 <Github className="h-3.5 w-3.5" />
                 Real GitHub data where available
               </Badge>
+              {!isLoading && !isError ? (
               <Badge
                 variant="outline"
                 className="gap-1.5 rounded-full border-border/70 bg-background/80 px-3 py-1.5"
@@ -105,6 +106,7 @@ export default function Contributors() {
                 {fellowshipCount} Fellowship member
                 {fellowshipCount === 1 ? "" : "s"}
               </Badge>
+            ) : null}
             </div>
 
             <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_0.9fr]">
