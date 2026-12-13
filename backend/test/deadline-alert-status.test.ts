@@ -18,6 +18,7 @@ test('deadline alert status SQL uses dates and follows the pagination parameter 
   assert.match(lifecycle.sql, /h\.registration_deadline/);
   assert.match(lifecycle.sql, /h\.submission_deadline/);
   assert.match(lifecycle.sql, /h\.end_date/);
+  assert.match(lifecycle.sql, /then 'upcoming'/);
   assert.deepEqual(
     placeholders,
     Array.from({ length: lifecycle.params.length }, (_, index) => index + 12),
@@ -29,6 +30,9 @@ test('deadline alert status SQL uses dates and follows the pagination parameter 
   assert.match(source, /\(\$7::text IS NULL OR \(\$\{lifecycle\.sql\}\) = \$7\)/);
   assert.match(source, /cursor\?\.deadline_kind \?\? null,\s*limit,\s*\.\.\.lifecycle\.params/);
   assert.doesNotMatch(source, /h\.status::text\s*=\s*\$7/);
+  const deliveryClaim = source.match(/`INSERT INTO notification_deliveries[\s\S]*?RETURNING id`/);
+  assert.ok(deliveryClaim);
+  assert.doesNotMatch(deliveryClaim[0], /\\n/);
 });
 
 test('deadline alert lifecycle follows date changes and treats missing dates as upcoming', () => {
