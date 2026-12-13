@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import type { DeadlineAlertFilters, DeadlineAlertSubscriptionTestDependencies } from '../src/services/deadlineAlerts';
-import { NotificationRequestError, subscribeToDeadlineAlertsForTest } from '../src/services/deadlineAlerts';
+import { NotificationRequestError, processDeadlineAlertMatches, subscribeToDeadlineAlertsForTest } from '../src/services/deadlineAlerts';
 import { handleNotificationRoute } from '../src/notificationRoutes';
 
 function createDependencies(
@@ -141,4 +141,43 @@ test('confirmation and unsubscribe GET links require a user POST action', async 
   });
   assert.equal(unsubscribe.status, 400);
   assert.match(await unsubscribe.text(), /Unsubscribe link invalid/);
+});
+
+test('processes every deadline match beyond 100 in bounded, deterministic batches', async () => {
+  const matches = Array.from({ length: 237 }, (_, index) => ({
+    id: `event-${String(Math.floor(index / 2)).padStart(3, '0')}`,
+    title: `Event ${index}`,
+    source_url: `https://example.test/events/${index}`,
+    deadline_at: new Date(Date.UTC(2027, 0, 1) + Math.floor(index / 2) * 60_000),
+    deadline_kind: index % 2 === 0 ? 'registration' : 'submission',
+  })).sort((a, b) =>
+    a.deadline_at.getTime() - b.deadline_at.getTime()
+    || a.id.localeCompare(b.id)
+    || a.deadline_kind.localeCompare(b.deadline_kind),
+  );
+  const processed: string[] = [];
+  const pageSizes: number[] = [];
+  let fetchCalls = 0;
+
+  await processDeadlineAlertMatches(async (cursor, limit) => {
+    fetchCalls++;
+    const remaining = cursor
+      ? matches.filter((match) =>
+        match.deadline_at.getTime() > cursor.deadline_at.getTime()
+        || (match.deadline_at.getTime() === cursor.deadline_at.getTime() && match.id > cursor.id)
+        || (match.deadline_at.getTime() === cursor.deadline_at.getTime()
+          && match.id === cursor.id && match.deadline_kind > cursor.deadline_kind))
+      : matches;
+    const page = remaining.slice(0, limit);
+    pageSizes.push(page.length);
+    return page;
+  }, async (match) => {
+    processed.push(`${match.id}:${match.deadline_kind}`);
+  });
+
+  assert.deepEqual(pageSizes, [100, 100, 37]);
+  assert.equal(fetchCalls, 3);
+  assert.equal(processed.length, 237);
+  assert.equal(new Set(processed).size, 237);
+  assert.deepEqual(processed, matches.map((match) => `${match.id}:${match.deadline_kind}`));
 });

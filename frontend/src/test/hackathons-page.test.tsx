@@ -5,12 +5,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import Hackathons from "../pages/Hackathons";
 import { reconcileSavedSearches, type SavedSearch } from "../data/savedSearches";
 
-const mockState = vi.hoisted(() => ({ empty: false, isLoading: false, noData: false, error: null as Error | null, retainData: false, query: "" }));
+const mockState = vi.hoisted(() => ({ empty: false, isLoading: false, isFetching: false, noData: false, error: null as Error | null, retainData: false, multiple: false, query: "", refetch: vi.fn() }));
 
 vi.mock("../data/hackathons", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../data/hackathons")>();
   return {
     ...actual,
+    useHackathonFilterOptions: () => ({
+      data: { themes: ["AI"], countries: ["India"], platforms: ["Devpost"] },
+    }),
     useHackathons: (filters: { query: string }) => (mockState.query = filters.query, {
       data: mockState.isLoading || mockState.noData || (mockState.error && !mockState.retainData) ? undefined : mockState.empty ? [] : [
         {
@@ -29,10 +32,27 @@ vi.mock("../data/hackathons", async (importOriginal) => {
           url: "https://example.com/alpha",
           updatedHoursAgo: 1,
         },
+        ...(mockState.multiple ? [{
+          slug: "beta",
+          title: "Beta Hackathon",
+          platform: "Devpost",
+          description: "Another test hackathon.",
+          imageUrl: null,
+          registrationDeadline: "2029-01-01T00:00:00.000Z",
+          submissionDeadline: null,
+          eventEndDate: null,
+          mode: "Online" as const,
+          status: "Open" as const,
+          tags: ["AI"],
+          organizer: "Devpost",
+          url: "https://example.com/beta",
+          updatedHoursAgo: 12,
+        }] : []),
       ],
       isLoading: mockState.isLoading,
+      isFetching: mockState.isFetching,
       error: mockState.error,
-      refetch: vi.fn(),
+      refetch: mockState.refetch,
     }),
   };
 });
@@ -41,9 +61,12 @@ describe("Hackathons sorting control", () => {
   afterEach(() => {
     mockState.empty = false;
     mockState.isLoading = false;
+    mockState.isFetching = false;
     mockState.noData = false;
     mockState.error = null;
     mockState.retainData = false;
+    mockState.refetch.mockReset();
+    mockState.multiple = false;
     localStorage.clear();
     vi.restoreAllMocks();
   });
@@ -52,7 +75,7 @@ describe("Hackathons sorting control", () => {
     id,
     name,
     createdAt: "2026-01-01T00:00:00.000Z",
-    filters: { query: "", mode: "all", theme: "all", status: "all", country: "all", sort: "closing" },
+    filters: { query: "", mode: "all", theme: "all", status: "all", country: "all", platform: "all", sort: "closing" },
   });
 
   it("merges independent searches created in two tabs", () => {
@@ -205,8 +228,60 @@ describe("Hackathons sorting control", () => {
 
     expect(screen.getByRole("option", { name: "Deadline: Soonest first" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Deadline: Latest first" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Newest" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Name: A-Z" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Name: Z-A" })).toBeInTheDocument();
+  });
+
+  const resultTitles = () =>
+    screen
+      .getAllByRole("link", { name: /^View .* hackathon details$/ })
+      .map((link) => link.getAttribute("aria-label"));
+
+  it("applies the newest sort when it is selected and reflects it in the URL", async () => {
+    mockState.multiple = true;
+    const Location = () => <output data-testid="location">{useLocation().search}</output>;
+    render(<MemoryRouter><Hackathons /><Location /></MemoryRouter>);
+
+    expect(resultTitles()).toEqual(["View Beta Hackathon hackathon details", "View Alpha Hackathon hackathon details"]);
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    fireEvent.click(screen.getByRole("option", { name: "Newest" }));
+
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("sort=newest"));
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveTextContent("Newest");
+    expect(resultTitles()).toEqual(["View Alpha Hackathon hackathon details", "View Beta Hackathon hackathon details"]);
+  });
+
+  it("restores the newest sort from the URL on reload", () => {
+    mockState.multiple = true;
+    const Location = () => <output data-testid="location">{useLocation().search}</output>;
+    render(<MemoryRouter initialEntries={["/hackathons?sort=newest"]}><Hackathons /><Location /></MemoryRouter>);
+
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveTextContent("Newest");
+    expect(screen.getByTestId("location")).toHaveTextContent("sort=newest");
+    expect(resultTitles()).toEqual(["View Alpha Hackathon hackathon details", "View Beta Hackathon hackathon details"]);
+  });
+
+  it("stores and restores the newest sort in a saved search", async () => {
+    mockState.multiple = true;
+    vi.spyOn(window, "prompt").mockReturnValueOnce("Fresh events");
+    const Location = () => <output data-testid="location">{useLocation().search}</output>;
+    render(<MemoryRouter initialEntries={["/hackathons?sort=newest"]}><Hackathons /><Location /></MemoryRouter>);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save current search" }));
+    const stored = JSON.parse(localStorage.getItem("hackradar:saved-searches") ?? "[]") as SavedSearch[];
+    expect(stored).toHaveLength(1);
+    expect(stored[0].filters.sort).toBe("newest");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    await waitFor(() => expect(screen.getByTestId("location")).not.toHaveTextContent("sort=newest"));
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveTextContent("Deadline: Soonest first");
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply Fresh events" }));
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("sort=newest"));
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveTextContent("Newest");
+    expect(resultTitles()).toEqual(["View Alpha Hackathon hackathon details", "View Beta Hackathon hackathon details"]);
   });
 
   it("shows normal results when hackathons are available", () => {
@@ -368,6 +443,8 @@ describe("Hackathons sorting control", () => {
     mockState.error = new Error("Request failed");
     render(<MemoryRouter><Hackathons /></MemoryRouter>);
     expect(screen.getByText("Failed to load live hackathons.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mockState.refetch).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/0\s*hackathons/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Showing$/i)).not.toBeInTheDocument();
   });
@@ -381,11 +458,15 @@ describe("Hackathons sorting control", () => {
     expect(screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 0 hackathons")).not.toBeInTheDocument();
   });
 
-  it("hides both counts when a refetch fails with cached data", () => {
+  it("keeps cached results visible and shows a retryable notice when a background refresh fails", () => {
     mockState.error = new Error("Request failed");
     mockState.retainData = true;
     render(<MemoryRouter><Hackathons /></MemoryRouter>);
-    expect(screen.getByText("Failed to load live hackathons.")).toBeInTheDocument();
+    expect(screen.getByText("Alpha Hackathon")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not refresh live hackathons. Showing previously loaded results.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mockState.refetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Failed to load live hackathons.")).not.toBeInTheDocument();
     expect(screen.queryByText("1 hackathons")).not.toBeInTheDocument();
     expect(screen.queryByText((_, element) => element?.tagName === "P" && element.textContent === "Showing 1 hackathons")).not.toBeInTheDocument();
   });

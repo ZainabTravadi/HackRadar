@@ -469,11 +469,10 @@ export class ProductionScheduler {
     return results;
   }
 
-  private async refreshCache(): Promise<void> {
-    const cacheTypes = ['statistics', 'homepage_counters', 'search_cache', 'aggregated_filters'];
+  async refreshCache(): Promise<void> {
+    const cacheTypes = ['statistics', 'homepage_counters', 'search_cache', 'aggregated_filters'] as const;
 
     for (const cacheType of cacheTypes) {
-      const start = Date.now();
       try {
         await db.insert(cacheRefreshStatus).values({
           cacheType,
@@ -484,52 +483,81 @@ export class ProductionScheduler {
           set: { status: 'refreshing', lastRefreshedAt: new Date() },
         });
 
+        let result: { supported: boolean; itemsRefreshed: number };
         if (cacheType === 'statistics') {
-          await this.updateStatistics();
+          result = await this.updateStatistics();
         } else if (cacheType === 'homepage_counters') {
-          await this.refreshHomepageCounters();
+          result = await this.refreshHomepageCounters();
         } else if (cacheType === 'search_cache') {
-          await this.refreshSearchCache();
-        } else if (cacheType === 'aggregated_filters') {
-          await this.refreshAggregatedFilters();
+          result = await this.refreshSearchCache();
+        } else {
+          result = await this.refreshAggregatedFilters();
+        }
+
+        if (!result.supported) {
+          await db.insert(cacheRefreshStatus).values({
+            cacheType,
+            status: 'unsupported',
+            itemsRefreshed: 0,
+            errorMessage: 'Cache refresh is not implemented for this cache type.',
+          }).onConflictDoUpdate({
+            target: cacheRefreshStatus.cacheType,
+            set: {
+              status: 'unsupported',
+              itemsRefreshed: 0,
+              errorMessage: 'Cache refresh is not implemented for this cache type.',
+            },
+          });
+          continue;
         }
 
         await db.insert(cacheRefreshStatus).values({
           cacheType,
           status: 'completed',
           lastSuccessfulAt: new Date(),
-          itemsRefreshed: 1,
+          itemsRefreshed: result.itemsRefreshed,
+          errorMessage: null,
         }).onConflictDoUpdate({
           target: cacheRefreshStatus.cacheType,
-          set: { status: 'completed', lastSuccessfulAt: new Date(), itemsRefreshed: 1 },
+          set: {
+            status: 'completed',
+            lastSuccessfulAt: new Date(),
+            itemsRefreshed: result.itemsRefreshed,
+            errorMessage: null,
+          },
         });
       } catch (error) {
         await db.insert(cacheRefreshStatus).values({
           cacheType,
           status: 'failed',
+          itemsRefreshed: 0,
           errorMessage: error instanceof Error ? error.message : String(error),
         }).onConflictDoUpdate({
           target: cacheRefreshStatus.cacheType,
-          set: { status: 'failed', errorMessage: error instanceof Error ? error.message : String(error) },
+          set: {
+            status: 'failed',
+            itemsRefreshed: 0,
+            errorMessage: error instanceof Error ? error.message : String(error),
+          },
         });
       }
     }
   }
 
-  private async updateStatistics(): Promise<void> {
-    console.info('[Scheduler] Statistics updated');
+  private async updateStatistics(): Promise<{ supported: boolean; itemsRefreshed: number }> {
+    return { supported: false, itemsRefreshed: 0 };
   }
 
-  private async refreshHomepageCounters(): Promise<void> {
-    console.info('[Scheduler] Homepage counters refreshed');
+  private async refreshHomepageCounters(): Promise<{ supported: boolean; itemsRefreshed: number }> {
+    return { supported: false, itemsRefreshed: 0 };
   }
 
-  private async refreshSearchCache(): Promise<void> {
-    console.info('[Scheduler] Search cache refreshed');
+  private async refreshSearchCache(): Promise<{ supported: boolean; itemsRefreshed: number }> {
+    return { supported: false, itemsRefreshed: 0 };
   }
 
-  private async refreshAggregatedFilters(): Promise<void> {
-    console.info('[Scheduler] Aggregated filters refreshed');
+  private async refreshAggregatedFilters(): Promise<{ supported: boolean; itemsRefreshed: number }> {
+    return { supported: false, itemsRefreshed: 0 };
   }
 
   private async emitMetrics(results: ProductionCrawlResult[]): Promise<void> {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readSavedSearches, writeSavedSearches, type SavedSearch } from "../data/savedSearches";
 
 const key = "hackradar:saved-searches";
-const saved: SavedSearch = { id: "one", name: "AI", createdAt: "2026-01-01", filters: { query: "AI", mode: "Online", theme: "AI", status: "Open", country: "India", sort: "name-asc" } };
+const saved: SavedSearch = { id: "one", name: "AI", createdAt: "2026-01-01", filters: { query: "AI", mode: "Online", theme: "AI", status: "Open", country: "India", platform: "Devpost", sort: "name-asc" } };
 
 describe("saved searches storage", () => {
   afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
@@ -20,7 +20,7 @@ describe("saved searches storage", () => {
 
   it("defaults missing legacy filters and ignores unknown fields", () => {
     localStorage.setItem(key, JSON.stringify([{ ...saved, filters: { query: "old", extra: "ignored" } }]));
-    expect(readSavedSearches()).toEqual({ searches: [{ ...saved, filters: { query: "old", mode: "all", theme: "all", status: "all", country: "all", sort: "closing" } }], error: false });
+    expect(readSavedSearches()).toEqual({ searches: [{ ...saved, filters: { query: "old", mode: "all", theme: "all", status: "all", country: "all", platform: "all", sort: "closing" } }], error: false });
   });
 
   it("retains recoverable records and flags invalid records and duplicate IDs", () => {

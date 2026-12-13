@@ -18,6 +18,11 @@ export interface CrawlStateData {
   lastError?: string;
 }
 
+type CrawlStateUpdate = Partial<Omit<CrawlStateData, 'lastError'>> & {
+  // A null error clears the stored value. An omitted error leaves it alone.
+  lastError?: string | null;
+};
+
 export class CrawlStateService {
   async getState(source: string): Promise<CrawlStateData | null> {
     const result = await db.select().from(crawlState).where(eq(crawlState.source, source as any)).limit(1);
@@ -39,7 +44,7 @@ export class CrawlStateService {
     };
   }
 
-  async updateState(source: string, updates: Partial<CrawlStateData>): Promise<void> {
+  async updateState(source: string, updates: CrawlStateUpdate): Promise<void> {
     const updateData: Record<string, any> = { updatedAt: new Date() };
     if (updates.lastCrawledAt !== undefined) updateData.lastCrawledAt = updates.lastCrawledAt;
     if (updates.lastSuccessfulCrawlAt !== undefined) updateData.lastSuccessfulCrawlAt = updates.lastSuccessfulCrawlAt;
@@ -80,7 +85,7 @@ export class CrawlStateService {
       consecutiveFailures: 0,
       totalSuccesses: (state?.totalSuccesses || 0) + 1,
       health: 'healthy',
-      lastError: undefined,
+      lastError: null,
     });
   }
 

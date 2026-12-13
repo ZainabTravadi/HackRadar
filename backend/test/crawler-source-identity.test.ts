@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { generateSlug } from '../src/pipeline/normalizer';
 import type { RawHackathon } from '../src/pipeline/normalizer';
 import type { NewHackathon } from '../src/db/schema';
 import { classifyCrawlResult } from '../src/crawler/core/crawlResultAggregation';
@@ -15,6 +16,19 @@ if (!process.env.HACKRADAR_IDENTITY_TEST_CHILD) {
 }
 
 async function run() {
+  const collisionSlugOne = generateSlug('Same event title', 'devpost', 'first-123456');
+  const collisionSlugTwo = generateSlug('Same event title', 'devpost', 'second-123456');
+  assert.notEqual(collisionSlugOne, collisionSlugTwo);
+  assert.equal(collisionSlugOne, generateSlug('Same event title', 'devpost', 'first-123456'));
+
+  const ordinarySlug = generateSlug('My Hackathon Event', 'devpost', 'event-987654');
+  assert.match(ordinarySlug, /^my-hackathon-event-devpost-987654-[a-f0-9]{10}$/);
+  assert.equal(ordinarySlug, generateSlug('My Hackathon Event', 'devpost', 'event-987654'));
+  assert.notEqual(
+    generateSlug('Same event title', 'devpost', '---'),
+    generateSlug('Same event title', 'devpost', '___'),
+  );
+
   const database = await import('../src/db');
   const rows = new Map<string, NewHackathon>();
   const dialect = new PgDialect();
@@ -128,11 +142,30 @@ async function run() {
     assert.equal(refreshedRow.eligibility, 'regional');
     assert.equal(refreshedRow.countryCode, 'CA');
     assert.equal(refreshedRow.imageUrl, 'https://curated.example/image.png');
+
+    // A valid upstream thumbnail fills a previously empty image column.
+    const imageKey = JSON.stringify(['devpost', 'thumbnail-refresh']);
+    const imageSource = raw('thumbnail-refresh');
+    await adapter.persistFixture(normalize(imageSource), undefined, imageSource);
+    assert.equal(rows.get(imageKey)?.imageUrl, null);
+    const thumbnail = 'https://cdn.example.com/devpost/thumbnail-refresh.jpg';
+    const imageUpdate = { ...imageSource, imageUrl: thumbnail };
+    await adapter.persistFixture(normalize(imageUpdate), undefined, imageUpdate);
+    assert.equal(rows.get(imageKey)?.imageUrl, thumbnail);
+
+    // Missing/invalid source thumbnails are represented as undefined and must
+    // not erase an already valid image during a later listing refresh.
+    await adapter.persistFixture(normalize(imageSource), undefined, imageSource);
+    assert.equal(rows.get(imageKey)?.imageUrl, thumbnail);
     assert.equal(refreshedRow.slug, 'curated-slug');
     assert.equal(refreshedRow.canonicalId, '11111111-1111-4111-8111-111111111111');
     assert.equal(refreshedRow.isDuplicate, true);
     assert.equal(rows.get(JSON.stringify(['devpost', 'two'])), siblingSnapshot);
-    assert.equal(rows.size, 2);
+    assert.equal(rows.size, 3);
+
+    const eligibilitySource = { ...refreshedSource, eligibility: 'student_only' as const };
+    await adapter.persistFixture({ ...refreshed, eligibility: 'student_only' }, undefined, eligibilitySource);
+    assert.equal(rows.get(firstKey)?.eligibility, 'student_only');
 
     await adapter.persistFixture({ ...refreshed, description: undefined, title: 'Second refresh' });
     assert.equal(rows.get(firstKey)?.description, null);
@@ -141,7 +174,7 @@ async function run() {
     result = await adapter[path](); assert.equal(result.updatedItems, 1);
     assert.ok(rows.get(JSON.stringify(['devpost', 'two']))?.updatedAt instanceof Date);
     const other = new TestAdapter('mlh'); other.allowFixtures(); other.items = [raw('one', 'mlh')];
-    assert.equal((await other[path]()).newItems, 1); assert.equal(rows.size, 3);
+    assert.equal((await other[path]()).newItems, 1); assert.equal(rows.size, 4);
     adapter.items = [raw('first-123456'), raw('second-123456')];
     assert.equal((await adapter[path]()).newItems, 2);
     assert.notEqual(rows.get(JSON.stringify(['devpost', 'first-123456']))?.slug, rows.get(JSON.stringify(['devpost', 'second-123456']))?.slug);

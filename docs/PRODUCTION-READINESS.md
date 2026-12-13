@@ -8,7 +8,7 @@ The backend uses PostgreSQL through `pg` and Drizzle. The pool is lazy, capped a
 
 `GET /health` is a liveness check. `GET /health/ready` runs `SELECT 1` and returns 503 with a generic response if PostgreSQL is unavailable. Neither endpoint returns connection details.
 
-The active migration directory is `backend/src/db/migrations`, as configured in `backend/drizzle.config.ts`. Drizzle uses `backend/src/db/migrations/meta/_journal.json` as its migration journal. The nine journaled migrations are:
+The active migration directory is `backend/src/db/migrations`, as configured in `backend/drizzle.config.ts`. Drizzle uses `backend/src/db/migrations/meta/_journal.json` as its migration journal. The ten journaled migrations are:
 
 1. `0000_free_magdalene.sql` — baseline enums and crawler/hackathon tables.
 2. `0001_create_initiative_applications.sql` — initiative application submissions.
@@ -19,8 +19,9 @@ The active migration directory is `backend/src/db/migrations`, as configured in 
 7. `0006_retention_foundation.sql` — initiatives, application-to-initiative association, and retention-hold foundation; assigns existing applications to the community-contributors initiative.
 8. `0007_retention_constraints.sql` — makes initiative association mandatory and adds initiative status/conclusion constraints.
 9. `0008_crawler_safe_defaults.sql` — changes the default for source interval enablement to false.
+10. `0010_legal_vengeance.sql` — makes historical initiative application linkage and difficulty fields nullable for GitHub-first contribution records.
 
-Run all nine journaled migrations in order for a new empty database. The separate `backend/db/legacy/0001_production_infrastructure.sql` file is retained for historical reference only. It is not part of the Drizzle journal and must not be applied as an additional migration. The former duplicate SQL file under `backend/db/migrations/` and its standalone manual runner have been removed; use the Drizzle migration command instead.
+Run all ten journaled migrations in order for a new empty database. The separate `backend/db/legacy/0001_production_infrastructure.sql` file is retained for historical reference only. It is not part of the Drizzle journal and must not be applied as an additional migration. The former duplicate SQL file under `backend/db/migrations/` and its standalone manual runner have been removed; use the Drizzle migration command instead.
 
 
 Before migrating an existing database, take and verify a provider backup, inspect `drizzle.__drizzle_migrations` and `information_schema`, compare every object with the active migration files, and write a database-specific reconciliation plan. If the baseline objects already exist without a matching Drizzle history, do not run `db:migrate`: a Drizzle journal row is not proof that the corresponding objects match. Reconcile history and schema deliberately first. Drizzle stores migration hashes and timestamps in its database tracking table and decides which migrations to run using the latest recorded timestamp; it does not prove that earlier hashes, rows, or schema objects match. Missing or incompatible history can therefore cause migrations to be skipped or attempted again. Moving files does not reconcile that history. Never edit applied migration files or insert tracking rows merely to make a deployment pass. Never use `db:push` for production. Local validation does not establish the state or compatibility of any deployed database.

@@ -6,7 +6,7 @@ This package contains the React + TypeScript + Vite frontend for HackRadar.
 
 - Public discovery pages
 - Hackathon detail views
-- Contributor pages such as Join, Governance, Docs, and Transparency
+- Contributor pages such as Join, Docs, and Transparency
 - Shared UI components and hooks
 - Frontend tests
 

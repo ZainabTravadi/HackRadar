@@ -20,7 +20,7 @@ Migration `0006_retention_foundation.sql` adds and seeds the initiative, backfil
 
 Suggested schedule after founder approval: daily 03:15 UTC, using a trusted Heroku Scheduler command `npm run retention:once` (dry run). To activate deletion, explicitly set the opt-in flag and change command to `npm run retention:once -- --apply` only after isolated integration validation, documented review of applicable requirements and exceptions, repeated dry-run counts, and explicit founder authorization. Heroku Scheduler plan, cost, account and configured job are unknown; no paid service was activated. Do not put the maintainer secret in the scheduled command. Use a separate one-off trusted maintainer operation for conclusion marking.
 
-The current engine handles application expiry only. There is no contact/feedback collection to retain, no persisted abandoned submission to clear, and no resolution timestamp/status lifecycle for a contact form. Rate-limit rows have their own opportunistic cleanup; provider logs and raw scrape records are not governed by this job. Notification email copies and provider backups need separate deletion/expiry procedures.
+The current engine handles historical application expiry only. There is no current contributor application collection, contact/feedback collection to retain, persisted abandoned submission to clear, or resolution timestamp/status lifecycle for a contact form. Rate-limit rows have their own opportunistic cleanup; provider logs and raw scrape records are not governed by this job. Notification email copies and provider backups need separate deletion/expiry procedures.
 
 ## Policy status
 

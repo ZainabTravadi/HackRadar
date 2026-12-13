@@ -151,6 +151,19 @@ test('URL evidence accepts HTTP(S) and rejects malformed or unsafe schemes', () 
   assert.equal(validator.calculateEvidenceScore({ ...raw, source: 'taikai', sourceUrl: 'https://taikai.network/en/org/hackathons/event/overview?ref=list' }).total, 3);
 });
 
+test('Taikai event URLs pass admission validation', () => {
+  const validator = new Validator();
+  const raw = createRaw({
+    source: 'taikai',
+    sourceId: 'taikai-event',
+    title: 'Taikai Network Hackathon',
+    sourceUrl: 'https://taikai.network/hackathons/taikai-hackathon',
+    description: 'A valid Taikai event.',
+  });
+
+  assert.deepEqual(validator.validate(raw), []);
+});
+
 test('existing validate admission behavior is independent of advisory evidence', () => {
   const validator = new Validator();
   const raw = createRaw({ title: 'Buildathon 2026', description: '', sourceUrl: 'https://example.com/event' });

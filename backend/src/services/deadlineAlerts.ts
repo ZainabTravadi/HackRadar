@@ -160,6 +160,50 @@ export async function unsubscribeDeadlineAlerts(token: string): Promise<boolean>
   return (result.rowCount ?? 0) === 1;
 }
 
+type DeadlineAlertMatch = {
+  id: string;
+  title: string;
+  source_url: string;
+  deadline_at: Date;
+  deadline_kind: string;
+};
+
+type DeadlineAlertMatchCursor = Pick<DeadlineAlertMatch, 'id' | 'deadline_at' | 'deadline_kind'>;
+
+/**
+ * Fetch and process matching deadlines in stable keyset-paginated batches.
+ * Keeping only one page in memory prevents large result sets from accumulating.
+ */
+export async function processDeadlineAlertMatches(
+  fetchBatch: (cursor: DeadlineAlertMatchCursor | null, limit: number) => Promise<DeadlineAlertMatch[]>,
+  processMatch: (match: DeadlineAlertMatch) => Promise<void>,
+  batchSize = 100,
+): Promise<void> {
+  if (!Number.isInteger(batchSize) || batchSize < 1) {
+    throw new Error('Deadline alert batch size must be a positive integer.');
+  }
+
+  let cursor: DeadlineAlertMatchCursor | null = null;
+  while (true) {
+    const batch = await fetchBatch(cursor, batchSize);
+    if (batch.length > batchSize) {
+      throw new Error('Deadline alert query returned more rows than the requested batch size.');
+    }
+
+    for (const match of batch) {
+      await processMatch(match);
+    }
+
+    if (batch.length < batchSize) return;
+    const last = batch[batch.length - 1];
+    cursor = {
+      id: last.id,
+      deadline_at: last.deadline_at,
+      deadline_kind: last.deadline_kind,
+    };
+  }
+}
+
 export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: number; failed: number; skipped: number }> {
   const apiBase = getApiPublicBase();
   getTokenSecret();
@@ -181,35 +225,52 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
       const f = sub.filters || {};
       const mode = f.mode === 'Online' ? 'online' : f.mode === 'In-person' ? 'in_person' : f.mode === 'Hybrid' ? 'hybrid' : null;
       const status = f.status === 'Open' ? 'open' : f.status === 'Closing Soon' ? 'closing_soon' : f.status === 'Ended' ? 'ended' : null;
-      const matches = await client.query<{ id: string; title: string; source_url: string; deadline_at: Date }>(
-        `SELECT h.id, h.title, h.source_url,
-           CASE WHEN h.registration_deadline > $1 THEN h.registration_deadline ELSE h.submission_deadline END AS deadline_at
+      // Each participant deadline is a separate row, so a closed registration
+      // never hides a later submission deadline and each alert is independent
+      // of the event lifecycle status.
+      await processDeadlineAlertMatches(async (cursor, limit) => {
+        const matches = await client.query<DeadlineAlertMatch>(
+        `SELECT h.id, h.title, h.source_url, d.deadline_at, d.deadline_kind
          FROM hackathons h
-         WHERE h.is_duplicate = false AND (h.registration_deadline > $1 OR h.submission_deadline > $1)
-           AND CASE WHEN h.registration_deadline > $1 THEN h.registration_deadline ELSE h.submission_deadline END
-             <= $1::timestamptz + ($2::text || ' days')::interval
+         CROSS JOIN LATERAL (
+           VALUES
+             ('registration', h.registration_deadline),
+             ('submission', h.submission_deadline)
+         ) AS d(deadline_kind, deadline_at)
+         WHERE h.is_duplicate = false
+           AND d.deadline_at > $1
+           AND d.deadline_at <= $1::timestamptz + ($2::text || ' days')::interval
            AND ($3::text IS NULL OR h.mode::text = $3)
            AND ($4::text = '' OR $4::text = 'all' OR h.title ILIKE '%' || $4 || '%' OR h.description ILIKE '%' || $4 || '%' OR h.organizer_name ILIKE '%' || $4 || '%' OR array_to_string(h.themes, ' ') ILIKE '%' || $4 || '%')
            AND ($5::text = 'all' OR $5::text = '' OR array_to_string(h.themes, ' ') ILIKE '%' || $5 || '%')
            AND ($6::text = 'all' OR $6::text = '' OR h.country_code ILIKE '%' || $6 || '%' OR h.location ILIKE '%' || $6 || '%')
            AND ($7::text IS NULL OR h.status::text = $7)
-         ORDER BY deadline_at ASC LIMIT 100`,
-        [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status],
-      );
-      for (const item of matches.rows) {
+         AND (
+           $8::timestamptz IS NULL
+           OR d.deadline_at > $8::timestamptz
+           OR (d.deadline_at = $8::timestamptz AND h.id::text > $9::text)
+           OR (d.deadline_at = $8::timestamptz AND h.id::text = $9::text AND d.deadline_kind > $10::text)
+         )
+         ORDER BY d.deadline_at ASC, h.id::text ASC, d.deadline_kind ASC LIMIT $11`,
+          [now, sub.days_before, mode, f.query || '', f.theme || 'all', f.country || 'all', status,
+            cursor?.deadline_at ?? null, cursor?.id ?? null, cursor?.deadline_kind ?? null, limit],
+        );
+        return matches.rows;
+      }, async (item) => {
         const claim = await client.query<{ id: string }>(
           `INSERT INTO notification_deliveries (subscription_id, hackathon_id, deadline_at, status, attempted_at)
            VALUES ($1, $2, $3, 'pending', now())
            ON CONFLICT (subscription_id, hackathon_id, deadline_at) DO UPDATE\n             SET status = 'pending', attempted_at = now()\n             WHERE notification_deliveries.status = 'failed'\n                OR (notification_deliveries.status = 'pending' AND notification_deliveries.attempted_at < now() - interval '30 minutes')\n           RETURNING id`,
           [sub.id, item.id, item.deadline_at],
         );
-        if (!claim.rowCount) { summary.skipped++; continue; }
+        if (!claim.rowCount) { summary.skipped++; return; }
         try {
           const unsubscribeToken = `${sub.id}.${sub.unsubscribe_token_version}.${signUnsubscribe(sub.id, sub.unsubscribe_token_version)}`;
           const unsubscribe = `${apiBase}/api/notifications/unsubscribe?token=${unsubscribeToken}`;
+          const deadlineLabel = item.deadline_kind === 'registration' ? 'Registration' : 'Submission';
           await sendSmtpMail({
-            from: sub.email, to: sub.email, subject: `Hackathon deadline approaching: ${item.title}`,
-            text: `The deadline for ${item.title} is approaching.\n\nDeadline: ${new Date(item.deadline_at).toUTCString()}\nDetails: ${item.source_url}\n\nStop these alerts: ${unsubscribe}`,
+            from: sub.email, to: sub.email, subject: `${deadlineLabel} deadline approaching: ${item.title}`,
+            text: `The ${deadlineLabel.toLowerCase()} deadline for ${item.title} is approaching.\n\nDeadline: ${new Date(item.deadline_at).toUTCString()}\nDetails: ${item.source_url}\n\nStop these alerts: ${unsubscribe}`,
           });
           await client.query("UPDATE notification_deliveries SET status = 'sent', sent_at = now() WHERE id = $1", [claim.rows[0].id]);
           summary.sent++;
@@ -217,7 +278,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
           await client.query("UPDATE notification_deliveries SET status = 'failed', attempted_at = now() WHERE id = $1", [claim.rows[0].id]);
           summary.failed++;
         }
-      }
+      });
     }
     return summary;
   } finally {

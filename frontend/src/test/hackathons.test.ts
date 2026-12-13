@@ -10,6 +10,7 @@ import {
   filterHackathons,
   getDeadlineInfo,
   getStatus,
+  resolveHackathonImageUrl,
   sortHackathons,
   type Hackathon,
 } from "../data/hackathons";
@@ -97,6 +98,27 @@ describe("formatHackathonDate", () => {
   it("preserves the calendar day for UTC timestamps near timezone boundaries", () => {
     expect(formatHackathonDate("2026-12-31T23:30:00.000Z")).toBe("Dec 31, 2026");
     expect(formatHackathonDate("2026-01-01T00:30:00.000Z")).toBe("Jan 1, 2026");
+  });
+});
+
+describe("hackathon image URLs", () => {
+  it("uses the original image from a source's relative Next.js optimizer URL", () => {
+    expect(resolveHackathonImageUrl(
+      "/_next/image?url=https%3A%2F%2Fstorage.example.com%2Fbanner.jpg&w=3840&q=75",
+      "https://lablab.ai/ai-hackathons/example",
+    )).toBe("https://storage.example.com/banner.jpg");
+  });
+
+  it("resolves relative images against the source and preserves absolute images", () => {
+    expect(resolveHackathonImageUrl("/banner.jpg", "https://example.com/event")).toBe("https://example.com/banner.jpg");
+    expect(resolveHackathonImageUrl("https://cdn.example.com/banner.jpg", "https://example.com/event")).toBe("https://cdn.example.com/banner.jpg");
+  });
+
+  it("rejects unsafe, malformed and missing image URLs", () => {
+    expect(resolveHackathonImageUrl("javascript:alert(1)", "https://example.com")).toBeNull();
+    expect(resolveHackathonImageUrl("/_next/image?url=javascript%3Aalert(1)", "https://example.com")).toBeNull();
+    expect(resolveHackathonImageUrl(null, "https://example.com")).toBeNull();
+    expect(resolveHackathonImageUrl("/image.jpg", "not a URL")).toBeNull();
   });
 });
 
@@ -257,16 +279,22 @@ describe("hackathon deadline status", () => {
     })).toBe("Upcoming");
   });
 
-  it("preserves open, closing-soon, and ended deadline statuses", () => {
+  it("preserves open and closing-soon deadline statuses and ends events on their end date", () => {
     const day = 24 * 60 * 60 * 1000;
     const open = statusForDeadline(new Date(Date.now() + 10 * day).toISOString());
     const closingSoon = statusForDeadline(new Date(Date.now() + day).toISOString());
-    const ended = statusForDeadline(new Date(Date.now() - day).toISOString());
+    const ended = getDeadlineInfo({
+      registrationDeadline: null,
+      submissionDeadline: null,
+      eventEndDate: new Date(Date.now() - day).toISOString(),
+    });
+    const registrationClosed = statusForDeadline(new Date(Date.now() - day).toISOString());
 
     expect(open.status).toBe("Open");
     expect(closingSoon.status).toBe("Closing Soon");
     expect(ended.status).toBe("Ended");
     expect(ended.label).toBe("Ended");
+    expect(registrationClosed.status).not.toBe("Ended");
   });
 });
 

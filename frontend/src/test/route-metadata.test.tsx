@@ -31,4 +31,19 @@ describe("route metadata", () => {
 
     await waitFor(() => expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex,follow"));
   });
+
+  it.each(["/roadmap", "/governance", "/impact"])(
+    "keeps removed route %s out of search results",
+    async (route) => {
+      render(
+        <MemoryRouter initialEntries={[route]}>
+          <RouteMetadata />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() =>
+        expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex,follow"),
+      );
+    },
+  );
 });
