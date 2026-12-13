@@ -16,13 +16,15 @@ const features = [
 const Organizers = () => (
   <Layout>
     <section className="bg-hero-gradient pb-16 pt-12 md:pb-20 md:pt-14">
-      <div className="container max-w-5xl"><div className="max-w-2xl">
-        <SectionHeader className="mx-0 max-w-2xl text-left" title={<>Run a hackathon? <span className="text-primary">Help people find it.</span></>} subtitle="HackRadar is a discovery layer — we index public event pages and link back to the official source." />
-        <div className="mt-6 flex">
-          <Button asChild size="lg" className="bg-primary-gradient">
-            <Link to="/submit">Submit a Hackathon</Link>
-          </Button>
-        </div></div>
+      <div className="container max-w-5xl">
+        <div className="max-w-2xl">
+          <SectionHeader className="mx-0 max-w-2xl text-left" title={<>Run a hackathon? <span className="text-primary">Help people find it.</span></>} subtitle="HackRadar is a discovery layer — we index public event pages and link back to the official source." />
+          <div className="mt-6 flex">
+            <Button asChild size="lg" className="bg-primary-gradient">
+              <Link to="/submit">Submit a Hackathon</Link>
+            </Button>
+          </div>
+        </div>
       </div>
     </section>
 

@@ -7,14 +7,16 @@ const Submit = () => {
   return (
     <Layout>
       <section className="bg-hero-gradient pb-16 pt-12 md:pb-20 md:pt-14">
-        <div className="container max-w-5xl"><div className="max-w-2xl">
-          <h1 className="text-balance text-4xl font-semibold tracking-tight md:text-5xl">
-            Submit a <span className="font-serif-display italic text-primary">hackathon</span>
-          </h1>
-          <p className="mt-3 text-muted-foreground">
-            Found a public hackathon that belongs in the directory? Share it with the project.
-          </p>
-        </div></div>
+        <div className="container max-w-5xl">
+          <div className="max-w-2xl">
+            <h1 className="text-balance text-4xl font-semibold tracking-tight md:text-5xl">
+              Submit a <span className="font-serif-display italic text-primary">hackathon</span>
+            </h1>
+            <p className="mt-3 text-muted-foreground">
+              Found a public hackathon that belongs in the directory? Share it with the project.
+            </p>
+          </div>
+        </div>
       </section>
 
       <section className="py-16">

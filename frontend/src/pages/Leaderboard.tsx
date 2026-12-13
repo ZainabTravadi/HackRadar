@@ -100,7 +100,7 @@ export default function Leaderboard() {
           <div className="mx-auto max-w-7xl">
             <div className="mx-auto max-w-5xl">
             <SectionHeader
-              className="mx-0 text-left"
+              className="mx-0 max-w-2xl text-left"
               eyebrow="HackRadar Fellowship"
               title="Fellowship leaderboard"
               subtitle="Every verified human contributor with a merged upstream HackRadar pull request is included automatically. Points are awarded from issue difficulty, not raw lines of code."
