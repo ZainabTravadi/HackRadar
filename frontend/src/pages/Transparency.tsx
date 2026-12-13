@@ -1,7 +1,6 @@
 import type { ComponentType, SVGProps } from "react";
 
 import { Layout } from "@/components/Layout";
-import { Badge } from "@/components/ui/badge";
 import SectionHeader from "@/components/ui/SectionHeader";
 import { Globe, Settings, Search, Columns, Layers, Database, Server, Monitor, ArrowRight, type LucideIcon } from "lucide-react";
 
