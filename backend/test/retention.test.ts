@@ -40,7 +40,11 @@ async function run(): Promise<void> {
       { concludedAt: null, ...concluded },
       { concludedAt: conclusion, initiativeStatus: 'concluded', retentionHold: true },
     ],
-    deleteExpired: async () => { deletes += 1; if (deletes === 1) throw new Error('transient'); return 1; },
+    deleteExpired: async () => {
+      deletes += 1;
+      if (deletes === 1) throw new Error('transient');
+      return deletes === 2 ? 1 : 0;
+    },
   };
   const dryRun = await runApplicationRetention(repo, { now: atDays(90), dryRun: true });
   assert.deepEqual({ examined: dryRun.examined, eligible: dryRun.eligible, deleted: dryRun.deleted, skipped: dryRun.skipped },
@@ -49,11 +53,11 @@ async function run(): Promise<void> {
   const applied = await runApplicationRetention(repo, { now: atDays(90), dryRun: false, retries: 2 });
   assert.equal(applied.deleted, 1);
   assert.equal(applied.failed, 0);
-  assert.equal(deletes, 2);
+  assert.equal(deletes, 3);
   locked = false;
   const duplicate = await runApplicationRetention(repo, { now: atDays(90), dryRun: false });
   assert.equal(duplicate.skipped, 1);
-  assert.equal(deletes, 2);
+  assert.equal(deletes, 3);
   let enterInspect!: () => void;
   let continueInspect!: () => void;
   const inspectEntered = new Promise<void>((resolve) => { enterInspect = resolve; });
