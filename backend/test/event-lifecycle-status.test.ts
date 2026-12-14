@@ -100,11 +100,12 @@ const routesSource = readFileSync(resolve(__dirname, '../src/api/hackathonRoutes
 assert.match(routesSource, /hackathonStatusSql/, 'API filtering must reuse the shared lifecycle rule');
 assert.doesNotMatch(routesSource, /when \$\{deadline\} < /, 'API filtering must not end events from the display deadline');
 
-// Scenario 10: each participant deadline produces its own independent alert.
+// Scenario 10: all three milestones are candidates for deadline alerts.
 const alertsSource = readFileSync(resolve(__dirname, '../src/services/deadlineAlerts.ts'), 'utf8');
 assert.match(alertsSource, /CROSS JOIN LATERAL/);
 assert.match(alertsSource, /'registration', h\.registration_deadline/);
 assert.match(alertsSource, /'submission', h\.submission_deadline/);
+assert.match(alertsSource, /'event_end', h\.end_date/);
 assert.doesNotMatch(
   alertsSource,
   /CASE WHEN h\.registration_deadline > \$1 THEN h\.registration_deadline ELSE h\.submission_deadline END/i,

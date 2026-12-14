@@ -52,14 +52,25 @@ export async function runApplicationRetention(
     summary.skipped = rows.length - summary.eligible;
     if (options.dryRun || summary.eligible === 0) return summary;
     const attempts = Math.max(1, Math.min(options.retries ?? 3, 5));
-    for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      try {
-        summary.deleted = await repo.deleteExpired(RETENTION_BATCH_SIZE, now);
-        break;
-      } catch {
-        if (attempt === attempts) summary.failed = summary.eligible;
-        else await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** (attempt - 1)));
+    while (true) {
+      let batchDeleted = 0;
+      let batchSucceeded = false;
+      for (let attempt = 1; attempt <= attempts; attempt += 1) {
+        try {
+          batchDeleted = await repo.deleteExpired(RETENTION_BATCH_SIZE, now);
+          batchSucceeded = true;
+          break;
+        } catch {
+          if (attempt === attempts) {
+            summary.failed = Math.max(1, summary.eligible - summary.deleted);
+            return summary;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** (attempt - 1)));
+        }
       }
+      if (!batchSucceeded || batchDeleted === 0) break;
+      summary.deleted += batchDeleted;
+      summary.eligible = Math.max(summary.eligible, summary.deleted);
     }
     return summary;
   } finally {
