@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+﻿import * as cheerio from 'cheerio';
 
 import { BaseAdapter } from './baseAdapter';
 import { cleanHackathonDescription, cleanHackathonTitle, inferHackathonOrganizer } from '../../pipeline/qualityCleanup';
@@ -46,7 +46,55 @@ export class EventbriteAdapter extends BaseAdapter {
         return;
       }
 
-      const card = anchor.closest('article, li, div, section');
+      const card = anchor.closest('article, li, [data-testid*="event"], [class*="event-card"], [class*="EventCard"], [class*="eds-event-card"]');
+      const eventCard = card.length ? card : anchor;
+      const imageCandidates: Array<{ url: string; width: number }> = [];
+
+      eventCard.find('img, picture source').each((_, image) => {
+        const element = $(image);
+
+        for (const attribute of ['data-src', 'data-lazy-src', 'data-original']) {
+          const value = element.attr(attribute)?.trim();
+          if (value) imageCandidates.push({ url: value, width: getUrlWidth(value) });
+        }
+
+        for (const attribute of ['data-srcset', 'data-lazy-srcset', 'srcset']) {
+          const srcset = element.attr(attribute);
+          if (!srcset) continue;
+
+          for (const candidate of srcset.split(',')) {
+            const parts = candidate.trim().split(/\s+/);
+            if (!parts[0]) continue;
+
+            const descriptor = parts[1] || '';
+            const width = descriptor.endsWith('w')
+              ? Number.parseInt(descriptor, 10)
+              : descriptor.endsWith('x')
+                ? Number.parseFloat(descriptor) * 1000
+                : getUrlWidth(parts[0]);
+
+            imageCandidates.push({ url: parts[0], width });
+          }
+        }
+
+        const src = element.attr('src')?.trim();
+        if (src) imageCandidates.push({ url: src, width: getUrlWidth(src) });
+      });
+
+      imageCandidates.sort((a, b) => b.width - a.width);
+
+      const imageUrl = imageCandidates
+        .map(({ url }) => {
+          try {
+            const parsed = new URL(url, 'https://www.eventbrite.com');
+            if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+            if (/eventbrite-logo|logo-eventbrite|\/branding\//i.test(parsed.pathname)) return null;
+            return parsed.href;
+          } catch {
+            return null;
+          }
+        })
+        .find((url): url is string => Boolean(url));
       const titleCandidate = firstNonEmpty(
         cleanText(anchor.attr('aria-label')),
         cleanText(anchor.attr('title')),
@@ -106,6 +154,7 @@ export class EventbriteAdapter extends BaseAdapter {
         sourceUrl: href,
         sourceId: href,
         source: 'eventbrite',
+        imageUrl,
         organizerName: organizerText || undefined,
         locationText: locationText || undefined,
         rawData,
@@ -118,6 +167,7 @@ export class EventbriteAdapter extends BaseAdapter {
         sourceUrl: href,
         sourceId: href,
         source: 'eventbrite',
+        imageUrl,
         organizerName: organizerName || organizerText || undefined,
         locationText: locationText || undefined,
         rawData,
@@ -125,6 +175,16 @@ export class EventbriteAdapter extends BaseAdapter {
     });
 
     return items.slice(0, 25);
+  }
+}
+
+function getUrlWidth(value: string): number {
+  try {
+    const url = new URL(value, 'https://www.eventbrite.com');
+    const width = Number(url.searchParams.get('w') ?? url.searchParams.get('width'));
+    return Number.isFinite(width) && width > 0 ? width : 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -211,3 +271,4 @@ function normalizeEventbriteTitle(value: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
