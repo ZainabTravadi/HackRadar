@@ -28,6 +28,16 @@ test('AngelHack preserves a valid direct image source', () => {
   assert.equal(result[0]?.imageUrl, direct);
 });
 
+test('AngelHack preserves a valid direct SVG image source', () => {
+  const direct = 'https://images.example.test/event-art.svg';
+
+  const result = adapter.parseFixture(
+    eventCard(`<img src="${direct}">`),
+  );
+
+  assert.equal(result[0]?.imageUrl, direct);
+});
+
 test('AngelHack prefers lazy JPEG over placeholder SVG', () => {
   const lazy = 'https://images.example.test/databricks.jpg';
 
@@ -38,10 +48,32 @@ test('AngelHack prefers lazy JPEG over placeholder SVG', () => {
   assert.equal(result[0]?.imageUrl, lazy);
 });
 
-test('AngelHack returns undefined for placeholder-only images', () => {
+test('AngelHack selects the JPEG for the Databricks Building Intelligent Apps fixture', () => {
+  const image = 'https://angelhack.com/wp-content/uploads/image1-7-1024x538.jpg';
+  const html = `<a href="https://angelhack.com/event/databricks-building-intelligent-apps-hackathon/">
+    <h2>Databricks Building Intelligent Apps Hackathon</h2>
+    <p>Hackathon event 15 Dec 2026</p>
+    <img src="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20800%20420'%3E%3C/svg%3E"
+      data-lazy-src="${image}"
+      data-lazy-srcset="${image} 1024w, https://angelhack.com/wp-content/uploads/image1-7.jpg 1800w">
+  </a>`;
+
+  const result = adapter.parseFixture(html);
+
+  assert.equal(result[0]?.title, 'Databricks Building Intelligent Apps Hackathon');
+  assert.equal(result[0]?.imageUrl, image);
+});
+
+test('AngelHack returns null for placeholder-only images', () => {
   const result = adapter.parseFixture(
     eventCard('<img src="https://angelhack.com/assets/placeholder.svg">'),
   );
+
+  assert.equal(result[0]?.imageUrl, null);
+});
+
+test('AngelHack omits imageUrl when a card has no image source', () => {
+  const result = adapter.parseFixture(eventCard(''));
 
   assert.equal(result[0]?.imageUrl, undefined);
 });
@@ -61,5 +93,5 @@ test('AngelHack rejects invalid and non-HTTP lazy image URLs', () => {
     eventCard('<img src="data:image/svg+xml,%3Csvg%3E" data-lazy-src="javascript:alert(1)">'),
   );
 
-  assert.equal(result[0]?.imageUrl, undefined);
+  assert.equal(result[0]?.imageUrl, null);
 });

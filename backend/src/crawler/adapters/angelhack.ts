@@ -86,7 +86,6 @@ function isPlaceholderImage(value: string): boolean {
 
   return (
     normalized.startsWith('data:image/svg+xml') ||
-    /\.svg(?:[?#].*)?$/.test(normalized) ||
     /(?:placeholder|spacer|blank|empty)(?:[-_.\/]|$)/.test(normalized)
   );
 }
@@ -144,7 +143,7 @@ function selectEventImage(
   src: string | undefined,
   lazySrc: string | undefined,
   lazySrcset: string | undefined,
-): string | undefined {
+): string | null | undefined {
   const direct = normalizeImageUrl(src);
 
   if (direct && !isPlaceholderImage(src ?? '')) {
@@ -157,7 +156,15 @@ function selectEventImage(
     return lazy;
   }
 
-  return getSrcsetCandidate(lazySrcset);
+  const srcset = getSrcsetCandidate(lazySrcset);
+
+  if (srcset) {
+    return srcset;
+  }
+
+  return src !== undefined || lazySrc !== undefined || lazySrcset !== undefined
+    ? null
+    : undefined;
 }
 
 function normalizeUrl(href: string | undefined): string | null {
