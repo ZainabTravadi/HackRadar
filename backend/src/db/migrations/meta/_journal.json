@@ -78,6 +78,13 @@
       "when": 1796971510430,
       "tag": "0010_legal_vengeance",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797232710052,
+      "tag": "0011_clear_reskilll_malformed_artwork",
+      "breakpoints": true
     }
   ]
 }

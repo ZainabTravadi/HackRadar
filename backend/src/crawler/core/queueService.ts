@@ -132,36 +132,49 @@ export class CrawlQueueService {
   }
 
   async markFailed(id: string, error: string): Promise<void> {
-    const job = await db.select().from(crawlQueue).where(eq(crawlQueue.id, id)).limit(1);
-    if (job.length === 0) return;
+    await db.transaction(async (tx) => {
+      const job = await tx.select().from(crawlQueue)
+        .where(eq(crawlQueue.id, id))
+        .limit(1)
+        .for('update');
+      if (job.length === 0) return;
 
-    const currentJob = job[0];
-    const nextAttempt = currentJob.attempts + 1;
+      const currentJob = job[0];
+      if (currentJob.status !== 'processing') return;
+      const nextAttempt = currentJob.attempts + 1;
 
-    if (nextAttempt >= currentJob.maxAttempts) {
-      await this.moveToDeadLetter(currentJob.id, currentJob.source, nextAttempt, currentJob.maxAttempts, error);
-    } else {
-      const backoffMs = Math.min(5000 * Math.pow(2, nextAttempt - 1), 300000);
-      const nextRetryAt = new Date(Date.now() + backoffMs);
+      if (nextAttempt >= currentJob.maxAttempts) {
+        await this.moveToDeadLetter(tx, currentJob.id, currentJob.source, nextAttempt, currentJob.maxAttempts, error);
+      } else {
+        const backoffMs = Math.min(5000 * Math.pow(2, nextAttempt - 1), 300000);
+        const nextRetryAt = new Date(Date.now() + backoffMs);
 
-      await db.insert(retryQueue).values({
-        crawlQueueId: currentJob.id,
-        source: currentJob.source,
-        attempt: nextAttempt,
-        maxAttempts: currentJob.maxAttempts,
-        nextRetryAt,
-        backoffMs,
-        lastError: error,
-      });
+        await tx.insert(retryQueue).values({
+          crawlQueueId: currentJob.id,
+          source: currentJob.source,
+          attempt: nextAttempt,
+          maxAttempts: currentJob.maxAttempts,
+          nextRetryAt,
+          backoffMs,
+          lastError: error,
+        });
 
-      await db.update(crawlQueue)
-        .set({ status: 'queued', scheduledAt: nextRetryAt, lastError: error, attempts: nextAttempt })
-        .where(eq(crawlQueue.id, currentJob.id));
-    }
+        await tx.update(crawlQueue)
+          .set({ status: 'queued', scheduledAt: nextRetryAt, lastError: error, attempts: nextAttempt })
+          .where(eq(crawlQueue.id, currentJob.id));
+      }
+    });
   }
 
-  private async moveToDeadLetter(crawlQueueId: string, source: string, attempts: number, maxAttempts: number, error: string): Promise<void> {
-    await db.insert(deadLetterQueue).values({
+  private async moveToDeadLetter(
+    tx: Pick<typeof db, 'insert' | 'update'>,
+    crawlQueueId: string,
+    source: string,
+    attempts: number,
+    maxAttempts: number,
+    error: string,
+  ): Promise<void> {
+    await tx.insert(deadLetterQueue).values({
       crawlQueueId,
       source: source as any,
       attempts,
@@ -170,7 +183,7 @@ export class CrawlQueueService {
       payload: JSON.stringify({ source, attempts, maxAttempts }),
     });
 
-    await db.update(crawlQueue)
+    await tx.update(crawlQueue)
       .set({ status: 'dead_letter', lastError: error, completedAt: new Date() })
       .where(eq(crawlQueue.id, crawlQueueId));
   }
