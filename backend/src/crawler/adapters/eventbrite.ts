@@ -55,7 +55,7 @@ export class EventbriteAdapter extends BaseAdapter {
 
         for (const attribute of ['data-src', 'data-lazy-src', 'data-original']) {
           const value = element.attr(attribute)?.trim();
-          if (value) imageCandidates.push({ url: value, width: 2000 });
+          if (value) imageCandidates.push({ url: value, width: getUrlWidth(value) });
         }
 
         for (const attribute of ['data-srcset', 'data-lazy-srcset', 'srcset']) {
@@ -71,14 +71,14 @@ export class EventbriteAdapter extends BaseAdapter {
               ? Number.parseInt(descriptor, 10)
               : descriptor.endsWith('x')
                 ? Number.parseFloat(descriptor) * 1000
-                : 1000;
+                : getUrlWidth(parts[0]);
 
             imageCandidates.push({ url: parts[0], width });
           }
         }
 
         const src = element.attr('src')?.trim();
-        if (src) imageCandidates.push({ url: src, width: 1 });
+        if (src) imageCandidates.push({ url: src, width: getUrlWidth(src) });
       });
 
       imageCandidates.sort((a, b) => b.width - a.width);
@@ -175,6 +175,16 @@ export class EventbriteAdapter extends BaseAdapter {
     });
 
     return items.slice(0, 25);
+  }
+}
+
+function getUrlWidth(value: string): number {
+  try {
+    const url = new URL(value, 'https://www.eventbrite.com');
+    const width = Number(url.searchParams.get('w') ?? url.searchParams.get('width'));
+    return Number.isFinite(width) && width > 0 ? width : 0;
+  } catch {
+    return 0;
   }
 }
 

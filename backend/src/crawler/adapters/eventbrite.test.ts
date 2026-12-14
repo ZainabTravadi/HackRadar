@@ -23,10 +23,26 @@ test('ignores generic Eventbrite branding', () => {
   assert.equal(adapter.parseFixture(html)[0]?.imageUrl, undefined);
 });
 
+test('does not use branding-only page metadata as event artwork', () => {
+  const html = `
+    <head><meta property="og:image" content="https://cdn.evbstatic.com/eventbrite-logo.png"></head>
+    <article><a href="https://www.eventbrite.com/e/example-123"><h2>Example Hackathon</h2></a></article>`;
+
+  assert.equal(adapter.parseFixture(html)[0]?.imageUrl, undefined);
+});
+
 test('selects the largest srcset candidate', () => {
   const small = 'https://img.evbuc.com/small.jpg?w=320';
   const large = 'https://img.evbuc.com/large.jpg?w=1200';
   const html = `<article><a href="https://www.eventbrite.com/e/example-123"><h2>Example Hackathon</h2><img srcset="${small} 320w, ${large} 1200w"></a></article>`;
+
+  assert.equal(adapter.parseFixture(html)[0]?.imageUrl, large);
+});
+
+test('prefers the highest-resolution srcset over a lower-resolution lazy URL', () => {
+  const small = 'https://img.evbuc.com/small.jpg?w=320';
+  const large = 'https://img.evbuc.com/large.jpg?w=1200';
+  const html = `<article><a href="https://www.eventbrite.com/e/example-123"><h2>Example Hackathon</h2><img data-src="${small}" srcset="${small} 320w, ${large} 1200w"></a></article>`;
 
   assert.equal(adapter.parseFixture(html)[0]?.imageUrl, large);
 });
