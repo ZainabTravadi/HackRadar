@@ -202,7 +202,7 @@ export interface RawHackathon {
     | 'twitter'
     | 'facebook'
     | 'google';
-  imageUrl?: string;
+  imageUrl?: string | null;
   organizerName?: string;
   registrationDeadline?: Date;
   submissionDeadline?: Date;

@@ -120,6 +120,7 @@ export class MeetupAdapter extends BaseAdapter {
         /\/static\//i,
       ],
       maxItems: 12,
+      extractEventImage: true,
     });
   }
 }

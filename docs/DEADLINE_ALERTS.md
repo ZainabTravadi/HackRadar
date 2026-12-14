@@ -4,6 +4,8 @@ Deadline alerts are opt-in and scoped to the filters active when a visitor submi
 
 Each matching hackathon deadline is recorded under a database uniqueness constraint, and a PostgreSQL advisory lock prevents overlapping workers from claiming the same batch. Failed or stale in-progress attempts can be retried after 30 minutes. SMTP delivery and the database cannot share a transaction, so a worker crash after the mail provider accepts a message but before the delivery is marked sent can result in a duplicate on retry.
 
+The worker checks registration, submission and event end independently. A milestone must be later than the batch time and within the selected 1, 3 or 7 days, including the upper boundary. Missing dates and events that have already ended are skipped. If milestones share a timestamp, one email lists all of them.
+
 ## Backend configuration
 
 Apply the backend migrations with `npm run db:migrate`. Configure `API_PUBLIC_URL` and `NOTIFICATION_TOKEN_SECRET` in the running backend service as well as the GitHub Actions environment. Then configure these GitHub Actions repository secrets for the scheduled worker:
@@ -18,6 +20,10 @@ Optional GitHub Actions variables: `SMTP_SECURE` and `SMTP_REQUIRE_TLS` (both de
 The `Deadline email alerts` workflow runs daily at 08:00 UTC and can also be started manually from the Actions tab. It builds the backend and runs `npm run notifications:once`. The worker uses a PostgreSQL advisory lock so overlapping scheduled/manual executions do not process the same batch concurrently.
 
 The current worker does not automatically delete verified or unsubscribed subscription records or historical delivery records. Before enabling alerts for users, the operator must establish and document a retention/deletion schedule and configure any required cleanup.
+
+## Testing the worker
+
+From `backend/`, set `HACKRADAR_TEST_DATABASE_URL` to a disposable PostgreSQL database and run `npm run test:unit` to include the batch regression test. It uses temporary tables and a mock mailer. Without this variable, the database test is skipped.
 
 ## API
 
