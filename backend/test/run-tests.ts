@@ -38,6 +38,7 @@ import '../src/crawler/adapters/dorahacks/parser.test';
 import '../src/crawler/adapters/hack2skill/parser.test';
 import '../src/crawler/adapters/hackerearth/parser.test';
 import '../src/crawler/adapters/mlh/parser.test';
+import '../src/crawler/adapters/angelhack.test';
 import './crawl-job-summary-api.test';
 import './metrics-pagination.test';
 import './cache-refresh-status.test';
@@ -49,6 +50,6 @@ import '../src/crawler/core/sourceLink.test';
 import './crawler-parser-link-hosts.test';
 import './deadline-alert-status.test';
 import '../src/crawler/adapters/university.test';
+import '../src/crawler/adapters/eventbrite.test';
 import '../src/crawler/adapters/reskilll.test';
-
 import './reskilll-image-parity-api.test';

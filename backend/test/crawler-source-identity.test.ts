@@ -179,6 +179,19 @@ async function run() {
     assert.equal((await adapter[path]()).newItems, 2);
     assert.notEqual(rows.get(JSON.stringify(['devpost', 'first-123456']))?.slug, rows.get(JSON.stringify(['devpost', 'second-123456']))?.slug);
   }
+
+  rows.clear();
+  const angelhack = new TestAdapter('angelhack');
+  const staleArtwork = {
+    ...raw('placeholder-artwork', 'angelhack'),
+    imageUrl: 'https://angelhack.com/assets/empty.svg',
+  };
+  const staleArtworkKey = JSON.stringify(['angelhack', 'placeholder-artwork']);
+  await angelhack.persistFixture(normalize(staleArtwork), undefined, staleArtwork);
+  const clearedArtwork = { ...staleArtwork, imageUrl: null };
+  await angelhack.persistFixture(normalize(clearedArtwork), undefined, clearedArtwork);
+  assert.equal(rows.get(staleArtworkKey)?.imageUrl, null);
+
   class TestUnstopAdapter extends UnstopAdapter {
     registrationDeadline: string | undefined;
     artworkFields: Record<string, unknown> = {};

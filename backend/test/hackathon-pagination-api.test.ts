@@ -59,6 +59,9 @@ async function run() {
     makeRow('delta', 'Delta Hack', 2, 'online'),
     makeRow('ended-one', 'Ended Hack', -2, 'online'),
   ];
+  const eventbriteImage = 'https://img.evbuc.com/example.jpg?w=1200&auto=format%2Ccompress&q=85';
+  rows[0].source = 'eventbrite';
+  rows[0].imageUrl = eventbriteImage;
   // An event is ended only by its own end date, not by a past registration deadline.
   rows[4].endDate = days(-1);
   rows[0].themes = ['AI'];
@@ -77,9 +80,13 @@ async function run() {
     select: () => ({
       from: () => ({
         then: (resolve: (items: Hackathon[]) => void) => resolve([...rows]),
-        where: (condition: Parameters<PgDialect['sqlToQuery']>[0]) => ({
-          orderBy: (...orders: Parameters<PgDialect['sqlToQuery']>[0][]) => mockListQuery(rows, new PgDialect().sqlToQuery(condition), orders),
-        }),
+        where: (condition: Parameters<PgDialect['sqlToQuery']>[0]) => {
+          const query = new PgDialect().sqlToQuery(condition);
+          return {
+            orderBy: (...orders: Parameters<PgDialect['sqlToQuery']>[0][]) => mockListQuery(rows, query, orders),
+            limit: async (count: number) => rows.filter((row) => row.slug === query.params[0]).slice(0, count),
+          };
+        },
       }),
     }),
   };
@@ -94,8 +101,15 @@ async function run() {
     // 1. Unpaginated compatibility: default sort is closing (bravo=1, delta=2, charlie=3, alpha=5), ended excluded
     const allRes = await fetch(`${baseUrl}/api/hackathons`);
     assert.equal(allRes.status, 200);
-    const allBody = (await allRes.json()) as Array<{ slug: string }>;
+    const allBody = (await allRes.json()) as Array<{ slug: string; imageUrl: string | null }>;
     assert.deepEqual(allBody.map((h) => h.slug), ['bravo', 'delta', 'charlie', 'alpha']);
+    const listedEventbrite = allBody.find((hackathon) => hackathon.slug === 'alpha');
+    assert.equal(listedEventbrite?.imageUrl, eventbriteImage);
+
+    const detailRes = await fetch(`${baseUrl}/api/hackathons/alpha`);
+    assert.equal(detailRes.status, 200);
+    const detailBody = (await detailRes.json()) as { imageUrl: string | null };
+    assert.equal(detailBody.imageUrl, listedEventbrite?.imageUrl);
 
     // 2. Valid limit and offset
     const page1Res = await fetch(`${baseUrl}/api/hackathons?limit=2&offset=0`);
@@ -135,7 +149,7 @@ async function run() {
     assert.deepEqual(await optionsRes.json(), {
       themes: ['AI', 'Web'],
       countries: ['IN', 'US'],
-      platforms: ['Devpost', 'MLH'],
+      platforms: ['Devpost', 'Eventbrite', 'MLH'],
     });
 
     // 6. Out-of-range page returns empty array

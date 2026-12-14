@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+﻿import * as cheerio from 'cheerio';
 
 import { BaseAdapter } from './baseAdapter';
 
@@ -43,7 +43,14 @@ export class AngelHackAdapter extends BaseAdapter {
       const title = card.find('h2').first().text().trim().replace(/\s+/g, ' ');
       const sourceUrl = normalizeUrl(card.attr('href'));
       const cardText = card.text().replace(/\s+/g, ' ').trim();
-      const imageUrl = card.find('img').first().attr('src')?.trim() || undefined;
+      const image = card.find('img').first();
+
+      const imageUrl = selectEventImage(
+        image.attr('src'),
+        image.attr('data-lazy-src'),
+        image.attr('data-lazy-srcset'),
+      );
+
       const dates = cardText.match(/\b\d{2}\s+[A-Z][a-z]{2}\s+\d{4}\b/g) ?? [];
       const startDate = parseDate(dates[0]);
       const registrationDeadline = parseDate(dates[1]);
@@ -72,6 +79,92 @@ export class AngelHackAdapter extends BaseAdapter {
 
     return items;
   }
+}
+
+function isPlaceholderImage(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+
+  return (
+    normalized.startsWith('data:image/svg+xml') ||
+    /(?:placeholder|spacer|blank|empty)(?:[-_.\/]|$)/.test(normalized)
+  );
+}
+
+function normalizeImageUrl(value: string | undefined): string | undefined {
+  if (!value?.trim()) {
+    return undefined;
+  }
+
+  try {
+    const url = new URL(value.trim(), 'https://angelhack.com');
+
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      return undefined;
+    }
+
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function getSrcsetCandidate(srcset: string | undefined): string | undefined {
+  if (!srcset?.trim()) {
+    return undefined;
+  }
+
+  const candidates = srcset.split(',').map((entry) => {
+    const parts = entry.trim().split(/\s+/);
+    const url = parts[0];
+    const descriptor = parts[1] ?? '1x';
+
+    const match = descriptor.match(/^(\d+(?:\.\d+)?)(w|x)$/i);
+    const score = match
+      ? Number(match[1]) * (match[2].toLowerCase() === 'w' ? 1 : 1000)
+      : 0;
+
+    return { url, score };
+  });
+
+  candidates.sort((a, b) => b.score - a.score);
+
+  for (const candidate of candidates) {
+    const normalized = normalizeImageUrl(candidate.url);
+
+    if (normalized && !isPlaceholderImage(candidate.url)) {
+      return normalized;
+    }
+  }
+
+  return undefined;
+}
+
+function selectEventImage(
+  src: string | undefined,
+  lazySrc: string | undefined,
+  lazySrcset: string | undefined,
+): string | null | undefined {
+  const direct = normalizeImageUrl(src);
+
+  if (direct && !isPlaceholderImage(src ?? '')) {
+    return direct;
+  }
+
+  const lazy = normalizeImageUrl(lazySrc);
+
+  if (lazy && !isPlaceholderImage(lazySrc ?? '')) {
+    return lazy;
+  }
+
+  const srcset = getSrcsetCandidate(lazySrcset);
+
+  if (srcset) {
+    return srcset;
+  }
+
+  return src !== undefined || lazySrc !== undefined || lazySrcset !== undefined
+    ? null
+    : undefined;
 }
 
 function normalizeUrl(href: string | undefined): string | null {
