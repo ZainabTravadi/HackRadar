@@ -203,6 +203,7 @@ async function run() {
 
     // Lifecycle regressions: closed participant deadlines must not hide ongoing events.
     const registrationClosed = row('past-registration', days(-2), 'upcoming', 'online', days(6));
+    registrationClosed.source = 'meetup';
     registrationClosed.themes = ['RegClosed'];
     registrationClosed.imageUrl = 'https://images.example.test/meetup-event.jpg';
     const submissionClosed = row('past-submission', null, 'upcoming', 'online', days(6));

@@ -113,9 +113,18 @@ function extractEventCardImage(
   title: string,
   baseUrl: string,
 ): string | undefined {
-  const card = anchor.closest(
+  const identifiedCard = anchor.closest(
     'article, li, [data-testid*="event-card"], [data-event-id], [class*="event-card"], [class*="eventCard"]',
   );
+  const parent = anchor.parent();
+  const hasOtherEventLink = parent.find('a[href]').toArray().some((element) =>
+    element !== anchor[0] && /meetup\.com\/[^/]+\/events\/[^/]+/i.test($(element).attr('href') || ''),
+  );
+  const card = identifiedCard.length
+    ? identifiedCard
+    : hasOtherEventLink
+      ? $()
+      : parent;
 
   if (!card.length) return undefined;
 
@@ -139,8 +148,7 @@ function extractEventCardImage(
 
     const isEventArtwork =
       /event[-_ ]?(photo|image|cover|banner|artwork)|cover[-_ ]?photo/.test(identity) ||
-      (alt.trim().length > 0 && title.trim().length > 0 &&
-        alt.toLowerCase().includes(title.toLowerCase()));
+      isEventTitleAlt(alt, title);
 
     if (!isEventArtwork) return;
 
@@ -186,6 +194,15 @@ function extractEventCardImage(
   }
 
   return undefined;
+}
+
+function isEventTitleAlt(alt: string, title: string): boolean {
+  const normalizedAlt = alt.trim().replace(/\s+/g, ' ').toLowerCase();
+  const normalizedTitle = title.trim().replace(/\s+/g, ' ').toLowerCase();
+
+  return normalizedAlt.length >= 8 &&
+    normalizedTitle.length >= 8 &&
+    (normalizedAlt.startsWith(normalizedTitle) || normalizedTitle.startsWith(normalizedAlt));
 }
 
 function normalizeUrl(href: string | undefined, baseUrl: string): string | null {
