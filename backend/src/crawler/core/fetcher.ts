@@ -25,6 +25,56 @@ const MAX_RETRY_AFTER_MS = 30_000;
 
 export class FetchRetryError extends Error {}
 
+export class CircuitBreakerOpenError extends Error {
+  constructor(public readonly source: string) {
+    super(`Circuit breaker is open for source: ${source}`);
+    this.name = 'CircuitBreakerOpenError';
+  }
+}
+
+export class SourceCircuitBreaker {
+  private readonly states = new Map<string, { failures: number; openedAt: number | null; probeInFlight: boolean }>();
+
+  constructor(
+    private readonly failureThreshold = 5,
+    private readonly cooldownMs = 60_000,
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  beforeRequest(source: string): void {
+    const entry = this.states.get(source);
+    if (!entry || entry.openedAt === null) return;
+    if (this.now() - entry.openedAt < this.cooldownMs) {
+      throw new CircuitBreakerOpenError(source);
+    }
+    if (entry.probeInFlight) throw new CircuitBreakerOpenError(source);
+    entry.probeInFlight = true;
+  }
+
+  recordSuccess(source: string): void {
+    this.states.delete(source);
+  }
+
+  abandonProbe(source: string): void {
+    const entry = this.states.get(source);
+    if (entry) entry.probeInFlight = false;
+  }
+
+  recordFailure(source: string): void {
+    const entry = this.states.get(source) ?? { failures: 0, openedAt: null, probeInFlight: false };
+    const isHalfOpenProbe = entry.openedAt !== null && this.now() - entry.openedAt >= this.cooldownMs;
+    const failures = isHalfOpenProbe ? this.failureThreshold : entry.failures + 1;
+    const openedAt = failures >= this.failureThreshold ? this.now() : null;
+    this.states.set(source, { failures, openedAt, probeInFlight: false });
+  }
+
+  getState(source: string): 'closed' | 'open' | 'half_open' {
+    const entry = this.states.get(source);
+    if (!entry || entry.openedAt === null) return 'closed';
+    return this.now() - entry.openedAt < this.cooldownMs ? 'open' : 'half_open';
+  }
+}
+
 export class HttpStatusRetryError extends FetchRetryError {
   constructor(status: number) {
     super(`HTTP ${status} after ${MAX_ATTEMPTS} attempts`);
@@ -44,6 +94,7 @@ export class Fetcher {
       const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
       signal?.addEventListener('abort', onAbort, { once: true });
     }),
+    private readonly circuitBreaker = new SourceCircuitBreaker(),
   ) {}
 
   private isRetryableStatus(status: number): boolean {
@@ -62,6 +113,31 @@ export class Fetcher {
   }
 
   async fetch(options: FetchOptions): Promise<RawResponseSnapshot> {
+    if (options.signal?.aborted) throw new axios.CanceledError();
+    const source = this.getSourceKey(options.url);
+    this.circuitBreaker.beforeRequest(source);
+
+    try {
+      const snapshot = await this.fetchWithRetries(options);
+      if (this.isRetryableStatus(snapshot.statusCode)) this.circuitBreaker.recordFailure(source);
+      else this.circuitBreaker.recordSuccess(source);
+      return snapshot;
+    } catch (error) {
+      if (axios.isCancel(error) || options.signal?.aborted) this.circuitBreaker.abandonProbe(source);
+      else this.circuitBreaker.recordFailure(source);
+      throw error;
+    }
+  }
+
+  private getSourceKey(url: string): string {
+    try {
+      return new URL(url).hostname.toLowerCase();
+    } catch {
+      return url.trim().toLowerCase();
+    }
+  }
+
+  private async fetchWithRetries(options: FetchOptions): Promise<RawResponseSnapshot> {
     const startedAt = Date.now();
     const config: AxiosRequestConfig = {
       method: options.method ?? 'GET',

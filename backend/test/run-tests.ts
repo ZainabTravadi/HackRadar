@@ -29,6 +29,7 @@ import './hackathon-sorting.test';
 import '../src/crawler/core/crawlResultAggregation.test';
 import '../src/crawler/core/crawlState.test';
 import '../src/crawler/core/fetcher.test';
+import './fetcher-circuit-breaker.test';
 import '../src/crawler/adapters/taikai/parser.test';
 import './mode-classification.test';
 import './theme-classification.test';
