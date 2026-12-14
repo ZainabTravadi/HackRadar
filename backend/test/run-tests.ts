@@ -51,3 +51,5 @@ import './crawler-parser-link-hosts.test';
 import './deadline-alert-status.test';
 import '../src/crawler/adapters/university.test';
 import '../src/crawler/adapters/eventbrite.test';
+import '../src/crawler/adapters/reskilll.test';
+import './reskilll-image-parity-api.test';

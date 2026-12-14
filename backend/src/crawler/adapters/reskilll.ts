@@ -45,7 +45,7 @@ export class ReskilllAdapter extends BaseAdapter {
       const sourceUrl = normalizeUrl(link.attr('href'));
       const title = link.text().trim().replace(/\s+/g, ' ');
       const description = card.find('.eventDescription').text().trim().replace(/\s+/g, ' ');
-      const imageUrl = card.find('img').first().attr('src')?.trim() || undefined;
+      const imageUrl = normalizeReskilllImageUrl(card.find('img').first().attr('src'));
       const dates = card.find('.hackresgiterdate');
       const registrationStart = parseDate(dates.eq(0).text().trim());
       const registrationEnd = parseDate(dates.eq(1).text().trim());
@@ -147,4 +147,33 @@ function parseDate(value: string): Date | undefined {
 
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
+function normalizeReskilllImageUrl(value: string | undefined): string | null | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const candidate = value?.trim();
+
+  if (!candidate || /<[^>]+>/.test(candidate)) {
+    return null;
+  }
+
+  if (/^(?:javascript|data|mailto):/i.test(candidate)) {
+    return null;
+  }
+
+  if (!/^(?:https?:\/\/|\/\/|\/|\.\/|\.\.\/)/i.test(candidate)) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(candidate, 'https://reskilll.com');
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? candidate
+      : null;
+  } catch {
+    return null;
+  }
 }
