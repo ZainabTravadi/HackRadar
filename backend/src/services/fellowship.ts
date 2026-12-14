@@ -348,29 +348,16 @@ type RepositoryContributorResult = {
   partial: boolean;
 };
 
-async function listRepositoryContributorsWithStatus(): Promise<RepositoryContributorResult> {
-  if (!GITHUB_REPOSITORY) {
-    console.warn(
-      JSON.stringify({ event: "fellowship_contributor_fetch_failed" }),
-    );
-    throw new Error("Contributor directory is temporarily unavailable.");
-  }
-
-  const cacheKey = `contributors:${GITHUB_REPOSITORY}`;
-  const cached = cacheGet<GitHubContributor[]>(cacheKey);
-  if (cached !== null) {
-    return { contributors: cached, partial: false };
-  }
-
+export async function getRepositoryContributorsWithStatusWithDeps(
+  loadPage: (page: number) => Promise<GitHubContributor[]>,
+): Promise<RepositoryContributorResult> {
   const results: GitHubContributor[] = [];
   let page = 1;
 
   while (true) {
     let pageResults: GitHubContributor[];
     try {
-      pageResults = await githubRequest<GitHubContributor[]>(
-        `/repos/${GITHUB_REPOSITORY}/contributors?per_page=100&page=${page}&anon=1`,
-      );
+      pageResults = await loadPage(page);
       if (!Array.isArray(pageResults)) {
         throw new Error("Invalid contributor response.");
       }
@@ -395,8 +382,33 @@ async function listRepositoryContributorsWithStatus(): Promise<RepositoryContrib
     page += 1;
   }
 
-  cacheSet(cacheKey, results, 5 * 60 * 1000);
   return { contributors: results, partial: false };
+}
+
+async function listRepositoryContributorsWithStatus(): Promise<RepositoryContributorResult> {
+  if (!GITHUB_REPOSITORY) {
+    console.warn(
+      JSON.stringify({ event: "fellowship_contributor_fetch_failed" }),
+    );
+    throw new Error("Contributor directory is temporarily unavailable.");
+  }
+
+  const cacheKey = `contributors:${GITHUB_REPOSITORY}`;
+  const cached = cacheGet<GitHubContributor[]>(cacheKey);
+  if (cached !== null) {
+    return { contributors: cached, partial: false };
+  }
+
+  const result = await getRepositoryContributorsWithStatusWithDeps(
+    (page) =>
+      githubRequest<GitHubContributor[]>(
+        `/repos/${GITHUB_REPOSITORY}/contributors?per_page=100&page=${page}&anon=1`,
+      ),
+  );
+  if (!result.partial) {
+    cacheSet(cacheKey, result.contributors, 5 * 60 * 1000);
+  }
+  return result;
 }
 
 async function listRepositoryContributors(): Promise<GitHubContributor[]> {
@@ -870,9 +882,17 @@ export async function getPublicContributorsWithDeps(
   const contributorByUsername = new Map<string, GitHubContributor>();
   for (const contributor of contributors) {
     const username = normalizeGithubUsername(contributor.login);
-    if (username && !contributorByUsername.has(username)) {
-      contributorByUsername.set(username, contributor);
+
+    if (
+      !username ||
+      contributor.type === 'Bot' ||
+      isKnownAutomationAccount(username) ||
+      contributorByUsername.has(username)
+    ) {
+      continue;
     }
+
+    contributorByUsername.set(username, contributor);
   }
 
   const usernames = new Set<string>();
@@ -885,6 +905,11 @@ export async function getPublicContributorsWithDeps(
     const contributorInfo = contributorByUsername.get(username);
     const aggregate = mergedByUsername.get(username);
     const userInfo = contributorInfo ? null : await loadUser(username);
+
+    if (isKnownAutomationAccount(username) || userInfo?.type === 'Bot') {
+      continue;
+    }
+
     const profile = buildProfileFromAggregate(
       username,
       aggregate,
@@ -967,7 +992,12 @@ export async function getFellowshipLeaderboardWithDeps(
 
   for (const contributor of repositoryContributors) {
     const username = normalizeGithubUsername(contributor.login);
-    if (username && !repositoryContributorByUsername.has(username)) {
+    if (
+      username &&
+      contributor.type !== 'Bot' &&
+      !isKnownAutomationAccount(username) &&
+      !repositoryContributorByUsername.has(username)
+    ) {
       repositoryContributorByUsername.set(username, contributor);
     }
   }
@@ -985,6 +1015,10 @@ export async function getFellowshipLeaderboardWithDeps(
 
       const contributorInfo = repositoryContributorByUsername.get(username);
       const userInfo = contributorInfo ? null : await loadUser(username);
+      if (userInfo?.type === 'Bot' || isKnownAutomationAccount(username)) {
+        return null;
+      }
+
       const displayName = publicDisplayName(
         username,
         contributorInfo,
