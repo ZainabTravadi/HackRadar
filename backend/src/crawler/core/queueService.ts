@@ -133,10 +133,14 @@ export class CrawlQueueService {
 
   async markFailed(id: string, error: string): Promise<void> {
     await db.transaction(async (tx) => {
-      const job = await tx.select().from(crawlQueue).where(eq(crawlQueue.id, id)).limit(1);
+      const job = await tx.select().from(crawlQueue)
+        .where(eq(crawlQueue.id, id))
+        .limit(1)
+        .for('update');
       if (job.length === 0) return;
 
       const currentJob = job[0];
+      if (currentJob.status !== 'processing') return;
       const nextAttempt = currentJob.attempts + 1;
 
       if (nextAttempt >= currentJob.maxAttempts) {

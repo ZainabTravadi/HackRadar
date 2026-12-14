@@ -17,6 +17,7 @@ async function run() {
   const dbModule = await import('../src/db');
 
   let txCount = 0;
+  let rowLockCount = 0;
   let failDeadLetterInsert = false;
   let queueStatus = 'processing';
   let deadLetterInserts = 0;
@@ -25,6 +26,7 @@ async function run() {
   let currentJob = {
     id: 'job-1',
     source: 'devpost',
+    status: 'processing',
     attempts: 0,
     maxAttempts: 2,
   };
@@ -39,7 +41,13 @@ async function run() {
         select: () => ({
           from: () => ({
             where: () => ({
-              limit: async () => [currentJob],
+              limit: () => ({
+                for: async (lockMode: string) => {
+                  assert.equal(lockMode, 'update');
+                  rowLockCount += 1;
+                  return [currentJob];
+                },
+              }),
             }),
           }),
         }),
@@ -57,6 +65,7 @@ async function run() {
           set: (patch: { status: string }) => ({
             where: async () => {
               queueStatus = patch.status;
+              currentJob = { ...currentJob, ...patch };
             },
           }),
         }),
@@ -83,7 +92,7 @@ async function run() {
   assert.equal(queueStatus, 'queued');
 
   // 2. Rollback on DLQ insert failure
-  currentJob = { ...currentJob, attempts: 1 };
+  currentJob = { ...currentJob, status: 'processing', attempts: 1 };
   queueStatus = 'processing';
   failDeadLetterInsert = true;
   await assert.rejects(() => crawlQueueService.markFailed('job-1', 'fatal error'), /Simulated DLQ insert failure/);
@@ -95,6 +104,10 @@ async function run() {
   await crawlQueueService.markFailed('job-1', 'fatal error');
   assert.equal(deadLetterInserts, 1);
   assert.equal(queueStatus, 'dead_letter');
+  await crawlQueueService.markFailed('job-1', 'duplicate failure');
+  assert.equal(deadLetterInserts, 1);
+  assert.equal(queueStatus, 'dead_letter');
+  assert.equal(rowLockCount, 4);
 
   console.log('Queue failed transaction tests passed');
 }
