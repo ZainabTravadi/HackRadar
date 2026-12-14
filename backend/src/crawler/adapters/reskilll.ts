@@ -149,27 +149,31 @@ function parseDate(value: string): Date | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
-function normalizeReskilllImageUrl(value: string | undefined): string | undefined {
+function normalizeReskilllImageUrl(value: string | undefined): string | null | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
   const candidate = value?.trim();
 
   if (!candidate || /<[^>]+>/.test(candidate)) {
-    return undefined;
+    return null;
   }
 
   if (/^(?:javascript|data|mailto):/i.test(candidate)) {
-    return undefined;
+    return null;
   }
 
   if (!/^(?:https?:\/\/|\/\/|\/|\.\/|\.\.\/)/i.test(candidate)) {
-    return undefined;
+    return null;
   }
 
   try {
     const parsed = new URL(candidate, 'https://reskilll.com');
     return parsed.protocol === 'http:' || parsed.protocol === 'https:'
       ? candidate
-      : undefined;
+      : null;
   } catch {
-    return undefined;
+    return null;
   }
 }

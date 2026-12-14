@@ -192,6 +192,19 @@ async function run() {
   await angelhack.persistFixture(normalize(clearedArtwork), undefined, clearedArtwork);
   assert.equal(rows.get(staleArtworkKey)?.imageUrl, null);
 
+  rows.clear();
+  const reskilll = new TestAdapter('reskilll');
+  const malformedArtwork = {
+    ...raw('https://reskilll.com/hack/indiatouroftech', 'reskilll'),
+    sourceUrl: 'https://reskilll.com/hack/indiatouroftech',
+    imageUrl: '<!DOCTYPE html><html><body>Maintenance</body></html>',
+  };
+  const malformedArtworkKey = JSON.stringify(['reskilll', malformedArtwork.sourceId]);
+  await reskilll.persistFixture(normalize(malformedArtwork), undefined, malformedArtwork);
+  const clearedMalformedArtwork = { ...malformedArtwork, imageUrl: null };
+  await reskilll.persistFixture(normalize(clearedMalformedArtwork), undefined, clearedMalformedArtwork);
+  assert.equal(rows.get(malformedArtworkKey)?.imageUrl, null);
+
   class TestUnstopAdapter extends UnstopAdapter {
     registrationDeadline: string | undefined;
     artworkFields: Record<string, unknown> = {};

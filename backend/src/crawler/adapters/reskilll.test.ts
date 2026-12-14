@@ -20,16 +20,16 @@ function fixture(imageSrc: string): string {
 
 test('Reskilll rejects HTML documents used as image sources', () => {
   const htmlDocument = '<!DOCTYPE html><html><head><title>Maintenance</title></head><body>Maintenance</body></html>';
-  assert.equal(adapter.parseFixture(fixture(htmlDocument))[0]?.imageUrl, undefined);
+  assert.equal(adapter.parseFixture(fixture(htmlDocument))[0]?.imageUrl, null);
 });
 
 test('Reskilll rejects HTML snippets used as image sources', () => {
-  assert.equal(adapter.parseFixture(fixture('<html><body>Maintenance</body></html>'))[0]?.imageUrl, undefined);
+  assert.equal(adapter.parseFixture(fixture('<html><body>Maintenance</body></html>'))[0]?.imageUrl, null);
 });
 
 test('Reskilll rejects non-HTTP image sources', () => {
-  assert.equal(adapter.parseFixture(fixture('javascript:alert(1)'))[0]?.imageUrl, undefined);
-  assert.equal(adapter.parseFixture(fixture('data:text/html,<html>bad</html>'))[0]?.imageUrl, undefined);
+  assert.equal(adapter.parseFixture(fixture('javascript:alert(1)'))[0]?.imageUrl, null);
+  assert.equal(adapter.parseFixture(fixture('data:text/html,<html>bad</html>'))[0]?.imageUrl, null);
 });
 
 test('Reskilll preserves legitimate image URLs containing spaces', () => {
@@ -43,8 +43,18 @@ test('Reskilll accepts valid image URLs without conventional extensions', () => 
 });
 
 test('Reskilll rejects plain malformed image source text', () => {
-  assert.equal(adapter.parseFixture(fixture('not a URL'))[0]?.imageUrl, undefined);
+  assert.equal(adapter.parseFixture(fixture('not a URL'))[0]?.imageUrl, null);
 });
+
+test('Reskilll leaves imageUrl omitted when a card has no image source', () => {
+  const html = `<div class="hackathonCard">
+    <a class="eventName" href="/event/test">Test Hackathon</a>
+    <div class="eventDescription">Test description</div>
+  </div>`;
+
+  assert.equal(adapter.parseFixture(html)[0]?.imageUrl, undefined);
+});
+
 test('Reskilll preserves the official Spark DTU artwork URL', () => {
   const url = 'https://content.reskilll.com/WhatsApp Image 2021-11-07 at 13jXm90m8.30';
   const html = `<div class="hackathonCard">
@@ -80,5 +90,5 @@ test('Reskilll rejects the encoded maintenance page used by India Tour of Open S
   const result = adapter.parseFixture(html);
 
   assert.equal(result[0]?.title, 'India Tour of Open Source ~ Spark AR');
-  assert.equal(result[0]?.imageUrl, undefined);
+  assert.equal(result[0]?.imageUrl, null);
 });

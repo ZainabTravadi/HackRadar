@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { mockListQuery } from './helpers/mockListQuery';
 import type { Hackathon } from '../src/db/schema';
 
 if (!process.env.HACKRADAR_IMAGE_PARITY_TEST_CHILD) {
@@ -65,10 +66,7 @@ async function run() {
         where: (condition: Parameters<PgDialect['sqlToQuery']>[0]) => {
           const query = dialect.sqlToQuery(condition);
           return {
-            orderBy: (...orders: Parameters<PgDialect['sqlToQuery']>[0][]) => {
-              const { mockListQuery } = require('./helpers/mockListQuery') as typeof import('./helpers/mockListQuery');
-              return mockListQuery([row], query, orders);
-            },
+            orderBy: (...orders: Parameters<PgDialect['sqlToQuery']>[0][]) => mockListQuery([row], query, orders),
             limit: (limit: number) => ({
               then: (resolve: (items: Hackathon[]) => void) =>
                 resolve(limit > 0 && query.params.includes(row.slug) ? [row] : []),
