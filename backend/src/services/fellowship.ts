@@ -348,29 +348,16 @@ type RepositoryContributorResult = {
   partial: boolean;
 };
 
-async function listRepositoryContributorsWithStatus(): Promise<RepositoryContributorResult> {
-  if (!GITHUB_REPOSITORY) {
-    console.warn(
-      JSON.stringify({ event: "fellowship_contributor_fetch_failed" }),
-    );
-    throw new Error("Contributor directory is temporarily unavailable.");
-  }
-
-  const cacheKey = `contributors:${GITHUB_REPOSITORY}`;
-  const cached = cacheGet<GitHubContributor[]>(cacheKey);
-  if (cached !== null) {
-    return { contributors: cached, partial: false };
-  }
-
+export async function getRepositoryContributorsWithStatusWithDeps(
+  loadPage: (page: number) => Promise<GitHubContributor[]>,
+): Promise<RepositoryContributorResult> {
   const results: GitHubContributor[] = [];
   let page = 1;
 
   while (true) {
     let pageResults: GitHubContributor[];
     try {
-      pageResults = await githubRequest<GitHubContributor[]>(
-        `/repos/${GITHUB_REPOSITORY}/contributors?per_page=100&page=${page}&anon=1`,
-      );
+      pageResults = await loadPage(page);
       if (!Array.isArray(pageResults)) {
         throw new Error("Invalid contributor response.");
       }
@@ -395,8 +382,33 @@ async function listRepositoryContributorsWithStatus(): Promise<RepositoryContrib
     page += 1;
   }
 
-  cacheSet(cacheKey, results, 5 * 60 * 1000);
   return { contributors: results, partial: false };
+}
+
+async function listRepositoryContributorsWithStatus(): Promise<RepositoryContributorResult> {
+  if (!GITHUB_REPOSITORY) {
+    console.warn(
+      JSON.stringify({ event: "fellowship_contributor_fetch_failed" }),
+    );
+    throw new Error("Contributor directory is temporarily unavailable.");
+  }
+
+  const cacheKey = `contributors:${GITHUB_REPOSITORY}`;
+  const cached = cacheGet<GitHubContributor[]>(cacheKey);
+  if (cached !== null) {
+    return { contributors: cached, partial: false };
+  }
+
+  const result = await getRepositoryContributorsWithStatusWithDeps(
+    (page) =>
+      githubRequest<GitHubContributor[]>(
+        `/repos/${GITHUB_REPOSITORY}/contributors?per_page=100&page=${page}&anon=1`,
+      ),
+  );
+  if (!result.partial) {
+    cacheSet(cacheKey, result.contributors, 5 * 60 * 1000);
+  }
+  return result;
 }
 
 async function listRepositoryContributors(): Promise<GitHubContributor[]> {

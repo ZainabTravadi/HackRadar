@@ -1,4 +1,4 @@
-﻿import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getPool } from '../db';
 
 type SendJson = (
@@ -30,14 +30,15 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
   ],
 };
 
-export function validateRequiredSchema(
+export function getMissingRequiredSchemaColumns(
   rows: Array<{
     table_name?: unknown;
     column_name?: unknown;
     is_nullable?: unknown;
   }>,
-): boolean {
+): string[] {
   const columns = new Map<string, string>();
+  const missingColumns: string[] = [];
 
   for (const row of rows) {
     const table = String(row.table_name ?? '');
@@ -50,7 +51,7 @@ export function validateRequiredSchema(
   for (const [table, requiredColumns] of Object.entries(REQUIRED_COLUMNS)) {
     for (const column of requiredColumns) {
       if (!columns.has(`${table}.${column}`)) {
-        return false;
+        missingColumns.push(`${table}.${column}`);
       }
     }
   }
@@ -60,12 +61,13 @@ export function validateRequiredSchema(
     'issue_number',
     'difficulty',
   ]) {
-    if (columns.get(`fellowship_contributions.${column}`) !== 'YES') {
-      return false;
+    const key = `fellowship_contributions.${column}`;
+    if (columns.has(key) && columns.get(key) !== 'YES') {
+      missingColumns.push(`fellowship_contributions.${column} (nullable)`);
     }
   }
 
-  return true;
+  return missingColumns;
 }
 
 export async function handleHealthRoute(
@@ -103,7 +105,14 @@ export async function handleHealthRoute(
         [Object.keys(REQUIRED_COLUMNS)],
       );
 
-      if (!validateRequiredSchema(schema.rows)) {
+      const missingColumns = getMissingRequiredSchemaColumns(schema.rows);
+      if (missingColumns.length > 0) {
+        console.error(
+          JSON.stringify({
+            event: 'health_readiness_schema_incomplete',
+            missingColumns,
+          }),
+        );
         throw new Error('Required database schema is incomplete.');
       }
 

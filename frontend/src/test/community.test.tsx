@@ -300,6 +300,19 @@ describe("community pages", () => {
     expect(screen.getByText(/could not be loaded/i)).toBeInTheDocument();
     expect(screen.queryByText(/No contributors found yet/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Try again/i })).toBeInTheDocument();
+    expect(screen.getAllByText("Unavailable", { exact: true })).toHaveLength(2);
+    expect(screen.queryByText("0", { exact: true })).not.toBeInTheDocument();
+  });
+
+  it("does not show contributor counts while loading", () => {
+    contributorsState.isLoading = true;
+    renderWithRouter(<Contributors />);
+
+    expect(screen.getAllByText("—", { exact: true })).toHaveLength(2);
+    expect(screen.queryByText("0", { exact: true })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Fellowship member(?:s)?$/i),
+    ).not.toBeInTheDocument();
   });
 
   it("retries contributor fetches and renders data after recovery", () => {

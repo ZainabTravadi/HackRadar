@@ -10,6 +10,7 @@ import {
   getFellowshipLeaderboardWithDeps,
   getPublicContributorsWithDeps,
   getPublicContributorsResultWithDeps,
+  getRepositoryContributorsWithStatusWithDeps,
   normalizeDifficultyLabel,
   normalizeGithubUsername,
   pickDifficultyFromLabels,
@@ -335,20 +336,56 @@ async function run() {
 
   const humanOnlyDirectory = await getPublicContributorsWithDeps({
     loadApplications: async () => [],
-    loadContributions: async () => [],
+    loadContributions: async () => [
+      {
+        id: "5",
+        repository: "owner/repo",
+        applicationId: null,
+        githubUsername: "github-bot",
+        issueNumber: 5,
+        linkedIssueNumbers: ["5"],
+        prNumber: 14,
+        prUrl: "https://github.com/owner/repo/pull/14",
+        difficulty: "easy",
+        points: 5,
+        additions: 1,
+        deletions: 0,
+        mergedAt: new Date("2026-08-14T00:00:00.000Z"),
+        createdAt: new Date("2026-08-14T00:00:00.000Z"),
+      } as any,
+    ],
     listRepositoryContributors: async () => [
       { login: "human-user", type: "User", contributions: 5 } as any,
       { login: "copilot", type: "User", contributions: 4 } as any,
       { login: "dependabot[bot]", type: "Bot", contributions: 3 } as any,
       { login: "github-bot", type: "Bot", contributions: 2 } as any,
     ],
-    loadGithubUser: async () => null,
+    loadGithubUser: async (login) =>
+      login === "github-bot" ? { login, type: "Bot" } : null,
   });
 
   assert.deepStrictEqual(
     humanOnlyDirectory.map((entry) => entry.githubUsername),
     ["human-user"],
   );
+
+  const pagedContributorCalls: number[] = [];
+  const pagedContributors = await getRepositoryContributorsWithStatusWithDeps(
+    async (page) => {
+      pagedContributorCalls.push(page);
+      if (page === 1) {
+        return Array.from({ length: 100 }, (_, index) => ({
+          login: `contributor-${index + 1}`,
+          type: "User",
+        }));
+      }
+      return [{ login: "page-two-contributor", type: "User" }];
+    },
+  );
+  assert.deepStrictEqual(pagedContributorCalls, [1, 2]);
+  assert.strictEqual(pagedContributors.contributors.length, 101);
+  assert.strictEqual(pagedContributors.contributors[100].login, "page-two-contributor");
+  assert.strictEqual(pagedContributors.partial, false);
 
 
   const emptyDirectory = await getPublicContributorsResultWithDeps({

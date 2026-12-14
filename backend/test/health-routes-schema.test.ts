@@ -1,5 +1,5 @@
-﻿import assert from 'node:assert/strict';
-import { validateRequiredSchema } from '../src/api/healthRoutes';
+import assert from 'node:assert/strict';
+import { getMissingRequiredSchemaColumns } from '../src/api/healthRoutes';
 
 const required = [
   ['fellowship_contributions', 'application_id', 'YES'],
@@ -23,29 +23,32 @@ const rows = required.map(([table_name, column_name, is_nullable]) => ({
   is_nullable,
 }));
 
-assert.equal(validateRequiredSchema(rows), true);
-assert.equal(validateRequiredSchema(rows.slice(1)), false);
+assert.deepEqual(getMissingRequiredSchemaColumns(rows), []);
+assert.deepEqual(
+  getMissingRequiredSchemaColumns(rows.slice(1)),
+  ['fellowship_contributions.application_id'],
+);
 
 assert.equal(
-  validateRequiredSchema(
+  getMissingRequiredSchemaColumns(
     rows.filter(
       (row) =>
         !(row.table_name === 'initiatives' && row.column_name === 'slug'),
     ),
-  ),
-  false,
+  ).includes('initiatives.slug'),
+  true,
 );
 
 assert.equal(
-  validateRequiredSchema(
+  getMissingRequiredSchemaColumns(
     rows.map((row) =>
       row.table_name === 'fellowship_contributions' &&
       row.column_name === 'difficulty'
         ? { ...row, is_nullable: 'NO' }
         : row,
     ),
-  ),
-  false,
+  ).includes('fellowship_contributions.difficulty (nullable)'),
+  true,
 );
 
 console.log('Health readiness schema tests passed.');
