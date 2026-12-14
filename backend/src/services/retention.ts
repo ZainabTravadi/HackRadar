@@ -62,7 +62,7 @@ export async function runApplicationRetention(
           break;
         } catch {
           if (attempt === attempts) {
-            summary.failed = Math.max(0, summary.eligible - summary.deleted);
+            summary.failed = Math.max(1, summary.eligible - summary.deleted);
             return summary;
           }
           await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** (attempt - 1)));
@@ -70,7 +70,7 @@ export async function runApplicationRetention(
       }
       if (!batchSucceeded || batchDeleted === 0) break;
       summary.deleted += batchDeleted;
-      if (batchDeleted < RETENTION_BATCH_SIZE) break;
+      summary.eligible = Math.max(summary.eligible, summary.deleted);
     }
     return summary;
   } finally {

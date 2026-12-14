@@ -25,9 +25,38 @@ async function run() {
   );
 
   assert.equal(summary.deleted, RETENTION_BATCH_SIZE * 2 + 15);
+  assert.equal(summary.eligible, RETENTION_BATCH_SIZE * 2 + 15);
   assert.equal(remainingExpired, 0);
-  assert.deepEqual(batchLimits, [RETENTION_BATCH_SIZE, RETENTION_BATCH_SIZE, RETENTION_BATCH_SIZE]);
+  assert.deepEqual(batchLimits, [
+    RETENTION_BATCH_SIZE,
+    RETENTION_BATCH_SIZE,
+    RETENTION_BATCH_SIZE,
+    RETENTION_BATCH_SIZE,
+  ]);
   assert.equal(summary.failed, 0);
+
+  let batchCalls = 0;
+  const partialFailure = await runApplicationRetention(
+    {
+      tryLock: async () => true,
+      unlock: async () => {},
+      inspect: async () => Array.from({ length: RETENTION_BATCH_SIZE }, () => ({
+        concludedAt: expiredDate,
+        initiativeStatus: 'concluded',
+        retentionHold: false,
+      })),
+      deleteExpired: async () => {
+        batchCalls += 1;
+        if (batchCalls === 1) return RETENTION_BATCH_SIZE;
+        throw new Error('Simulated persistent batch failure');
+      },
+    },
+    { now, dryRun: false, retries: 1 },
+  );
+
+  assert.equal(partialFailure.deleted, RETENTION_BATCH_SIZE);
+  assert.ok(partialFailure.failed > 0);
+  assert.equal(batchCalls, 2);
 
   console.log('Retention multi-batch cleanup tests passed');
 }
