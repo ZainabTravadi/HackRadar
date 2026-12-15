@@ -102,6 +102,34 @@ async function run() {
 
     console.log('Reskilll image list/detail API parity test passed');
 
+    const devfolioImageUrl = 'https://assets.devfolio.co/hackathons/hacknorth/cover.png';
+    row = {
+      ...row,
+      id: 'devfolio-image-parity',
+      sourceId: 'https://devfolio.co/hackathons/hacknorth',
+      slug: 'devfolio-image-parity',
+      title: 'Devfolio Image Parity Test',
+      source: 'devfolio',
+      sourceUrl: 'https://devfolio.co/hackathons/hacknorth',
+      imageUrl: devfolioImageUrl,
+      organizerName: 'Devfolio',
+    };
+
+    const devfolioListResponse = await fetch(`${baseUrl}/api/hackathons?platform=devfolio`);
+    assert.equal(devfolioListResponse.status, 200);
+    const devfolioList = await devfolioListResponse.json() as Array<{ slug: string; imageUrl: string | null }>;
+    const devfolioListEvent = devfolioList.find((event) => event.slug === row.slug);
+    assert.ok(devfolioListEvent, 'Expected the Devfolio event in the list response');
+
+    const devfolioDetailResponse = await fetch(`${baseUrl}/api/hackathons/${row.slug}`);
+    assert.equal(devfolioDetailResponse.status, 200);
+    const devfolioDetail = await devfolioDetailResponse.json() as { slug: string; imageUrl: string | null };
+
+    assert.equal(devfolioListEvent.imageUrl, devfolioImageUrl);
+    assert.equal(devfolioDetail.imageUrl, devfolioImageUrl);
+    assert.equal(devfolioListEvent.imageUrl, devfolioDetail.imageUrl);
+    console.log('Devfolio image list/detail API parity test passed');
+
     const lumaImageUrl = 'https://cdn.example.test/transformed/luma-art?width=1200';
     row = {
       ...row,
