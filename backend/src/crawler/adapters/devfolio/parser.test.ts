@@ -71,3 +71,154 @@ test('parser deduplicates event URLs after removing tracking parameters and frag
   assert.equal(items[0]?.sourceUrl, 'https://devfolio.co/hackathons/ai-buildathon');
   assert.equal(items[0]?.sourceId, 'https://devfolio.co/hackathons/ai-buildathon');
 });
+
+test('accepts verified Devfolio organizer subdomains', () => {
+  assert.equal(
+    normalizeDevfolioEventUrl('https://hacknorth.devfolio.co/overview?ref=home'),
+    'https://hacknorth.devfolio.co/overview',
+  );
+});
+
+test('rejects reserved and unrelated Devfolio subdomains', () => {
+  for (const url of [
+    'https://assets.devfolio.co/overview',
+    'https://api.devfolio.co/overview',
+    'https://example.com/overview',
+    'https://hacknorth.devfolio.co/settings',
+    'https://devfolio.co.evil.com/overview',
+  ]) {
+    assert.equal(normalizeDevfolioEventUrl(url), null, url);
+  }
+});
+
+test('parses actual hackathons from structured listing data', () => {
+  const event = {
+    uuid: 'b6c18abf752947ea96e07c766da8b32e',
+    name: 'HackNorth: Polar Edition',
+    slug: 'hacknorth',
+    type: 'HACKATHON',
+    starts_at: '2026-12-17T03:30:00+00:00',
+    ends_at: '2026-12-18T06:00:00+00:00',
+    is_online: false,
+    participants_count: 100,
+    settings: {},
+  };
+
+  const html = `
+    <script id="__NEXT_DATA__" type="application/json">
+      ${JSON.stringify({
+        props: {
+          pageProps: {
+            dehydratedState: {
+              queries: [{
+                queryHash: '["fetchAllHackathonTypes"]',
+                state: {
+                  data: {
+                    open_hackathons: [event],
+                    past_hackathons: [],
+                    upcoming_hackathons: [],
+                    featured_hackathons: [],
+                  },
+                },
+              }],
+            },
+          },
+        },
+      })}
+    </script>
+    <a href="/organize">Organize</a>
+    <a href="/hackathons">Browse hackathons</a>
+  `;
+
+  const items = parseDevfolioPayload(html);
+
+  assert.equal(items.length, 1);
+  assert.equal(items[0]?.title, 'HackNorth: Polar Edition');
+  assert.equal(items[0]?.sourceId, event.uuid);
+  assert.equal(items[0]?.sourceUrl, 'https://devfolio.co/hackathons/hacknorth');
+  assert.equal(items[0]?.imageUrl, undefined);
+});
+
+test('extracts the official cover image from event microsite metadata', () => {
+  const event = {
+    uuid: 'b6c18abf752947ea96e07c766da8b32e',
+    name: 'HackNorth: Polar Edition',
+    slug: 'hacknorth',
+    type: 'HACKATHON',
+    tagline: 'A 24-hour hackathon.',
+    cover_img: 'https://assets.devfolio.co/hackathons/example/cover/198.png',
+    starts_at: '2026-12-17T03:30:00+00:00',
+    ends_at: '2026-12-18T06:00:00+00:00',
+    is_online: false,
+    city: 'Chennai',
+    country: 'India',
+    settings: {},
+  };
+
+  const html = `
+    <script id="__NEXT_DATA__" type="application/json">
+      ${JSON.stringify({ props: { pageProps: { hackathon: event } } })}
+    </script>
+  `;
+
+  const items = parseDevfolioPayload(html);
+
+  assert.equal(items.length, 1);
+  assert.equal(
+    items[0]?.imageUrl,
+    'https://assets.devfolio.co/hackathons/example/cover/198.png',
+  );
+  assert.equal(items[0]?.sourceId, event.uuid);
+  assert.equal(items[0]?.locationText, 'Chennai, India');
+});
+
+test('records a missing microsite cover as null', () => {
+  const event = {
+    uuid: 'missing-cover-uuid',
+    name: 'No Cover Hackathon',
+    slug: 'no-cover',
+    type: 'HACKATHON',
+    tagline: 'An event without a cover.',
+    settings: {},
+  };
+
+  const html = `
+    <script id="__NEXT_DATA__" type="application/json">
+      ${JSON.stringify({ props: { pageProps: { hackathon: event } } })}
+    </script>
+  `;
+
+  const items = parseDevfolioPayload(html);
+
+  assert.equal(items.length, 1);
+  assert.equal(items[0]?.imageUrl, null);
+});
+
+test('ignores non-hackathon records in structured listing data', () => {
+  const html = `
+    <script id="__NEXT_DATA__" type="application/json">
+      ${JSON.stringify({
+        props: {
+          pageProps: {
+            dehydratedState: {
+              queries: [{
+                state: {
+                  data: {
+                    open_hackathons: [{
+                      uuid: 'not-an-event',
+                      name: 'Navigation',
+                      slug: 'navigation',
+                      type: 'COMMUNITY',
+                    }],
+                  },
+                },
+              }],
+            },
+          },
+        },
+      })}
+    </script>
+  `;
+
+  assert.deepEqual(parseDevfolioPayload(html), []);
+});
