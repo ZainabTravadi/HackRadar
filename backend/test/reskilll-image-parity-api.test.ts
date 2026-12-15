@@ -20,7 +20,7 @@ if (!process.env.HACKRADAR_IMAGE_PARITY_TEST_CHILD) {
 
 async function run() {
   const imageUrl = 'https://cdn.example.test/event images/spark dtu banner';
-  const row: Hackathon = {
+  let row: Hackathon = {
     id: 'reskilll-image-parity',
     sourceId: 'reskilll-image-parity',
     slug: 'reskilll-image-parity',
@@ -101,6 +101,62 @@ async function run() {
     assert.equal(listEvent.imageUrl, detail.imageUrl);
 
     console.log('Reskilll image list/detail API parity test passed');
+
+    const devfolioImageUrl = 'https://assets.devfolio.co/hackathons/hacknorth/cover.png';
+    row = {
+      ...row,
+      id: 'devfolio-image-parity',
+      sourceId: 'https://devfolio.co/hackathons/hacknorth',
+      slug: 'devfolio-image-parity',
+      title: 'Devfolio Image Parity Test',
+      source: 'devfolio',
+      sourceUrl: 'https://devfolio.co/hackathons/hacknorth',
+      imageUrl: devfolioImageUrl,
+      organizerName: 'Devfolio',
+    };
+
+    const devfolioListResponse = await fetch(`${baseUrl}/api/hackathons?platform=devfolio`);
+    assert.equal(devfolioListResponse.status, 200);
+    const devfolioList = await devfolioListResponse.json() as Array<{ slug: string; imageUrl: string | null }>;
+    const devfolioListEvent = devfolioList.find((event) => event.slug === row.slug);
+    assert.ok(devfolioListEvent, 'Expected the Devfolio event in the list response');
+
+    const devfolioDetailResponse = await fetch(`${baseUrl}/api/hackathons/${row.slug}`);
+    assert.equal(devfolioDetailResponse.status, 200);
+    const devfolioDetail = await devfolioDetailResponse.json() as { slug: string; imageUrl: string | null };
+
+    assert.equal(devfolioListEvent.imageUrl, devfolioImageUrl);
+    assert.equal(devfolioDetail.imageUrl, devfolioImageUrl);
+    assert.equal(devfolioListEvent.imageUrl, devfolioDetail.imageUrl);
+    console.log('Devfolio image list/detail API parity test passed');
+
+    const lumaImageUrl = 'https://cdn.example.test/transformed/luma-art?width=1200';
+    row = {
+      ...row,
+      id: 'luma-image-parity',
+      sourceId: 'https://luma.com/luma-image-parity',
+      slug: 'luma-image-parity',
+      title: 'Luma Image Parity Test',
+      source: 'luma',
+      sourceUrl: 'https://luma.com/luma-image-parity',
+      imageUrl: lumaImageUrl,
+      organizerName: 'Luma',
+    };
+
+    const lumaListResponse = await fetch(`${baseUrl}/api/hackathons?platform=luma`);
+    assert.equal(lumaListResponse.status, 200);
+    const lumaList = await lumaListResponse.json() as Array<{ slug: string; imageUrl: string | null }>;
+    const lumaListEvent = lumaList.find((event) => event.slug === row.slug);
+    assert.ok(lumaListEvent, 'Expected the Luma event in the list response');
+
+    const lumaDetailResponse = await fetch(`${baseUrl}/api/hackathons/${row.slug}`);
+    assert.equal(lumaDetailResponse.status, 200);
+    const lumaDetail = await lumaDetailResponse.json() as { slug: string; imageUrl: string | null };
+
+    assert.equal(lumaListEvent.imageUrl, lumaImageUrl);
+    assert.equal(lumaDetail.imageUrl, lumaImageUrl);
+    assert.equal(lumaListEvent.imageUrl, lumaDetail.imageUrl);
+    console.log('Luma image list/detail API parity test passed');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

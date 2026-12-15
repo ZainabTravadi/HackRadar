@@ -577,7 +577,17 @@ export abstract class BaseAdapter implements SourceAdapter {
         (this.qualityMetrics.pageClassifications[classification.classification] || 0) + 1;
 
       // Track page classification metrics
-      if (!isEventPage(classification)) {
+      const isLumaDiscoveryListing = this.id === 'luma' && (() => {
+        try {
+          const url = new URL(snapshot.url);
+          return ['luma.com', 'www.luma.com', 'lu.ma', 'www.lu.ma'].includes(url.hostname) &&
+            url.pathname.replace(/\/$/, '') === '/discover';
+        } catch {
+          return false;
+        }
+      })();
+
+      if (!isEventPage(classification) && !isLumaDiscoveryListing) {
         console.info(JSON.stringify({ event: 'crawler_page_classified', source: this.id, classification: classification.classification, skipped: true }));
         this.categorizePageClassification(classification.classification);
         return [];
