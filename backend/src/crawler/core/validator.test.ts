@@ -217,3 +217,32 @@ test('preserves URL-path navigation detection for legitimate event titles', () =
   }));
   assert.ok(issues.some((issue) => issue.reason === 'navigation/directory page pattern'));
 });
+
+test('Lablab evidence recognizes legacy, Starfield and original event URLs', () => {
+  const validator = new Validator();
+
+  const validUrls = [
+    'https://lablab.ai/event/legacy-event',
+    'https://lablab.ai/ai-hackathons/ibm-bob-hackathon',
+    'https://starfieldlabs.ai/ai-hackathons/current-event',
+    'https://lablab.build/ai-hackathons/alpaca-ai-trading-agents-hackathon',
+  ];
+
+  for (const sourceUrl of validUrls) {
+    const result = validator.calculateEvidenceScore(
+      createRaw({ source: 'lablab', sourceUrl }),
+    );
+    assert.equal(result.breakdown.canonicalUrl, 3, sourceUrl);
+  }
+
+  for (const sourceUrl of [
+    'https://lablab.ai/event',
+    'https://starfieldlabs.ai/ai-hackathons',
+    'https://images.starfieldlabs.ai/events/banner.webp',
+  ]) {
+    const result = validator.calculateEvidenceScore(
+      createRaw({ source: 'lablab', sourceUrl }),
+    );
+    assert.equal(result.breakdown.canonicalUrl, 0, sourceUrl);
+  }
+});

@@ -1,4 +1,5 @@
-import * as cheerio from 'cheerio';
+import { parseLablabPayload, removeInvalidLablabImages } from './lablab/parser';
+import { classifyPage, isEventPage } from '../core/pageClassifier';
 import { chromium } from 'playwright';
 
 import { BaseAdapter } from './baseAdapter';
@@ -32,45 +33,43 @@ export class LablabAdapter extends BaseAdapter {
   }
 
   protected override createRawHackathons(payload: unknown): ReturnType<BaseAdapter['createRawHackathons']> {
-    if (typeof payload !== 'string') {
+    if (typeof payload !== 'string') return [];
+    return parseLablabPayload(payload, 'https://lablab.ai/event');
+  }
+
+  protected override parseResponse(snapshot: RawResponseSnapshot) {
+    if (!snapshot.rawHtml) return [];
+
+    const classification = classifyPage(snapshot.rawHtml, snapshot.url);
+
+    this.qualityMetrics.pagesFetched += 1;
+    this.qualityMetrics.pageClassifications[classification.classification] =
+      (this.qualityMetrics.pageClassifications[classification.classification] || 0) + 1;
+
+    const parsedUrl = new URL(snapshot.url);
+    const isStarfieldListing =
+      parsedUrl.hostname === 'starfieldlabs.ai' &&
+      parsedUrl.pathname.replace(/\/+$/, '') === '/ai-hackathons';
+
+    if (!isEventPage(classification) && !isStarfieldListing) {
+      console.info(JSON.stringify({
+        event: 'crawler_page_classified',
+        source: this.id,
+        classification: classification.classification,
+        skipped: true,
+      }));
       return [];
     }
 
-    const $ = cheerio.load(payload);
-    const items: ReturnType<BaseAdapter['createRawHackathons']> = [];
-    const seen = new Set<string>();
+    console.info(JSON.stringify({
+      event: 'crawler_page_classified',
+      source: this.id,
+      classification: classification.classification,
+      acceptedAsListing: isStarfieldListing,
+      skipped: false,
+    }));
 
-    $('a[href^="/ai-hackathons/"]').each((_, element) => {
-      const card = $(element);
-      const href = card.attr('href')?.trim();
-      const sourceUrl = normalizeUrl(href);
-      const title = extractTitle(card, sourceUrl);
-      const description = card.find('p').first().text().trim().replace(/\s+/g, ' ');
-      const imageUrl = card.find('img').first().attr('src')?.trim() || card.find('img').first().attr('srcset')?.split(' ').shift() || undefined;
-      const startDate = parseDate(card.find('time').first().attr('datetime') ?? '');
-
-      if (!sourceUrl || !title || seen.has(sourceUrl)) {
-        return;
-      }
-
-      seen.add(sourceUrl);
-      items.push({
-        title,
-        description: description || title,
-        sourceUrl,
-        sourceId: sourceUrl,
-        source: 'lablab',
-        imageUrl,
-        startDate,
-        rawData: {
-          html: payload.slice(0, 3000),
-          title,
-          sourceUrl,
-        },
-      });
-    });
-
-    return items;
+    return parseLablabPayload(snapshot.rawHtml, snapshot.url);
   }
 
   protected override async fetchWithRetry(url: string, _conditionalHeaders?: { etag?: string; lastModified?: string }, signal?: AbortSignal): Promise<RawResponseSnapshot> {
@@ -105,8 +104,9 @@ export class LablabAdapter extends BaseAdapter {
         page.setDefaultNavigationTimeout(this.config.timeoutMs);
 
         if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
-        await page.goto('https://lablab.ai/ai-hackathons', { waitUntil: 'domcontentloaded', timeout: this.config.timeoutMs });
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: this.config.timeoutMs });
         const rawHtml = await page.content();
+        const validatedHtml = await removeInvalidLablabImages(rawHtml, page.url());
         if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
 
         return {
@@ -116,7 +116,7 @@ export class LablabAdapter extends BaseAdapter {
           responseTimeMs: Date.now() - startedAt,
           timestamp: new Date().toISOString(),
           headers: {},
-          rawHtml,
+          rawHtml: validatedHtml,
         };
       } catch (error) {
         if (signal?.aborted) throw signal.reason ?? error;
@@ -132,47 +132,4 @@ export class LablabAdapter extends BaseAdapter {
 
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
   }
-}
-
-function normalizeUrl(href: string | undefined): string | null {
-  if (!href) {
-    return null;
-  }
-
-  try {
-    return new URL(href, 'https://lablab.ai').toString();
-  } catch {
-    return null;
-  }
-}
-
-function parseDate(value: string): Date | undefined {
-  if (!value) {
-    return undefined;
-  }
-
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
-}
-
-function extractTitle(card: cheerio.Cheerio<any>, sourceUrl: string | null): string {
-  const candidates = [
-    card.attr('aria-label'),
-    card.attr('title'),
-    card.find('h1, h2, h3').first().text(),
-    sourceUrl ? new URL(sourceUrl).pathname.split('/').filter(Boolean).pop() : '',
-  ];
-
-  for (const candidate of candidates) {
-    const cleaned = (candidate ?? '').replace(/\s+/g, ' ').trim();
-    if (cleaned && !looksLikeCount(cleaned)) {
-      return cleaned;
-    }
-  }
-
-  return sourceUrl ? new URL(sourceUrl).pathname.split('/').filter(Boolean).pop()?.replace(/[-_]+/g, ' ').trim() ?? 'lablab.ai event' : 'lablab.ai event';
-}
-
-function looksLikeCount(value: string): boolean {
-  return /^\d+(?:[.,]\d+)?$/.test(value) || /participant|participants|people|members/i.test(value);
 }
