@@ -99,3 +99,46 @@ test('MLH parser caps results at 25 events', () => {
 
   assert.equal(parseMlhPayload(html).length, 25);
 });
+
+const background = 'https://mlhusercontent.com/backgrounds/events/genai/banner.jpg';
+const logo = 'https://mlhusercontent.com/logos/events/open-source/logo.png';
+
+test('MLH season cards keep artwork local across event host redirects', () => {
+  const genai = '12402-global-hack-week-genai';
+  const openSource = '12300-global-hack-week-open-source-week';
+  const items = parseMlhPayload(`
+    <meta property="og:image" content="${background}">
+    https://events.mlh.io/events/${genai}
+    <a itemtype="https://schema.org/Event" href="https://events.mlh.com/events/${genai}?utm_source=mlh">
+      <meta itemprop="image" content="https://mlhusercontent.com/logos/events/genai/logo.png">
+      <img src="${background}" alt="Global Hack Week: GenAI background">
+    </a>
+    <a href="https://events.mlh.io/events/no-image">No artwork</a>
+    <div class="event">
+      <img src="${logo}">
+      <a href="https://events.mlh.io/events/${openSource}">Open Source Week</a>
+    </div>
+    https://www.events.mlh.com/events/${openSource}/#apply
+  `);
+  assert.deepEqual(items.map(({ sourceId, imageUrl }) => [sourceId, imageUrl]), [
+    [`https://events.mlh.io/events/${genai}`, background],
+    ['https://events.mlh.io/events/no-image', null],
+    [`https://events.mlh.io/events/${openSource}`, logo],
+  ]);
+});
+
+test('MLH parser excludes temporary, shared and lookalike assets', () => {
+  const items = parseMlhPayload(`
+    <a href="https://events.mlh.com/events/unsigned">
+      <img src="${background}?X-Amz-Signature=temporary">
+      <img src="${logo}">
+    </a>
+    <a href="https://events.mlh.com/events/another">
+      <img src="https://s3.amazonaws.com/event.jpg?Expires=123">
+      <img src="https://mlhusercontent.com/site-logo.png">
+      <img src="https://mlhusercontent.com.example.org/backgrounds/events/a/b.jpg">
+    </a>
+    <a href="https://events.mlh.com.example.org/events/fake"><img src="${logo}"></a>
+  `);
+  assert.deepEqual(items.map(item => item.imageUrl), [logo, null]);
+});
