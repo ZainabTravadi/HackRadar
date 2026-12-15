@@ -1,152 +1,212 @@
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { LumaAdapter } from './luma';
-import type { RawResponseSnapshot } from '../core/types';
-import type { RawHackathon } from '../../pipeline/normalizer';
+import * as cheerio from 'cheerio';
 
-class TestLumaAdapter extends LumaAdapter {
-  parseFixture(html: string) {
-    return this.createRawHackathons(html);
+import { normalize, type RawHackathon } from '../../pipeline/normalizer';
+import type { CrawlResult, RawResponseSnapshot } from '../core/types';
+import { BaseAdapter } from './baseAdapter';
+import { parseGenericListingHtml } from './genericEventParser';
+
+const LUMA_BASE_URL = 'https://luma.com';
+const LEGACY_LUMA_BASE_URL = 'https://lu.ma';
+const LUMA_HOST_PATTERN = '(?:www\\.)?(?:lu\\.ma|luma\\.com)';
+const LUMA_EVENT_URL_PATTERN = new RegExp(
+  `^https?:\\/\\/${LUMA_HOST_PATTERN}\\/[a-z0-9-]+\\/?(?:[?#].*)?$`,
+  'i',
+);
+const LUMA_NON_EVENT_PATH_PATTERN = new RegExp(
+  `^https?:\\/\\/${LUMA_HOST_PATTERN}\\/(?:discover|communities|creators|pricing|app|search|explore|city|calendar|organize|create|help|about|blog|careers|press|privacy|terms|cookies|guidelines|safety|api|developers|partners|affiliates|referral|login|signup|signin|logout|settings|profile|notifications|messages|saved|history|activity)(?:\\/|[?#]|$)`,
+  'i',
+);
+const RESERVED_EVENT_SLUGS = new Set([
+  'discover', 'communities', 'creators', 'pricing', 'app', 'search', 'explore',
+  'city', 'calendar', 'organize', 'create', 'help', 'about', 'blog', 'careers',
+  'press', 'privacy', 'terms', 'cookies', 'guidelines', 'safety', 'api',
+  'developers', 'partners', 'affiliates', 'referral', 'login', 'signup',
+  'signin', 'logout', 'settings', 'profile', 'notifications', 'messages',
+  'saved', 'history', 'activity',
+]);
+
+export class LumaAdapter extends BaseAdapter {
+  public readonly id = 'luma';
+  public readonly name = 'Luma';
+
+  constructor() {
+    super({
+      id: 'luma',
+      name: 'Luma',
+      baseUrl: LUMA_BASE_URL,
+      delayMs: 1000,
+      concurrency: 1,
+      retryAfterMs: 1500,
+      timeoutMs: 20_000,
+      enableProxy: false,
+      userAgent: 'HackRadarBot/1.0 (+https://hackradar-nine.vercel.app/about)',
+      headers: { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+      maxPages: 3,
+      detailPageLimit: 25,
+      crawlType: 'html',
+      sourceType: 'generic',
+    });
   }
 
-  seed(items: RawHackathon[]) {
-    this.parsedItems = items;
+  protected override listingUrls(): string[] {
+    return [`${LUMA_BASE_URL}/discover`];
   }
 
-  parseDetail(snapshot: RawResponseSnapshot) {
-    return this.parseResponse(snapshot);
+  protected override detailUrls(): string[] {
+    const seen = new Set<string>();
+    return this.parsedItems.flatMap((item) => {
+      const slug = getLumaEventSlug(item.sourceUrl);
+      if (!slug || seen.has(slug)) return [];
+      seen.add(slug);
+      return [item.sourceUrl];
+    }).slice(0, this.config.detailPageLimit ?? this.parsedItems.length);
   }
 
-  getItems() {
-    return this.parsedItems;
+  protected override createRawHackathons(payload: unknown): RawHackathon[] {
+    const items = parseGenericListingHtml(payload, 'luma', {
+      baseUrl: LUMA_BASE_URL,
+      sourceName: 'Luma',
+      urlPatterns: [LUMA_EVENT_URL_PATTERN],
+      rejectPatterns: [
+        LUMA_NON_EVENT_PATH_PATTERN,
+        /\/(?:assets|static)\//i,
+      ],
+      maxItems: 12,
+      extractEventImage: true,
+    });
+
+    const seen = new Set<string>();
+    return items.flatMap((item) => {
+      const eventUrl = normalizeLumaEventUrl(item.sourceUrl);
+      const slug = eventUrl && getLumaEventSlug(eventUrl);
+      if (!eventUrl || !slug || seen.has(slug)) return [];
+      seen.add(slug);
+      item.sourceUrl = eventUrl;
+      item.sourceId = `${LEGACY_LUMA_BASE_URL}/${slug}`;
+      return [item];
+    });
+  }
+
+  protected override parseResponse(snapshot: RawResponseSnapshot): RawHackathon[] {
+    if (isLumaDiscoveryUrl(snapshot.url)) {
+      return super.parseResponse(snapshot);
+    }
+
+    super.parseResponse(snapshot);
+    this.enrichEventArtwork(snapshot);
+    return [];
+  }
+
+  override async crawlDetails(signal?: AbortSignal): Promise<CrawlResult> {
+    const imagesBeforeDetails = new Map(
+      this.parsedItems.map((item) => [item.sourceId, item.imageUrl]),
+    );
+    const result = await super.crawlDetails(signal);
+
+    for (const item of this.parsedItems) {
+      if (item.imageUrl && item.imageUrl !== imagesBeforeDetails.get(item.sourceId)) {
+        await this.persistListing(normalize(item), signal, item);
+      }
+    }
+
+    return result;
+  }
+
+  private enrichEventArtwork(snapshot: RawResponseSnapshot): void {
+    if (!snapshot.rawHtml) return;
+
+    const eventSlug = getLumaEventSlug(snapshot.url);
+    if (!eventSlug) return;
+
+    const $ = cheerio.load(snapshot.rawHtml);
+    const declaredUrls = [
+      ...$('meta[property="og:url"], meta[property="twitter:url"], meta[name="twitter:url"]')
+        .toArray()
+        .map((element) => $(element).attr('content'))
+        .filter((value): value is string => Boolean(value?.trim())),
+      ...$('link[rel="canonical"]')
+        .toArray()
+        .map((element) => $(element).attr('href'))
+        .filter((value): value is string => Boolean(value?.trim())),
+    ];
+
+    if (declaredUrls.some((url) => getLumaEventSlug(resolveUrl(url, snapshot.url) ?? '') !== eventSlug)) {
+      return;
+    }
+
+    const item = this.parsedItems.find((candidate) =>
+      getLumaEventSlug(candidate.sourceUrl) === eventSlug,
+    );
+    if (!item) return;
+
+    const imageUrl = getEventArtwork($, snapshot.url);
+    if (imageUrl) item.imageUrl = imageUrl;
   }
 }
 
-function snapshot(url: string, html: string): RawResponseSnapshot {
-  return {
-    url,
-    method: 'GET',
-    statusCode: 200,
-    responseTimeMs: 100,
-    timestamp: new Date().toISOString(),
-    headers: { 'content-type': 'text/html' },
-    rawHtml: html,
-  };
+function isLumaDiscoveryUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return isLumaHost(url.hostname) && url.pathname.replace(/\/$/, '') === '/discover';
+  } catch {
+    return false;
+  }
 }
 
-const cardFixture = `
-  <article data-testid="event-card">
-    <a href="https://luma.com/ai-builders-hackathon">
-      <h2>AI Builders Hackathon</h2>
-    </a>
-    <img
-      alt="AI Builders Hackathon event cover"
-      src="https://images.example.test/events/ai-builders-cover"
-    >
-  </article>
-`;
+function getLumaEventSlug(value: string): string | undefined {
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol) || !isLumaHost(url.hostname)) return undefined;
+    const slug = url.pathname.match(/^\/([a-z0-9-]+)\/?$/i)?.[1]?.toLowerCase();
+    return slug && !RESERVED_EVENT_SLUGS.has(slug) ? slug : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
-test('Luma parses event cards on the current luma.com host', () => {
-  const adapter = new TestLumaAdapter();
-  const events = adapter.parseFixture(cardFixture);
+function isLumaHost(hostname: string): boolean {
+  return ['lu.ma', 'www.lu.ma', 'luma.com', 'www.luma.com'].includes(hostname.toLowerCase());
+}
 
-  assert.equal(events.length, 1);
-  assert.match(events[0].sourceUrl, /luma\.com\/ai-builders-hackathon/);
-  assert.equal(
-    events[0].imageUrl,
-    'https://images.example.test/events/ai-builders-cover',
-  );
-});
+function normalizeLumaEventUrl(value: string): string | undefined {
+  const slug = getLumaEventSlug(value);
+  if (!slug) return undefined;
 
-test('Luma parses legacy lu.ma event links', () => {
-  const adapter = new TestLumaAdapter();
-  const events = adapter.parseFixture(`
-    <article data-testid="event-card">
-      <a href="https://lu.ma/legacy-event">
-        <h2>Legacy Event</h2>
-      </a>
-      <img alt="Legacy Event cover"
-        src="https://images.example.test/events/legacy">
-    </article>
-  `);
+  try {
+    const url = new URL(value);
+    url.pathname = `/${slug}`;
+    url.search = '';
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
 
-  assert.equal(events.length, 1);
-  assert.match(events[0].sourceUrl, /lu\.ma\/legacy-event/);
-});
+function resolveUrl(value: string, baseUrl: string): string | undefined {
+  try {
+    return new URL(value, baseUrl).toString();
+  } catch {
+    return undefined;
+  }
+}
 
-test('Luma detail metadata enriches only the matching event artwork', () => {
-  const adapter = new TestLumaAdapter();
-  const events = adapter.parseFixture(cardFixture);
-  adapter.seed(events);
+function getEventArtwork($: cheerio.CheerioAPI, pageUrl: string): string | undefined {
+  const candidates = $(
+    'meta[property="og:image"], meta[property="og:image:url"], meta[name="twitter:image"], meta[name="twitter:image:src"]',
+  )
+    .toArray()
+    .map((element) => $(element).attr('content'))
+    .filter((value): value is string => Boolean(value?.trim()));
 
-  const result = adapter.parseDetail(snapshot(
-    'https://luma.com/ai-builders-hackathon',
-    `
-      <html>
-        <head>
-          <meta property="og:url"
-            content="https://luma.com/ai-builders-hackathon">
-          <meta property="og:image"
-            content="https://cdn.example.test/transformed/event-art?width=1200">
-        </head>
-        <body><h1>AI Builders Hackathon</h1></body>
-      </html>
-    `,
-  ));
+  for (const candidate of candidates) {
+    try {
+      const url = new URL(candidate, pageUrl);
+      if (url.protocol === 'http:' || url.protocol === 'https:') return url.toString();
+    } catch {
+      continue;
+    }
+  }
 
-  assert.equal(result.length, 0, 'detail pages must not create duplicate events');
-  assert.equal(adapter.getItems().length, 1);
-  assert.equal(
-    adapter.getItems()[0].imageUrl,
-    'https://cdn.example.test/transformed/event-art?width=1200',
-  );
-});
-
-test('Luma rejects artwork whose canonical identity belongs to another event', () => {
-  const adapter = new TestLumaAdapter();
-  const events = adapter.parseFixture(cardFixture);
-  adapter.seed(events);
-
-  adapter.parseDetail(snapshot(
-    'https://luma.com/ai-builders-hackathon',
-    `
-      <html>
-        <head>
-          <meta property="og:url"
-            content="https://luma.com/different-event">
-          <meta property="og:image"
-            content="https://cdn.example.test/events/wrong-event">
-        </head>
-      </html>
-    `,
-  ));
-
-  assert.equal(
-    adapter.getItems()[0].imageUrl,
-    'https://images.example.test/events/ai-builders-cover',
-  );
-});
-
-test('Luma ignores category pages when extracting detail artwork', () => {
-  const adapter = new TestLumaAdapter();
-  const events = adapter.parseFixture(cardFixture);
-  adapter.seed(events);
-
-  const result = adapter.parseDetail(snapshot(
-    'https://luma.com/discover',
-    `
-      <html>
-        <head>
-          <meta property="og:image"
-            content="https://cdn.example.test/category-art">
-        </head>
-      </html>
-    `,
-  ));
-
-  assert.equal(result.length, 0);
-  assert.equal(
-    adapter.getItems()[0].imageUrl,
-    'https://images.example.test/events/ai-builders-cover',
-  );
-});
+  return undefined;
+}

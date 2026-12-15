@@ -31,7 +31,7 @@ const classificationPatterns: Record<PageClassification, { url: RegExp[]; title:
       /\/competitions?\/[^/]+/i,
       /\/contests?\/[^/]+/i,
       /\/e\/[^/]+/i,
-      /(?:lu\.ma|luma\.com)\/[a-z0-9-]+\/?$/i,
+      /^https?:\/\/(?:www\.)?(?:lu\.ma|luma\.com)\/(?!(?:discover|communities|creators|pricing|app|search|explore|city|calendar|organize|create|help|about|blog|careers|press|privacy|terms|cookies|guidelines|safety|api|developers|partners|affiliates|referral|login|signup|signin|logout|settings|profile|notifications|messages|saved|history|activity)(?:\/?(?:[?#]|$)))[a-z0-9-]+\/?(?:[?#].*)?$/i,
       /\/meetup\.com\/[^/]+\/events\/[^/]+/i,
       /\/issues\/\d+$/i,
       /\/discussions\/\d+$/i,

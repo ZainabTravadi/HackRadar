@@ -29,4 +29,17 @@ assert.deepEqual(
   'preserve the original Luma host identity',
 );
 
+const redirectedLumaCandidates = extractDiscoveryCandidates(`
+  <a href="https://lu.ma/shared-event?utm_source=legacy">legacy event URL</a>
+  <a href="https://luma.com/shared-event">current event URL</a>
+`, 'https://devpost.com/');
+
+assert.equal(redirectedLumaCandidates.length, 2);
+assert.ok(redirectedLumaCandidates.every(({ ownerAdapter }) => ownerAdapter === 'luma'));
+assert.equal(
+  redirectedLumaCandidates[0].canonicalUrl,
+  redirectedLumaCandidates[1].canonicalUrl,
+  'legacy and redirected Luma URLs share one canonical event identity',
+);
+
 console.log('Luma discovery URL classification tests passed.');
