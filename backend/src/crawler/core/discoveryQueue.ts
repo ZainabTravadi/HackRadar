@@ -204,8 +204,10 @@ function classifyCanonicalUrl(url: string): { canonicalUrl: string; ownerAdapter
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'meetup' };
     }
 
-    if (matchesDomain(host, 'lu.ma')) {
-      return { canonicalUrl: parsed.toString(), ownerAdapter: 'luma' };
+    const lumaEvent = /^\/([a-z0-9-]+)\/?$/i.exec(parsed.pathname);
+    if (['lu.ma', 'www.lu.ma', 'luma.com', 'www.luma.com'].includes(host) &&
+      lumaEvent && !RESERVED_LUMA_PATHS.has(lumaEvent[1].toLowerCase())) {
+      return { canonicalUrl: `https://luma.com/${lumaEvent[1].toLowerCase()}`, ownerAdapter: 'luma' };
     }
 
     if (matchesDomain(host, 'hackclub.com')) {
@@ -221,6 +223,15 @@ function classifyCanonicalUrl(url: string): { canonicalUrl: string; ownerAdapter
     return null;
   }
 }
+
+const RESERVED_LUMA_PATHS = new Set([
+  'discover', 'communities', 'creators', 'pricing', 'app', 'search', 'explore',
+  'city', 'calendar', 'organize', 'create', 'help', 'about', 'blog', 'careers',
+  'press', 'privacy', 'terms', 'cookies', 'guidelines', 'safety', 'api',
+  'developers', 'partners', 'affiliates', 'referral', 'login', 'signup',
+  'signin', 'logout', 'settings', 'profile', 'notifications', 'messages',
+  'saved', 'history', 'activity',
+]);
 
 function matchesDomain(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
