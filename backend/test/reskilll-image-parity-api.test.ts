@@ -157,6 +157,34 @@ async function run() {
     assert.equal(lumaDetail.imageUrl, lumaImageUrl);
     assert.equal(lumaListEvent.imageUrl, lumaDetail.imageUrl);
     console.log('Luma image list/detail API parity test passed');
+
+    const lablabImageUrl = 'https://storage.googleapis.com/lablab-static-eu/events/Main_Banner_IBM_BOB_Hackathon_2_vxadtnyaotelzvj2rusn6z8i.jpg';
+    row = {
+      ...row,
+      id: 'lablab-image-parity',
+      sourceId: 'https://lablab.ai/ai-hackathons/ibm-bob-hackathon',
+      slug: 'lablab-image-parity',
+      title: 'IBM Bob Hackathon',
+      source: 'lablab',
+      sourceUrl: 'https://starfieldlabs.ai/ai-hackathons/ibm-bob-hackathon',
+      imageUrl: lablabImageUrl,
+      organizerName: 'Lablab',
+    };
+
+    const lablabListResponse = await fetch(`${baseUrl}/api/hackathons?platform=lablab`);
+    assert.equal(lablabListResponse.status, 200);
+    const lablabList = await lablabListResponse.json() as Array<{ slug: string; imageUrl: string | null }>;
+    const lablabListEvent = lablabList.find((event) => event.slug === row.slug);
+    assert.ok(lablabListEvent, 'Expected the Lablab event in the list response');
+
+    const lablabDetailResponse = await fetch(`${baseUrl}/api/hackathons/${row.slug}`);
+    assert.equal(lablabDetailResponse.status, 200);
+    const lablabDetail = await lablabDetailResponse.json() as { slug: string; imageUrl: string | null };
+
+    assert.equal(lablabListEvent.imageUrl, lablabImageUrl);
+    assert.equal(lablabDetail.imageUrl, lablabImageUrl);
+    assert.equal(lablabListEvent.imageUrl, lablabDetail.imageUrl);
+    console.log('Lablab image list/detail API parity test passed');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

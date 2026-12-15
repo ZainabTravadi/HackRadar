@@ -188,7 +188,14 @@ function classifyCanonicalUrl(url: string): { canonicalUrl: string; ownerAdapter
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'ethglobal' };
     }
 
-    if (matchesDomain(host, 'lablab.ai')) {
+    if (matchesDomain(host, 'lablab.ai') || matchesDomain(host, 'lablab.build')) {
+      return { canonicalUrl: parsed.toString(), ownerAdapter: 'lablab' };
+    }
+
+    if (
+      host === 'starfieldlabs.ai' &&
+      /^\/ai-hackathons\/[^/]+\/?$/.test(parsed.pathname)
+    ) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'lablab' };
     }
 

@@ -61,4 +61,6 @@ import '../src/crawler/adapters/reskilll.test';
 import './reskilll-image-parity-api.test';
 import '../src/crawler/adapters/meetup.test';
 
+import '../src/crawler/adapters/lablab/parser.test';
+import '../src/crawler/adapters/lablab/adapter.test';
 import '../src/crawler/adapters/luma.test';

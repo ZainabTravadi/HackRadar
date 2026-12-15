@@ -124,7 +124,12 @@ export class Validator {
     hackerearth: [/^https?:\/\/www\.hackerearth\.com\/challenges\/hackathon\/[^/]+$/i],
     hack2skill: [/^https?:\/\/hack2skill\.com\/hackathon\/[^/]+$/i],
     reskilll: [/^https?:\/\/reskilll\.com\/hackathon\/[^/]+$/i],
-    lablab: [/^https?:\/\/lablab\.ai\/event\/[^/]+$/i],
+    lablab: [
+      /^https?:\/\/lablab\.ai\/event\/[^/]+$/i,
+      /^https?:\/\/lablab\.ai\/ai-hackathons\/[^/]+$/i,
+      /^https?:\/\/starfieldlabs\.ai\/ai-hackathons\/[^/]+$/i,
+      /^https?:\/\/lablab\.build\/ai-hackathons\/[^/]+$/i,
+    ],
     ethglobal: [/^https?:\/\/ethglobal\.com\/events\/[^/]+$/i],
     angelhack: [/^https?:\/\/angelhack\.com\/hackathons\/[^/]+$/i],
     hackclub: [/^https?:\/\/hackclub\.com\/hackathons\/[^/]+$/i],
