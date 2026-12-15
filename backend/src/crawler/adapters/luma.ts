@@ -1,88 +1,152 @@
-import { BaseAdapter } from './baseAdapter';
-import { parseGenericListingHtml } from './genericEventParser';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { LumaAdapter } from './luma';
+import type { RawResponseSnapshot } from '../core/types';
+import type { RawHackathon } from '../../pipeline/normalizer';
 
-export class LumaAdapter extends BaseAdapter {
-  public readonly id = 'luma';
-  public readonly name = 'Luma';
-
-  constructor() {
-    super({
-      id: 'luma',
-      name: 'Luma',
-      baseUrl: 'https://lu.ma',
-      delayMs: 1000,
-      concurrency: 1,
-      retryAfterMs: 1500,
-      timeoutMs: 20_000,
-      enableProxy: false,
-      userAgent: 'HackRadarBot/1.0 (+https://hackradar-nine.vercel.app/about)',
-      headers: { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
-      maxPages: 3,
-      detailPageLimit: 25,
-      crawlType: 'html',
-      sourceType: 'generic',
-    });
+class TestLumaAdapter extends LumaAdapter {
+  parseFixture(html: string) {
+    return this.createRawHackathons(html);
   }
 
-  protected override listingUrls(): string[] {
-    return ['https://lu.ma/discover'];
+  seed(items: RawHackathon[]) {
+    this.parsedItems = items;
   }
 
-  protected override createRawHackathons(payload: unknown): ReturnType<BaseAdapter['createRawHackathons']> {
-    return parseGenericListingHtml(payload, 'luma', {
-      baseUrl: 'https://lu.ma',
-      sourceName: 'Luma',
-      urlPatterns: [/lu\.ma\/[a-z0-9-]+$/i],
-      rejectPatterns: [
-        /lu\.ma\/discover/i,
-        /lu\.ma\/communities/i,
-        /lu\.ma\/creators/i,
-        /lu\.ma\/pricing/i,
-        /lu\.ma\/app/i,
-        /lu\.ma\/city\//i,
-        /lu\.ma\/search/i,
-        /lu\.ma\/explore/i,
-        /lu\.ma\/calendar/i,
-        /lu\.ma\/organize/i,
-        /lu\.ma\/create/i,
-        /lu\.ma\/help/i,
-        /lu\.ma\/about/i,
-        /lu\.ma\/blog/i,
-        /lu\.ma\/careers/i,
-        /lu\.ma\/press/i,
-        /lu\.ma\/privacy/i,
-        /lu\.ma\/terms/i,
-        /lu\.ma\/cookies/i,
-        /lu\.ma\/guidelines/i,
-        /lu\.ma\/safety/i,
-        /lu\.ma\/api/i,
-        /lu\.ma\/developers/i,
-        /lu\.ma\/partners/i,
-        /lu\.ma\/affiliates/i,
-        /lu\.ma\/referral/i,
-        /lu\.ma\/login/i,
-        /lu\.ma\/signup/i,
-        /lu\.ma\/signin/i,
-        /lu\.ma\/logout/i,
-        /lu\.ma\/settings/i,
-        /lu\.ma\/profile/i,
-        /lu\.ma\/notifications/i,
-        /lu\.ma\/messages/i,
-        /lu\.ma\/saved/i,
-        /lu\.ma\/history/i,
-        /lu\.ma\/activity/i,
-        /\.svg$/i,
-        /\.png$/i,
-        /\.jpg$/i,
-        /\.jpeg$/i,
-        /\.gif$/i,
-        /\.webp$/i,
-        /\.js$/i,
-        /\.css$/i,
-        /\/assets\//i,
-        /\/static\//i,
-      ],
-      maxItems: 12,
-    });
+  parseDetail(snapshot: RawResponseSnapshot) {
+    return this.parseResponse(snapshot);
+  }
+
+  getItems() {
+    return this.parsedItems;
   }
 }
+
+function snapshot(url: string, html: string): RawResponseSnapshot {
+  return {
+    url,
+    method: 'GET',
+    statusCode: 200,
+    responseTimeMs: 100,
+    timestamp: new Date().toISOString(),
+    headers: { 'content-type': 'text/html' },
+    rawHtml: html,
+  };
+}
+
+const cardFixture = `
+  <article data-testid="event-card">
+    <a href="https://luma.com/ai-builders-hackathon">
+      <h2>AI Builders Hackathon</h2>
+    </a>
+    <img
+      alt="AI Builders Hackathon event cover"
+      src="https://images.example.test/events/ai-builders-cover"
+    >
+  </article>
+`;
+
+test('Luma parses event cards on the current luma.com host', () => {
+  const adapter = new TestLumaAdapter();
+  const events = adapter.parseFixture(cardFixture);
+
+  assert.equal(events.length, 1);
+  assert.match(events[0].sourceUrl, /luma\.com\/ai-builders-hackathon/);
+  assert.equal(
+    events[0].imageUrl,
+    'https://images.example.test/events/ai-builders-cover',
+  );
+});
+
+test('Luma parses legacy lu.ma event links', () => {
+  const adapter = new TestLumaAdapter();
+  const events = adapter.parseFixture(`
+    <article data-testid="event-card">
+      <a href="https://lu.ma/legacy-event">
+        <h2>Legacy Event</h2>
+      </a>
+      <img alt="Legacy Event cover"
+        src="https://images.example.test/events/legacy">
+    </article>
+  `);
+
+  assert.equal(events.length, 1);
+  assert.match(events[0].sourceUrl, /lu\.ma\/legacy-event/);
+});
+
+test('Luma detail metadata enriches only the matching event artwork', () => {
+  const adapter = new TestLumaAdapter();
+  const events = adapter.parseFixture(cardFixture);
+  adapter.seed(events);
+
+  const result = adapter.parseDetail(snapshot(
+    'https://luma.com/ai-builders-hackathon',
+    `
+      <html>
+        <head>
+          <meta property="og:url"
+            content="https://luma.com/ai-builders-hackathon">
+          <meta property="og:image"
+            content="https://cdn.example.test/transformed/event-art?width=1200">
+        </head>
+        <body><h1>AI Builders Hackathon</h1></body>
+      </html>
+    `,
+  ));
+
+  assert.equal(result.length, 0, 'detail pages must not create duplicate events');
+  assert.equal(adapter.getItems().length, 1);
+  assert.equal(
+    adapter.getItems()[0].imageUrl,
+    'https://cdn.example.test/transformed/event-art?width=1200',
+  );
+});
+
+test('Luma rejects artwork whose canonical identity belongs to another event', () => {
+  const adapter = new TestLumaAdapter();
+  const events = adapter.parseFixture(cardFixture);
+  adapter.seed(events);
+
+  adapter.parseDetail(snapshot(
+    'https://luma.com/ai-builders-hackathon',
+    `
+      <html>
+        <head>
+          <meta property="og:url"
+            content="https://luma.com/different-event">
+          <meta property="og:image"
+            content="https://cdn.example.test/events/wrong-event">
+        </head>
+      </html>
+    `,
+  ));
+
+  assert.equal(
+    adapter.getItems()[0].imageUrl,
+    'https://images.example.test/events/ai-builders-cover',
+  );
+});
+
+test('Luma ignores category pages when extracting detail artwork', () => {
+  const adapter = new TestLumaAdapter();
+  const events = adapter.parseFixture(cardFixture);
+  adapter.seed(events);
+
+  const result = adapter.parseDetail(snapshot(
+    'https://luma.com/discover',
+    `
+      <html>
+        <head>
+          <meta property="og:image"
+            content="https://cdn.example.test/category-art">
+        </head>
+      </html>
+    `,
+  ));
+
+  assert.equal(result.length, 0);
+  assert.equal(
+    adapter.getItems()[0].imageUrl,
+    'https://images.example.test/events/ai-builders-cover',
+  );
+});

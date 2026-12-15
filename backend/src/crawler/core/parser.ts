@@ -32,8 +32,8 @@ export class Parser {
       reject: [/\/dashboard/i, /\/profile\//i, /\/guides?\//i, /\/docs?\//i, /\/blog\//i, /\/organizers?\//i, /\/organizers?$/i, /\/host-a-hackathon/i, /\/host-a-hackathons/i, /\/your-hackathons/i, /\/my-hackathons/i],
     });
     this.adapterPatterns.set('luma', {
-      accept: [/lu\.ma\/[a-z0-9-]+$/i],
-      reject: [/lu\.ma\/discover/i, /lu\.ma\/communities/i, /lu\.ma\/creators/i, /lu\.ma\/pricing/i, /lu\.ma\/app/i, /lu\.ma\/city\//i, /lu\.ma\/search/i, /\/assets\//i, /\/static\//i],
+      accept: [/(?:lu\.ma|luma\.com)\/[a-z0-9-]+\/?$/i],
+      reject: [/(?:lu\.ma|luma\.com)\/(?:discover|communities|creators|pricing|app|search|explore)(?:\/|$)/i, /\/city\//i, /\/assets\//i, /\/static\//i],
     });
     this.adapterPatterns.set('meetup', {
       accept: [/meetup\.com\/[^/]+\/events\/[^/]+/i],

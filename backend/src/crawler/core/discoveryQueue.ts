@@ -204,7 +204,7 @@ function classifyCanonicalUrl(url: string): { canonicalUrl: string; ownerAdapter
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'meetup' };
     }
 
-    if (matchesDomain(host, 'lu.ma')) {
+    if ((matchesDomain(host, 'lu.ma') || matchesDomain(host, 'luma.com')) && /^\/[a-z0-9-]+\/?$/i.test(parsed.pathname) && !/^\/(?:discover|communities|creators|pricing|app|search|explore)$/i.test(parsed.pathname)) {
       return { canonicalUrl: parsed.toString(), ownerAdapter: 'luma' };
     }
 

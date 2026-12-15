@@ -130,7 +130,7 @@ export class Validator {
     hackclub: [/^https?:\/\/hackclub\.com\/hackathons\/[^/]+$/i],
     university: [/^https?:\/\/[^/]+\.edu\/hackathon[s]?\/[^/]+$/i],
     eventbrite: [/^https?:\/\/www\.eventbrite\.com\/e\/[^/]+\-\d+$/i],
-    luma: [/^https?:\/\/lu\.ma\/[a-z0-9-]+$/i],
+    luma: [/^https?:\/\/(?:www\.)?(?:lu\.ma|luma\.com)\/[a-z0-9-]+\/?$/i],
     meetup: [/^https?:\/\/www\.meetup\.com\/[^/]+\/events\/[^/]+$/i],
     github: [/^https?:\/\/github\.com\/[^/]+\/[^/]+\/issues\/\d+$/i],
     reddit: [/^https?:\/\/www\.reddit\.com\/r\/hackathons\/comments\/[^/]+$/i],

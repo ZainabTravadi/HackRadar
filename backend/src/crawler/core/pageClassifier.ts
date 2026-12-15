@@ -31,7 +31,7 @@ const classificationPatterns: Record<PageClassification, { url: RegExp[]; title:
       /\/competitions?\/[^/]+/i,
       /\/contests?\/[^/]+/i,
       /\/e\/[^/]+/i,
-      /lu\.ma\/[a-z0-9-]+$/i,
+      /(?:lu\.ma|luma\.com)\/[a-z0-9-]+\/?$/i,
       /\/meetup\.com\/[^/]+\/events\/[^/]+/i,
       /\/issues\/\d+$/i,
       /\/discussions\/\d+$/i,
