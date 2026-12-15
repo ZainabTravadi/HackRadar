@@ -49,6 +49,7 @@ test('rejects unrelated hosts and invalid Devfolio paths', () => {
     'https://notdevfolio.co/hackathons/ai-buildathon',
     'https://devfolio.co.evil.com/hackathons/ai-buildathon',
     'https://devfolio.co/organize',
+    'https://devfolio.co/hackathons/organize',
     'https://devfolio.co/hackathons',
     'https://devfolio.co/hackathons/',
     'https://devfolio.co/hackathons/ai-buildathon/details',
@@ -83,6 +84,7 @@ test('rejects reserved and unrelated Devfolio subdomains', () => {
   for (const url of [
     'https://assets.devfolio.co/overview',
     'https://api.devfolio.co/overview',
+    'https://organize.devfolio.co/overview',
     'https://example.com/overview',
     'https://hacknorth.devfolio.co/settings',
     'https://devfolio.co.evil.com/overview',
@@ -134,9 +136,10 @@ test('parses actual hackathons from structured listing data', () => {
 
   assert.equal(items.length, 1);
   assert.equal(items[0]?.title, 'HackNorth: Polar Edition');
-  assert.equal(items[0]?.sourceId, event.uuid);
+  assert.equal(items[0]?.sourceId, 'https://devfolio.co/hackathons/hacknorth');
   assert.equal(items[0]?.sourceUrl, 'https://devfolio.co/hackathons/hacknorth');
   assert.equal(items[0]?.imageUrl, undefined);
+  assert.equal(items[0]?.rawData.devfolioUuid, event.uuid);
 });
 
 test('extracts the official cover image from event microsite metadata', () => {
@@ -168,8 +171,9 @@ test('extracts the official cover image from event microsite metadata', () => {
     items[0]?.imageUrl,
     'https://assets.devfolio.co/hackathons/example/cover/198.png',
   );
-  assert.equal(items[0]?.sourceId, event.uuid);
+  assert.equal(items[0]?.sourceId, 'https://devfolio.co/hackathons/hacknorth');
   assert.equal(items[0]?.locationText, 'Chennai, India');
+  assert.equal(items[0]?.rawData.devfolioUuid, event.uuid);
 });
 
 test('records a missing microsite cover as null', () => {
@@ -221,4 +225,24 @@ test('ignores non-hackathon records in structured listing data', () => {
   `;
 
   assert.deepEqual(parseDevfolioPayload(html), []);
+});
+
+test('resolves relative official cover URLs against the source page', () => {
+  const event = {
+    uuid: 'relative-cover-uuid',
+    name: 'Relative Cover Hackathon',
+    slug: 'relative-cover',
+    type: 'HACKATHON',
+    cover_img: '../covers/relative-cover.webp',
+    settings: {},
+  };
+  const html = `
+    <script id="__NEXT_DATA__" type="application/json">
+      ${JSON.stringify({ props: { pageProps: { hackathon: event } } })}
+    </script>
+  `;
+
+  const items = parseDevfolioPayload(html, 'https://relative-cover.devfolio.co/overview');
+
+  assert.equal(items[0]?.imageUrl, 'https://relative-cover.devfolio.co/covers/relative-cover.webp');
 });

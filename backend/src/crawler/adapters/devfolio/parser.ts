@@ -5,7 +5,14 @@ import type { RawHackathon } from '../../../pipeline/normalizer';
 type JsonRecord = Record<string, unknown>;
 
 const RESERVED_SUBDOMAINS = new Set([
-  'www', 'assets', 'api', 'status', 'help', 'guide', 'blog',
+  'www', 'assets', 'api', 'status', 'help', 'guide', 'blog', 'organize',
+  'apply', 'applied', 'login', 'logout', 'signin', 'signup', 'dashboard',
+  'admin', 'app', 'community', 'careers', 'docs', 'documentation',
+]);
+const RESERVED_EVENT_SLUGS = new Set([
+  'apply', 'applied', 'organize', 'login', 'logout', 'signin', 'signup',
+  'dashboard', 'admin', 'about', 'blog', 'help', 'careers', 'docs',
+  'documentation', 'community', 'status', 'api',
 ]);
 
 function asRecord(value: unknown): JsonRecord | null {
@@ -44,7 +51,7 @@ export function normalizeDevfolioEventUrl(href: string | undefined): string | nu
 
     if (host === 'devfolio.co' || host === 'www.devfolio.co') {
       const match = url.pathname.match(/^\/hackathons\/([a-z0-9-]+)\/?$/i);
-      if (!match || /^(applied|apply)/i.test(match[1])) return null;
+      if (!match || RESERVED_EVENT_SLUGS.has(match[1].toLowerCase())) return null;
 
       return `${url.protocol}//devfolio.co/hackathons/${match[1]}`;
     }
@@ -131,6 +138,7 @@ function extractEventRecords(data: JsonRecord): JsonRecord[] {
 function toRawHackathon(
   event: JsonRecord,
   isDetailPage: boolean,
+  pageUrl: string,
 ): RawHackathon | null {
   const slug = getString(event, 'slug');
   const title = getString(event, 'name');
@@ -142,8 +150,9 @@ function toRawHackathon(
 
   const canonicalUrl = `https://devfolio.co/hackathons/${slug}`;
   const settings = asRecord(event.settings);
-  const cover = getString(event, 'cover_img')
+  const rawCover = getString(event, 'cover_img')
     ?? getString(settings ?? {}, 'featured_cover_img_v2', 'featured_cover_img');
+  const cover = rawCover ? resolveCoverUrl(rawCover, pageUrl) : undefined;
 
   const description =
     getString(event, 'desc', 'description', 'tagline') ??
@@ -167,7 +176,7 @@ function toRawHackathon(
     title,
     description,
     sourceUrl: canonicalUrl,
-    sourceId: uuid ?? canonicalUrl,
+    sourceId: canonicalUrl,
     source: 'devfolio',
     ...(cover ? { imageUrl: cover } : {}),
     organizerName: getString(event, 'organizer_name'),
@@ -194,6 +203,16 @@ function toRawHackathon(
   }
 
   return raw;
+}
+
+function resolveCoverUrl(value: string, pageUrl: string): string | undefined {
+  try {
+    const url = new URL(value, pageUrl);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
+    return url.toString();
+  } catch {
+    return undefined;
+  }
 }
 
 function parseAnchorFallback(html: string): RawHackathon[] {
@@ -232,7 +251,10 @@ function parseAnchorFallback(html: string): RawHackathon[] {
   return items;
 }
 
-export function parseDevfolioPayload(html: string): RawHackathon[] {
+export function parseDevfolioPayload(
+  html: string,
+  pageUrl = 'https://devfolio.co/hackathons',
+): RawHackathon[] {
   if (typeof html !== 'string' || !html.trim()) return [];
 
   const nextData = extractNextData(html);
@@ -243,7 +265,7 @@ export function parseDevfolioPayload(html: string): RawHackathon[] {
     const isDetailPage = Boolean(asRecord(pageProps?.hackathon));
 
     const items = records
-      .map((record) => toRawHackathon(record, isDetailPage))
+      .map((record) => toRawHackathon(record, isDetailPage, pageUrl))
       .filter((item): item is RawHackathon => Boolean(item));
 
     if (items.length > 0 || isDetailPage) {

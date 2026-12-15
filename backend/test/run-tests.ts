@@ -37,6 +37,7 @@ import './normalizer-entities.test';
 import './crawl-job-summary.test';
 import '../src/crawler/core/distributedLock.test';
 import '../src/crawler/adapters/devfolio/parser.test';
+import '../src/crawler/adapters/devfolio/adapter.test';
 import '../src/crawler/adapters/devpost/parser.test';
 import '../src/crawler/adapters/unstop/parser.test';
 import '../src/crawler/adapters/dorahacks/parser.test';

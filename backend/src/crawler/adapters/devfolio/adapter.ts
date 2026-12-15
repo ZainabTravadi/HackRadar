@@ -37,7 +37,7 @@ export class DevfolioAdapter extends BaseAdapter {
   }
 
   protected override parseResponse(snapshot: RawResponseSnapshot) {
-    return parseDevfolioPayload(snapshot.rawHtml ?? '');
+    return parseDevfolioPayload(snapshot.rawHtml ?? '', snapshot.url);
   }
 
   protected override createRawHackathons(
@@ -70,7 +70,7 @@ export class DevfolioAdapter extends BaseAdapter {
         totalResponseTime += response.responseTimeMs;
         this.rawResponses.push(response);
 
-        const details = parseDevfolioPayload(response.rawHtml ?? '');
+        const details = parseDevfolioPayload(response.rawHtml ?? '', response.url);
         itemsFound += details.length;
 
         for (const detail of details) {
@@ -91,6 +91,7 @@ export class DevfolioAdapter extends BaseAdapter {
             rawData: {
               ...listing.rawData,
               ...detail.rawData,
+              devfolioUuid: detail.rawData.devfolioUuid ?? listing.rawData.devfolioUuid,
             },
           };
 
