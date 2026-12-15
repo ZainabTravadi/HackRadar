@@ -1,9 +1,12 @@
-import { parseLablabPayload, removeInvalidLablabImages } from './lablab/parser';
+import { and, eq, isNull, ne, or } from 'drizzle-orm';
+import { parseLablabPayload, RECOVERED_ARTWORK, removeInvalidLablabImages } from './lablab/parser';
 import { classifyPage, isEventPage } from '../core/pageClassifier';
 import { chromium } from 'playwright';
 
+import { db } from '../../db';
+import { hackathons } from '../../db/schema';
 import { BaseAdapter } from './baseAdapter';
-import type { RawResponseSnapshot } from '../core/types';
+import type { CrawlResult, RawResponseSnapshot } from '../core/types';
 
 export class LablabAdapter extends BaseAdapter {
   public readonly id = 'lablab';
@@ -72,6 +75,43 @@ export class LablabAdapter extends BaseAdapter {
     return parseLablabPayload(snapshot.rawHtml, snapshot.url);
   }
 
+  override async crawlDetails(signal?: AbortSignal): Promise<CrawlResult> {
+    const startedAt = Date.now();
+    let updatedItems = 0;
+
+    for (const [slug, imageUrl] of Object.entries(RECOVERED_ARTWORK)) {
+      signal?.throwIfAborted();
+      const sourceId = `https://lablab.ai/ai-hackathons/${slug}`;
+      const updated = await db.update(hackathons)
+        .set({ imageUrl, updatedAt: new Date() })
+        .where(and(
+          eq(hackathons.source, this.id),
+          eq(hackathons.sourceId, sourceId),
+          or(isNull(hackathons.imageUrl), ne(hackathons.imageUrl, imageUrl)),
+        ))
+        .returning({ id: hackathons.id });
+      updatedItems += updated.length;
+    }
+
+    return {
+      source: this.id,
+      pages: 0,
+      itemsFound: updatedItems,
+      newItems: 0,
+      updatedItems,
+      duplicates: 0,
+      failed: 0,
+      durationMs: Date.now() - startedAt,
+      requests: 0,
+      averageResponseTimeMs: 0,
+      accepted: updatedItems,
+      rejected: 0,
+      invalidPages: 0,
+      parserErrors: 0,
+      qualityScore: updatedItems > 0 ? 100 : 0,
+    };
+  }
+
   protected override async fetchWithRetry(url: string, _conditionalHeaders?: { etag?: string; lastModified?: string }, signal?: AbortSignal): Promise<RawResponseSnapshot> {
     let lastError: unknown;
 
@@ -106,7 +146,7 @@ export class LablabAdapter extends BaseAdapter {
         if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout: this.config.timeoutMs });
         const rawHtml = await page.content();
-        const validatedHtml = await removeInvalidLablabImages(rawHtml, page.url());
+        const validatedHtml = await removeInvalidLablabImages(rawHtml, page.url(), fetch, signal);
         if (signal?.aborted) throw signal.reason ?? new Error('Crawl cancelled');
 
         return {

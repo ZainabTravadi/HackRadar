@@ -13,6 +13,7 @@ test('parses legacy Lablab event links', () => {
     <div class="event-card">
       <a href="/ai-hackathons/legacy-event">
         <h2>Legacy AI Hackathon</h2>
+        <time datetime="2026-06-15T00:00:00Z"></time>
         <img src="/images/legacy.webp">
       </a>
     </div>
@@ -23,6 +24,7 @@ test('parses legacy Lablab event links', () => {
   assert.equal(events[0].title, 'Legacy AI Hackathon');
   assert.equal(events[0].sourceUrl, 'https://lablab.ai/ai-hackathons/legacy-event');
   assert.equal(events[0].imageUrl, 'https://lablab.ai/images/legacy.webp');
+  assert.equal(events[0].startDate?.toISOString(), '2026-06-15T00:00:00.000Z');
 });
 
 test('parses current Starfield cards and preserves stable Lablab identity', () => {
@@ -65,6 +67,27 @@ test('rejects image URLs that redirect to HTML', async () => {
   assert.equal(events[0].imageUrl, null);
 });
 
+test('preserves image candidates when validation is unavailable', async () => {
+  const fetcher = (async () => {
+    throw new Error('temporary network failure');
+  }) as typeof fetch;
+  const html = `
+    <article>
+      <h2><a href="/ai-hackathons/event">Event</a></h2>
+      <img src="/images/event.webp">
+    </article>
+  `;
+
+  const sanitized = await removeInvalidLablabImages(
+    html,
+    'https://starfieldlabs.ai/ai-hackathons',
+    fetcher,
+  );
+  const events = parseLablabPayload(sanitized, 'https://starfieldlabs.ai/ai-hackathons');
+
+  assert.equal(events[0].imageUrl, 'https://starfieldlabs.ai/images/event.webp');
+});
+
 test('keeps cards without artwork image-free', () => {
   const html = `
     <article>
@@ -78,9 +101,39 @@ test('keeps cards without artwork image-free', () => {
   assert.equal(events[0].imageUrl, null);
 });
 
+test('recovers the verified artwork for the exact withdrawn event slugs', () => {
+  const html = `
+    <article><h2><a href="/ai-hackathons/ibm-bob-hackathon">IBM Bob Hackathon</a></h2></article>
+    <article><h2><a href="/ai-hackathons/alpaca-ai-trading-agents-hackathon">Alpaca AI Trading Agents Hackathon</a></h2></article>
+  `;
+  const events = parseLablabPayload(html, 'https://starfieldlabs.ai/ai-hackathons');
+
+  assert.equal(
+    events.find((event) => event.sourceUrl.endsWith('/ibm-bob-hackathon'))?.imageUrl,
+    'https://storage.googleapis.com/lablab-static-eu/events/Main_Banner_IBM_BOB_Hackathon_2_vxadtnyaotelzvj2rusn6z8i.jpg',
+  );
+  assert.equal(
+    events.find((event) => event.sourceUrl.endsWith('/alpaca-ai-trading-agents-hackathon'))?.imageUrl,
+    'https://storage.googleapis.com/lablab-static-eu/events/main-banner_fxo90dbt1arkl5tzfnylx4yi.jpg',
+  );
+});
+
 test('recognizes image content types only', () => {
   assert.equal(isImageContentType('image/webp'), true);
   assert.equal(isImageContentType('image/jpeg; charset=binary'), true);
   assert.equal(isImageContentType('text/html'), false);
   assert.equal(isImageContentType(null), false);
+});
+
+test('falls back to a ranged GET when the image host rejects HEAD', async () => {
+  const methods: string[] = [];
+  const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+    methods.push(init?.method ?? 'GET');
+    return methods.length === 1
+      ? new Response(null, { status: 405 })
+      : new Response(null, { status: 200, headers: { 'content-type': 'image/webp' } });
+  }) as typeof fetch;
+
+  assert.equal(await isValidImageUrl('https://images.example.test/banner.webp', fetcher), true);
+  assert.deepEqual(methods, ['HEAD', 'GET']);
 });
