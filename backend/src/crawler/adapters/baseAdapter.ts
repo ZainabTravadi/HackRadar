@@ -1,3 +1,4 @@
+import { resolveImageUrl } from '../core/imageUrl';
 import { createHash } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 
@@ -120,7 +121,10 @@ export abstract class BaseAdapter implements SourceAdapter {
         }, signal);
         signal?.throwIfAborted();
 
-        const parsed = this.parseResponse(response);
+        const parsed = await Promise.all(this.parseResponse(response).map(async (item) => ({
+          ...item,
+          imageUrl: await this.validateImageCandidate(item.imageUrl, response.url, signal),
+        })));
         this.parsedItems.push(...parsed);
         itemsFound += parsed.length;
         this.qualityMetrics.linksDiscovered += parsed.length;
@@ -222,7 +226,7 @@ export abstract class BaseAdapter implements SourceAdapter {
     };
     let inserted: { id: string }[];
     try {
-      inserted = await insert(item);
+      inserted = await insert(item.imageUrl === undefined ? { ...item, imageUrl: null } : item);
     } catch (error: unknown) {
       // Slugs use only the last six ID characters, so different identities may
       // collide even though the source identity is unique. Preserve normal URLs
@@ -231,7 +235,7 @@ export abstract class BaseAdapter implements SourceAdapter {
       const violation = cause.cause ?? cause;
       if (violation.code !== '23505' || violation.constraint !== 'hackathons_slug_unique') throw error;
       const suffix = createHash('sha256').update(JSON.stringify([item.source, item.sourceId])).digest('hex').slice(0, 16);
-      inserted = await insert({ ...item, slug: `${item.slug}-${suffix}` });
+      inserted = await insert({ ...(item.imageUrl === undefined ? { ...item, imageUrl: null } : item), slug: `${item.slug}-${suffix}` });
     }
     if (inserted.length) return 'new';
 
@@ -372,7 +376,10 @@ export abstract class BaseAdapter implements SourceAdapter {
           continue;
         }
 
-        const parsed = this.parseResponse(response);
+        const parsed = await Promise.all(this.parseResponse(response).map(async (item) => ({
+          ...item,
+          imageUrl: await this.validateImageCandidate(item.imageUrl, response.url, signal),
+        })));
         this.parsedItems.push(...parsed);
         itemsFound += parsed.length;
         this.qualityMetrics.linksDiscovered += parsed.length;
@@ -467,7 +474,7 @@ export abstract class BaseAdapter implements SourceAdapter {
     let pages = 0;
     let itemsFound = 0;
     const newItems = 0;
-    const updatedItems = 0;
+    let updatedItems = 0;
     const duplicates = 0;
     let failed = 0;
     let totalResponseTime = 0;
@@ -479,9 +486,28 @@ export abstract class BaseAdapter implements SourceAdapter {
         pages += 1;
         totalResponseTime += response.responseTimeMs;
         this.rawResponses.push(response);
-        const parsed = this.parseResponse(response);
+        const parsed = await Promise.all(this.parseResponse(response).map(async (item) => ({
+          ...item,
+          imageUrl: await this.validateImageCandidate(item.imageUrl, response.url, signal),
+        })));
         itemsFound += parsed.length;
         this.parsedItems.push(...parsed);
+
+        for (const item of parsed) {
+          if (item.source !== this.id || !item.sourceId || !item.imageUrl) continue;
+
+          signal?.throwIfAborted();
+
+          const updated = await db.update(hackathons)
+            .set({ imageUrl: item.imageUrl, updatedAt: new Date() })
+            .where(and(
+              eq(hackathons.source, this.id),
+              eq(hackathons.sourceId, item.sourceId),
+            ))
+            .returning({ id: hackathons.id });
+
+          if (updated.length > 0) updatedItems += 1;
+        }
       } catch (error: unknown) {
         if (signal?.aborted) throw error;
         failed += 1;
@@ -621,6 +647,42 @@ export abstract class BaseAdapter implements SourceAdapter {
     return [];
   }
 
+  protected async validateImageCandidate(
+    candidate: string | null | undefined,
+    baseUrl: string,
+    signal?: AbortSignal,
+  ): Promise<string | null | undefined> {
+    const resolved = resolveImageUrl(candidate, baseUrl);
+
+    if (!resolved || resolved === null) return resolved;
+
+    try {
+      signal?.throwIfAborted();
+
+      const response = await this.fetcher.fetch({
+        url: resolved,
+        method: 'HEAD',
+        timeoutMs: this.config.timeoutMs,
+        signal,
+      });
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return undefined;
+      }
+
+      const contentType = Object.entries(response.headers)
+        .find(([key]) => key.toLowerCase() === 'content-type')?.[1];
+
+      if (!/^image\/[a-z0-9.+-]+(?:\s*;|$)/i.test(contentType?.trim() ?? '')) {
+        return undefined;
+      }
+
+      return response.url;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      return undefined;
+    }
+  }
   protected async fetchWithRetry(url: string, conditionalHeaders?: { etag?: string; lastModified?: string }, signal?: AbortSignal): Promise<RawResponseSnapshot> {
     const headers: Record<string, string> = {
       'User-Agent': this.config.userAgent,

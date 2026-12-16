@@ -191,7 +191,9 @@ export class Fetcher {
     );
 
     return {
-      url: response.config.url ?? options.url,
+      url: (response.request as { res?: { responseUrl?: string } } | undefined)?.res?.responseUrl
+        ?? response.config.url
+        ?? options.url,
       method: config.method?.toUpperCase() ?? 'GET',
       statusCode: response.status,
       responseTimeMs: elapsed,

@@ -531,7 +531,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     title: cleanTitle,
     slug: generateSlug(cleanTitle, safeSource, raw.sourceId),
     description: safeDescription || null,
-    imageUrl: raw.imageUrl?.trim() || null,
+    imageUrl: raw.imageUrl === undefined ? undefined : (raw.imageUrl?.trim() || null),
     organizerName: cleanOrganizerName || null,
     registrationDeadline: toDateOrNull(raw.registrationDeadline),
     submissionDeadline: toDateOrNull(raw.submissionDeadline),

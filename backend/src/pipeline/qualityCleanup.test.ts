@@ -100,3 +100,30 @@ test('normalization sanitizes only the organizer field', () => {
   assert.equal(normalized.location, 'Online');
   assert.equal(normalized.imageUrl, 'https://example.com/ai-factory.png');
 });
+
+test('normalization preserves an omitted image URL', () => {
+  const normalized = normalize({
+    title: 'Image Test 2026',
+    description: 'A test event description.',
+    sourceUrl: 'https://example.com/event',
+    sourceId: 'image-test-2026',
+    source: 'lablab',
+    rawData: {},
+  });
+
+  assert.equal(normalized.imageUrl, undefined);
+});
+
+test('normalization preserves an explicit image clear', () => {
+  const normalized = normalize({
+    title: 'Image Test 2026',
+    description: 'A test event description.',
+    sourceUrl: 'https://example.com/event',
+    sourceId: 'image-test-2026',
+    source: 'lablab',
+    imageUrl: null,
+    rawData: {},
+  });
+
+  assert.equal(normalized.imageUrl, null);
+});

@@ -62,6 +62,7 @@ async function run() {
   const { BaseAdapter } = await import('../src/crawler/adapters/baseAdapter');
   const { TaikaiAdapter } = await import('../src/crawler/adapters/taikai/adapter');
   const { UnstopAdapter } = await import('../src/crawler/adapters/unstop/adapter');
+  const { resolveImageUrl } = await import('../src/crawler/core/imageUrl');
   const { Validator } = await import('../src/crawler/core/validator');
   const config = { id: 'devpost', name: 'test', baseUrl: 'https://example.com', delayMs: 0, concurrency: 1, retryAfterMs: 0, timeoutMs: 1, enableProxy: false, userAgent: 'test' };
   const snapshot = { url: 'https://example.com', method: 'GET', statusCode: 200, responseTimeMs: 1, timestamp: new Date().toISOString(), headers: {}, rawJson: '{}' };
@@ -209,6 +210,12 @@ async function run() {
     registrationDeadline: string | undefined;
     artworkFields: Record<string, unknown> = {};
 
+    protected override async validateImageCandidate(
+      candidate: string | null | undefined,
+      baseUrl: string,
+    ): Promise<string | null | undefined> {
+      return resolveImageUrl(candidate, baseUrl);
+    }
     protected override async fetchWithRetry() {
       return {
         ...snapshot,

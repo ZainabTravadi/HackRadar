@@ -80,7 +80,7 @@ export class UniversityAdapter extends BaseAdapter {
         requests += 1;
         pages += 1;
         totalResponseTime += response.responseTimeMs;
-        const parsed = this.parseResponse(response);
+        const parsed = await Promise.all(this.parseResponse(response).map(async (item) => ({ ...item, imageUrl: await this.validateImageCandidate(item.imageUrl, response.url, signal) })));
         itemsFound += parsed.length;
         for (const item of parsed) {
           const event = Object.values(UNIVERSITY_EVENTS).find((candidate) => candidate.sourceUrl === item.sourceId);
