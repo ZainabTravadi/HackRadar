@@ -127,6 +127,37 @@ test('valid GraphQL records continue through parsing and persistence', async (t)
   assert.equal(persisted.sourceItem.locationText, undefined);
 });
 
+test('Taikai does not persist image candidates served as HTML', async (t) => {
+  const imageUrl = 'https://cdn.example.test/event.jpg';
+  const methods: string[] = [];
+  t.mock.method(axios, 'request', async (config: AxiosRequestConfig) => {
+    methods.push(config.method?.toUpperCase() ?? 'GET');
+    if (config.method?.toUpperCase() === 'HEAD') {
+      const headResponse = response(200, undefined);
+      headResponse.headers = { 'content-type': 'text/html' };
+      return headResponse;
+    }
+
+    return response(200, {
+      data: {
+        challenges: [{
+          ...challenge,
+          industries: [{ title: 'Healthcare' }],
+          cardImageFile: { url: imageUrl },
+        }],
+        challengesPageInfo: { pageCount: 1 },
+      },
+    });
+  });
+
+  const adapter = new TestTaikaiAdapter();
+  await adapter.crawlListings();
+
+  assert.deepEqual(methods, ['POST', 'HEAD']);
+  assert.equal(adapter.persisted[0]?.item.imageUrl, undefined);
+  assert.equal(adapter.persisted[0]?.sourceItem?.imageUrl, undefined);
+});
+
 test('valid JSON text GraphQL responses continue through parsing', async (t) => {
   t.mock.method(axios, 'request', async () => response(200, JSON.stringify({
     data: {
