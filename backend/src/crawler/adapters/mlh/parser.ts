@@ -1,48 +1,32 @@
+import { load } from 'cheerio';
 import type { RawHackathon } from '../../../pipeline/normalizer';
-import { resolveSourceLink } from '../../core/sourceLink';
 
-const MLH_EVENT_PATTERN = /events\.mlh\.io\/events\/[a-z0-9-]+/i;
-const MLH_REJECT_PATTERNS = [
-  /mlh\.io\/assets\//i,
-  /mlh\.io\/static\//i,
-  /mlh\.io\/images\//i,
-  /mlh\.io\/img\//i,
-  /mlh\.io\/css\//i,
-  /mlh\.io\/js\//i,
-  /mlh\.io\/fonts\//i,
-  /mlh\.io\/discord/i,
-  /mlh\.io\/careers/i,
-  /mlh\.io\/sponsor/i,
-  /mlh\.io\/about/i,
-  /mlh\.io\/blog/i,
-  /mlh\.io\/press/i,
-  /mlh\.io\/resources/i,
-  /mlh\.io\/seasons\/?$/i,
-  /mlh\.io\/fellowship/i,
-  /mlh\.io\/prime/i,
-  /\.svg$/i,
-  /\.png$/i,
-  /\.jpg$/i,
-  /\.jpeg$/i,
-  /\.gif$/i,
-  /\.webp$/i,
-  /\.js$/i,
-  /\.css$/i,
-];
+// events.mlh.io redirects to events.mlh.com. Keep the existing database key.
+function canonicalizeMlhUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.port) return null;
+    if (!/^(?:www\.)?events\.mlh\.(?:io|com)$/.test(url.hostname)) return null;
+    const path = url.pathname.replace(/\/+$/, '');
+    return /^\/events\/[a-z0-9-]+$/i.test(path) ? `https://events.mlh.io${path}` : null;
+  } catch {
+    return null;
+  }
+}
 
-function isValidMlhEventUrl(url: string): boolean {
-  if (!resolveSourceLink(url, { baseUrl: 'https://events.mlh.io', domain: 'events.mlh.io' })) {
-    return false;
+// Prefer the wide card background, then the event logo. Ignore page metadata,
+// signed detail images and shared site assets outside MLH's event CDN paths.
+function cardArtwork(candidates: string[]): string | null {
+  let logo: string | null = null;
+  for (const value of candidates) {
+    if (!URL.canParse(value)) continue;
+    const url = new URL(value);
+    if (url.origin !== 'https://mlhusercontent.com' || url.username || url.password) continue;
+    if (Array.from(url.searchParams.keys()).some((key) => /^(x-amz-|expires$|signature$)/i.test(key))) continue;
+    if (url.pathname.startsWith('/backgrounds/events/')) return url.href;
+    if (url.pathname.startsWith('/logos/events/')) logo ??= url.href;
   }
-  if (!MLH_EVENT_PATTERN.test(url)) {
-    return false;
-  }
-  for (const pattern of MLH_REJECT_PATTERNS) {
-    if (pattern.test(url)) {
-      return false;
-    }
-  }
-  return true;
+  return logo;
 }
 
 function extractTitleFromUrl(url: string): string {
@@ -60,26 +44,37 @@ function extractTitleFromUrl(url: string): string {
 }
 
 export function parseMlhPayload(html: string): RawHackathon[] {
-  const matches = Array.from(html.matchAll(/https?:\/\/[^"'\s<>]+/g));
+  const $ = load(html);
+  const artwork = new Map<string, string | null>();
+  $('a[href]').each((_, element) => {
+    const link = $(element);
+    const url = canonicalizeMlhUrl(link.attr('href') ?? '');
+    if (!url) return;
+
+    const card = link.closest('.event, [itemtype="https://schema.org/Event"]');
+    const scope = card.length && card.find('a[href]').length <= 1 ? card : link;
+    const candidates = scope.find('img[src], meta[itemprop="image"]').map((_, image) =>
+      $(image).attr('src') ?? $(image).attr('content'),
+    ).get();
+    const image = cardArtwork(candidates);
+    if (image) artwork.set(url, image);
+  });
+
+  // Keep discovery order and support plain-text listings as before.
+  const organizerName = extractOrganizerFromHtml(html);
   const items: RawHackathon[] = [];
   const seen = new Set<string>();
-
-  for (const match of matches) {
+  for (const match of html.matchAll(/https?:\/\/[^"'\s<>]+/gi)) {
     const url = canonicalizeMlhUrl(match[0].replace(/[.,;)]+$/, ''));
-
-    if (!isValidMlhEventUrl(url) || seen.has(url)) {
-      continue;
-    }
-
+    if (!url || seen.has(url)) continue;
     seen.add(url);
     const title = extractTitleFromUrl(url);
-    const organizerName = extractOrganizerFromHtml(html);
-
     items.push({
       title: title.length > 120 ? title.slice(0, 117) + '...' : title,
       description: `MLH event: ${title}`,
       sourceUrl: url,
       sourceId: url,
+      imageUrl: artwork.get(url) ?? null,
       source: 'mlh',
       organizerName: organizerName || undefined,
       rawData: { html: html.slice(0, 1200), url, organizerName },
@@ -87,19 +82,6 @@ export function parseMlhPayload(html: string): RawHackathon[] {
   }
 
   return items.slice(0, 25);
-}
-
-function canonicalizeMlhUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    parsed.hash = '';
-    parsed.search = '';
-    parsed.hostname = parsed.hostname.replace(/^www\./, '').toLowerCase();
-    parsed.pathname = parsed.pathname.replace(/\/+$/, '');
-    return parsed.toString();
-  } catch {
-    return url;
-  }
 }
 
 function extractOrganizerFromHtml(html: string): string {
