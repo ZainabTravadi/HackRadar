@@ -327,3 +327,130 @@ for (const settlesBeforeRetry of [true, false]) {
     assert.equal(leased, false);
   });
 }
+
+// Issue #192: redirect and image validation regression tests.
+test('Fetcher returns the final URL after an HTTP redirect', async () => {
+  const redirected = {
+    ...response(200),
+    request: {
+      res: {
+        responseUrl: 'https://cdn.example.test/final/image.png?size=large',
+      },
+    },
+  } as AxiosResponse;
+
+  const state = createFetcher([redirected]);
+  const result = await state.fetcher.fetch({
+    url: 'https://example.com/image',
+    method: 'HEAD',
+  });
+
+  assert.equal(
+    result.url,
+    'https://cdn.example.test/final/image.png?size=large',
+  );
+});
+
+test('shared image validation accepts image MIME types and rejects HTML', async () => {
+  const config = {
+    id: 'image-validation-test',
+    name: 'image-validation-test',
+    baseUrl: 'https://example.test',
+    delayMs: 0,
+    concurrency: 1,
+    retryAfterMs: 0,
+    timeoutMs: 100,
+    enableProxy: false,
+    userAgent: 'test',
+  };
+
+  class TestImageAdapter extends BaseAdapter {
+    id = 'image-validation-test';
+    name = 'image-validation-test';
+
+    constructor() {
+      super(config);
+    }
+
+    protected override listingUrls() {
+      return [];
+    }
+
+    protected override async delay() {}
+
+    public validateCandidate(candidate: string | null | undefined) {
+      return this.validateImageCandidate(
+        candidate,
+        'https://example.test/events/',
+      );
+    }
+  }
+
+  const adapter = new TestImageAdapter();
+
+  const valid = createFetcher([
+    response(200, { 'content-type': 'image/png' }),
+  ]);
+  Object.defineProperty(adapter, 'fetcher', { value: valid.fetcher });
+
+  assert.equal(
+    await adapter.validateCandidate('/images/event.png'),
+    'https://example.com',
+  );
+  assert.equal(valid.getCalls(), 1);
+
+  const html = createFetcher([
+    response(200, { 'content-type': 'text/html' }),
+  ]);
+  Object.defineProperty(adapter, 'fetcher', { value: html.fetcher });
+
+  assert.equal(await adapter.validateCandidate('/images/event.png'), undefined);
+
+  const forbidden = createFetcher([
+    response(403, { 'content-type': 'image/png' }),
+  ]);
+  Object.defineProperty(adapter, 'fetcher', { value: forbidden.fetcher });
+
+  assert.equal(
+    await adapter.validateCandidate('/images/private.png'),
+    undefined,
+  );
+});
+
+test('shared image validation preserves omitted and explicit null candidates', async () => {
+  const config = {
+    id: 'image-null-test',
+    name: 'image-null-test',
+    baseUrl: 'https://example.test',
+    delayMs: 0,
+    concurrency: 1,
+    retryAfterMs: 0,
+    timeoutMs: 100,
+    enableProxy: false,
+    userAgent: 'test',
+  };
+
+  class TestImageAdapter extends BaseAdapter {
+    id = 'image-null-test';
+    name = 'image-null-test';
+
+    constructor() {
+      super(config);
+    }
+
+    protected override listingUrls() {
+      return [];
+    }
+
+    protected override async delay() {}
+
+    public validateCandidate(candidate: string | null | undefined) {
+      return this.validateImageCandidate(candidate, 'https://example.test/');
+    }
+  }
+
+  const adapter = new TestImageAdapter();
+
+  assert.equal(await adapter.validateCandidate(undefined), undefined);
+  assert.equal(await adapter.validateCandidate(null), null);
+});

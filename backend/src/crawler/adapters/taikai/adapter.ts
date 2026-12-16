@@ -129,7 +129,10 @@ export class TaikaiAdapter extends BaseAdapter {
           console.error(JSON.stringify({ event: 'taikai_page_graphql_failure', source: this.id, page }));
         }
 
-        const parsed = this.createRawHackathons(payload);
+        const parsed = await Promise.all(this.createRawHackathons(payload).map(async (item) => ({
+          ...item,
+          imageUrl: await this.validateImageCandidate(item.imageUrl, snapshot.url, signal),
+        })));
         this.parsedItems.push(...parsed);
         itemsFound += parsed.length;
 
