@@ -77,6 +77,22 @@ test('parsePrize rejects incomplete amounts and requires a standalone k suffix',
   assert.deepEqual(parsePrize('$100 keyboard'), { prizePool: 100, prizeType: 'cash' });
 });
 
+test('parsePrize scales million and billion prize pools', () => {
+  assert.deepEqual(parsePrize('$1.5 million in prizes'), { prizePool: 1_500_000, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('$2M prize pool'), { prizePool: 2_000_000, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('$500K in prizes'), { prizePool: 500_000, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('$1.2 billion'), { prizePool: 1_200_000_000, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('$3B in prizes and swag'), { prizePool: 3_000_000_000, prizeType: 'mixed' });
+  assert.deepEqual(parsePrize('Prize pool: $1 million and $250k'), { prizePool: 1_250_000, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('$750 thousand in prizes'), { prizePool: 750_000, prizeType: 'cash' });
+});
+
+test('parsePrize does not scale amounts followed by ordinary words', () => {
+  assert.deepEqual(parsePrize('$100 marketing budget'), { prizePool: 100, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('$100 monthly stipend'), { prizePool: 100, prizeType: 'cash' });
+  assert.deepEqual(parsePrize('$100 bonus'), { prizePool: 100, prizeType: 'cash' });
+});
+
 test('normalizer cleans noisy titles and formats participant counts into descriptions', () => {
   const normalized = normalize({
     title: 'View Save this event Tomorrow at 6:00 PM • AI Buildathon',
