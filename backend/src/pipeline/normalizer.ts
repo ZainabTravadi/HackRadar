@@ -565,10 +565,21 @@ function calculateStatus(raw: RawHackathon): NewHackathon['status'] {
   });
 }
 
+const DOLLAR_SUFFIX_MULTIPLIERS: Record<string, number> = {
+  k: 1_000,
+  thousand: 1_000,
+  m: 1_000_000,
+  million: 1_000_000,
+  b: 1_000_000_000,
+  billion: 1_000_000_000,
+};
+
 function extractDollarAmounts(text: string): number[] {
   const amounts: number[] = [];
   // A comma or period only continues the amount when followed by a digit.
-  const regex = /\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(\s*k\b)?(?!\d|[.,]\d)/gi;
+  // The magnitude suffix must stand alone, so "$100 marketing" stays $100
+  // while "$1.5 million", "$2M" and "$500K" scale to their real values.
+  const regex = /\$\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(\s*(?:thousand|million|billion|k|m|b)\b)?(?!\d|[.,]\d)/gi;
 
   for (const match of text.matchAll(regex)) {
     const numericPart = match[1].replace(/,/g, '');
@@ -577,8 +588,9 @@ function extractDollarAmounts(text: string): number[] {
       continue;
     }
 
-    const hasK = Boolean(match[2]);
-    amounts.push(hasK ? parsed * 1000 : parsed);
+    const suffix = match[2]?.trim().toLowerCase();
+    const multiplier = suffix ? DOLLAR_SUFFIX_MULTIPLIERS[suffix] ?? 1 : 1;
+    amounts.push(parsed * multiplier);
   }
 
   return amounts;
