@@ -72,6 +72,33 @@ export function getInitiativeRateLimitConfig(env = process.env): RateLimitConfig
   };
 }
 
+/**
+ * Oldest counter row the periodic cleanup may delete.
+ *
+ * Every bucket shares the `api_rate_limits` table, but their windows differ:
+ * the public API window is about a minute while the initiative window is an
+ * hour. Basing the cutoff on the current caller's window would let routine
+ * public traffic delete the still-live initiative counter (its
+ * `window_start` is the start of the hour) and silently reset that limit.
+ * Keep rows for twice the longest configured window instead.
+ */
+export function getRateLimitCleanupCutoff(
+  now: number,
+  currentWindowMs: number,
+  env = process.env,
+): Date {
+  let longestWindowMs = currentWindowMs;
+  for (const loadConfig of [getRateLimitConfig, getInitiativeRateLimitConfig]) {
+    try {
+      longestWindowMs = Math.max(longestWindowMs, loadConfig(env).windowMs);
+    } catch {
+      // A misconfigured sibling bucket must not break this request; its own
+      // calls will surface the configuration error when they run.
+    }
+  }
+  return new Date(now - longestWindowMs * 2);
+}
+
 export async function consumePublicRateLimit(
   ip: string,
   now = Date.now(),
@@ -113,7 +140,7 @@ export async function consumePublicRateLimit(
   requestsSinceCleanup += 1;
   if (requestsSinceCleanup >= CLEANUP_EVERY) {
     requestsSinceCleanup = 0;
-    void getPool().query('DELETE FROM api_rate_limits WHERE window_start < $1', [new Date(now - windowMs * 2)])
+    void getPool().query('DELETE FROM api_rate_limits WHERE window_start < $1', [getRateLimitCleanupCutoff(now, windowMs)])
       .catch(() => console.warn(JSON.stringify({ event: 'rate_limit_counter_cleanup_failed' })));
   }
 
