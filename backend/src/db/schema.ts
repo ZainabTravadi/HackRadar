@@ -379,3 +379,120 @@ export const crawlJobRuns = pgTable('crawl_job_runs', {
   startedAtIdx: index('crawl_job_runs_started_at_idx').on(table.startedAt),
   statusIdx: index('crawl_job_runs_status_idx').on(table.status),
 }));
+
+// Team Compatibility & Smart Formation Engine
+export const experienceLevelEnum = pgEnum('experience_level_enum', ['beginner', 'intermediate', 'advanced', 'expert']);
+export const participationModeEnum = pgEnum('participation_mode_enum', ['online', 'in_person', 'hybrid', 'flexible']);
+export const availabilityEnum = pgEnum('availability_enum', ['full_time', 'part_time', 'weekends', 'flexible']);
+export const invitationStatusEnum = pgEnum('invitation_status_enum', ['pending', 'accepted', 'declined', 'cancelled', 'expired']);
+export const teamMemberRoleEnum = pgEnum('team_member_role_enum', ['owner', 'member']);
+
+export const users = pgTable('users', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  email: text('email').notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  displayName: text('display_name').notNull(),
+  avatarUrl: text('avatar_url'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  emailIdx: uniqueIndex('users_email_unique_idx').on(t.email),
+}));
+
+export const developerProfiles = pgTable('developer_profiles', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().unique().references(() => users.id, { onDelete: 'cascade' }),
+  displayName: text('display_name').notNull(),
+  bio: text('bio'),
+  avatarUrl: text('avatar_url'),
+  languages: text('languages').array().notNull().default(sql`'{}'::text[]`),
+  frameworks: text('frameworks').array().notNull().default(sql`'{}'::text[]`),
+  databases: text('databases').array().notNull().default(sql`'{}'::text[]`),
+  tools: text('tools').array().notNull().default(sql`'{}'::text[]`),
+  domains: text('domains').array().notNull().default(sql`'{}'::text[]`),
+  experienceLevel: experienceLevelEnum('experience_level').notNull().default('intermediate'),
+  preferredRoles: text('preferred_roles').array().notNull().default(sql`'{}'::text[]`),
+  collaborationStyle: text('collaboration_style'),
+  availability: availabilityEnum('availability').notNull().default('flexible'),
+  participationMode: participationModeEnum('participation_mode').notNull().default('flexible'),
+  githubUsername: text('github_username'),
+  githubUrl: text('github_url'),
+  githubSummary: text('github_summary'),
+  isPublic: boolean('is_public').notNull().default(true),
+  openToMatching: boolean('open_to_matching').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userIdIdx: uniqueIndex('developer_profiles_user_id_unique_idx').on(t.userId),
+  matchingIdx: index('developer_profiles_matching_idx').on(t.isPublic, t.openToMatching),
+  experienceIdx: index('developer_profiles_experience_idx').on(t.experienceLevel),
+}));
+
+export const teams = pgTable('teams', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  hackathonId: uuid('hackathon_id').notNull().references(() => hackathons.id, { onDelete: 'cascade' }),
+  ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  objectives: text('objectives'),
+  targetSize: integer('target_size').notNull().default(4),
+  requiredRoles: text('required_roles').array().notNull().default(sql`'{}'::text[]`),
+  requiredSkills: text('required_skills').array().notNull().default(sql`'{}'::text[]`),
+  isOpen: boolean('is_open').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  hackathonIdx: index('teams_hackathon_id_idx').on(t.hackathonId),
+  ownerIdx: index('teams_owner_id_idx').on(t.ownerId),
+  targetSizeCheck: check('teams_target_size_check', sql`${t.targetSize} >= 2 AND ${t.targetSize} <= 10`),
+}));
+
+export const teamMembers = pgTable('team_members', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  hackathonId: uuid('hackathon_id').notNull().references(() => hackathons.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  role: teamMemberRoleEnum('role').notNull().default('member'),
+  joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  teamUserUniqueIdx: uniqueIndex('team_members_team_user_unique_idx').on(t.teamId, t.userId),
+  hackathonUserUniqueIdx: uniqueIndex('team_members_hackathon_user_unique_idx').on(t.hackathonId, t.userId),
+  teamIdx: index('team_members_team_id_idx').on(t.teamId),
+  userIdx: index('team_members_user_id_idx').on(t.userId),
+}));
+
+export const teamInvitations = pgTable('team_invitations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  hackathonId: uuid('hackathon_id').notNull().references(() => hackathons.id, { onDelete: 'cascade' }),
+  senderId: uuid('sender_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  recipientId: uuid('recipient_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  message: text('message'),
+  status: invitationStatusEnum('status').notNull().default('pending'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  respondedAt: timestamp('responded_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  teamIdx: index('team_invitations_team_id_idx').on(t.teamId),
+  recipientIdx: index('team_invitations_recipient_id_idx').on(t.recipientId),
+  senderIdx: index('team_invitations_sender_id_idx').on(t.senderId),
+  statusIdx: index('team_invitations_status_idx').on(t.status),
+  pendingUniqueIdx: uniqueIndex('team_invitations_pending_unique_idx')
+    .on(t.teamId, t.recipientId)
+    .where(sql`${t.status} = 'pending'`),
+}));
+
+export const blockedUsers = pgTable('blocked_users', {
+  blockerId: uuid('blocker_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  blockedId: uuid('blocked_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.blockerId, t.blockedId] }),
+}));
+
+export type User = typeof users.$inferSelect;
+export type DeveloperProfile = typeof developerProfiles.$inferSelect;
+export type Team = typeof teams.$inferSelect;
+export type TeamMember = typeof teamMembers.$inferSelect;
+export type TeamInvitation = typeof teamInvitations.$inferSelect;
