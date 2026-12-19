@@ -108,7 +108,7 @@ export class EventbriteAdapter extends BaseAdapter {
         title: normalizedTitleCandidate,
         titleAttr: cleanText(anchor.attr('title')),
         ariaLabel: cleanText(anchor.attr('aria-label')),
-      }, href);
+      }, href, 'plain');
 
       if (!title) {
         return;
@@ -147,7 +147,7 @@ export class EventbriteAdapter extends BaseAdapter {
         cardTitle: cleanText(anchor.attr('title')),
       };
 
-      const cleanDescription = cleanHackathonDescription(structuredDescription, title, rawData);
+      const cleanDescription = cleanHackathonDescription(structuredDescription, title, rawData, 'plain');
       const organizerName = inferHackathonOrganizer({
         title,
         description: cleanDescription || title,
@@ -162,6 +162,7 @@ export class EventbriteAdapter extends BaseAdapter {
 
       seen.add(href);
       items.push({
+        textFormat: 'plain',
         title,
         description: cleanDescription || title,
         sourceUrl: href,

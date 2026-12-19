@@ -1,4 +1,5 @@
 import { load } from 'cheerio';
+import { decodeHtmlEntities } from './htmlEntities';
 import type { RawHackathon } from './normalizer';
 
 const GENERIC_TITLE_TERMS = [
@@ -79,7 +80,11 @@ const ORGANIZER_KEYS = [
   'venue_name',
 ];
 
-export function cleanHackathonTitle(rawTitle: string, rawData?: Record<string, unknown>, sourceUrl?: string): string {
+type TextFormat = NonNullable<RawHackathon['textFormat']>;
+
+export function cleanHackathonTitle(
+  rawTitle: string, rawData?: Record<string, unknown>, sourceUrl?: string, format: TextFormat = 'html',
+): string {
   const candidates = [
     rawTitle,
     extractText(rawData, ['title', 'name', 'eventName', 'hackathonName', 'headline', 'shortTitle', 'cardText', 'pageTitle', 'page_title', 'metaTitle', 'ogTitle', 'og:title']),
@@ -88,26 +93,27 @@ export function cleanHackathonTitle(rawTitle: string, rawData?: Record<string, u
   ];
 
   for (const candidate of candidates) {
-    const cleaned = normalizeTitle(candidate);
+    const cleaned = normalizeTitle(candidate, format);
     if (cleaned && !isGenericTitle(cleaned)) {
       return cleaned;
     }
   }
 
-  return normalizeTitle(rawTitle);
+  return normalizeTitle(rawTitle, format);
 }
 
-export function cleanHackathonDescription(rawDescription: string, title: string, rawData?: Record<string, unknown>): string {
-  const candidates = [
-    rawDescription,
-    extractText(rawData, ['description', 'tagline', 'summary', 'shortDescription', 'excerpt', 'details', 'cardText']),
-    extractText(rawData, ['body', 'content', 'text', 'html']),
+export function cleanHackathonDescription(
+  rawDescription: string, cleanTitle: string, rawData?: Record<string, unknown>, format: TextFormat = 'html',
+): string {
+  const candidates: Array<[string, TextFormat]> = [
+    [rawDescription, format],
+    [extractText(rawData, ['description', 'tagline', 'summary', 'shortDescription', 'excerpt', 'details', 'cardText']), format],
+    // The fallback page markup is still encoded even for DOM-derived listings.
+    [extractText(rawData, ['body', 'content', 'text', 'html']), 'html'],
   ];
 
-  const cleanTitle = normalizeText(title);
-
-  for (const candidate of candidates) {
-    const cleaned = normalizeDescription(candidate);
+  for (const [candidate, candidateFormat] of candidates) {
+    const cleaned = normalizeDescription(candidate, candidateFormat);
     if (!cleaned) {
       continue;
     }
@@ -175,57 +181,19 @@ function truncateToCharacters(value: string, limit: number): string {
   return Array.from(value).slice(0, limit).join('');
 }
 
-const NAMED_HTML_ENTITIES: Record<string, string> = {
-  nbsp: ' ',
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  ndash: '–',
-  mdash: '—',
-  hellip: '…',
-  copy: '©',
-  reg: '®',
-  trade: '™',
-};
-
-// Decode entities in a single pass, mirroring decodeHtmlEntities in
-// normalizer.ts. A chain of replaces would decode already-escaped text
-// twice (`&amp;lt;` -> `&lt;` -> `<`), resurrecting literal tags in
-// titles after the tag strip above has already run.
-function decodeHtmlEntities(value: string): string {
-  return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]+));/gi, (match, dec, hex, named) => {
-    if (dec !== undefined || hex !== undefined) {
-      const codePoint = dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16);
-      if (!Number.isInteger(codePoint) || codePoint <= 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
-        return match;
-      }
-      if (codePoint < 0x20 && codePoint !== 0x09 && codePoint !== 0x0a && codePoint !== 0x0d) {
-        return match;
-      }
-      return String.fromCodePoint(codePoint);
-    }
-
-    const entityName = String(named).toLowerCase();
-    return Object.hasOwn(NAMED_HTML_ENTITIES, entityName)
-      ? NAMED_HTML_ENTITIES[entityName]
-      : match;
-  });
-}
-
-function normalizeText(value: string | undefined): string {
+function normalizeText(value: string | undefined, format: TextFormat = 'html'): string {
   if (!value) {
     return '';
   }
 
-  return decodeHtmlEntities(value.replace(/<[^>]*>/g, ' '))
+  const text = value.replace(/<[^>]*>/g, ' ');
+  return (format === 'html' ? decodeHtmlEntities(text) : text)
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-function normalizeTitle(value: string | undefined): string {
-  const original = normalizeText(value);
+function normalizeTitle(value: string | undefined, format: TextFormat): string {
+  const original = normalizeText(value, format);
   let cleaned = original;
   if (!cleaned) {
     return '';
@@ -246,8 +214,8 @@ function normalizeTitle(value: string | undefined): string {
   return cleaned || original;
 }
 
-function normalizeDescription(value: string | undefined): string {
-  const cleaned = normalizeText(value);
+function normalizeDescription(value: string | undefined, format: TextFormat): string {
+  const cleaned = normalizeText(value, format);
   if (!cleaned) {
     return '';
   }

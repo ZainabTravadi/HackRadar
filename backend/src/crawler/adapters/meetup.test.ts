@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { normalize } from '../../pipeline/normalizer';
 import { MeetupAdapter } from './meetup';
 
 class TestMeetupAdapter extends MeetupAdapter {
@@ -95,4 +96,13 @@ test('Meetup never assigns an adjacent event card image to another event', () =>
   assert.equal(results.length, 2);
   assert.equal(results[0]?.imageUrl, 'https://images.example.test/ai.jpg');
   assert.equal(results[1]?.imageUrl, 'https://images.example.test/web.jpg');
+});
+
+test('Meetup keeps escaped references intact from listing to storage', () => {
+  const [item] = adapter.parseFixture(
+    '<article><a href="/jaipur/events/123">AI &amp;lt;b&amp;gt;Hackathon&amp;lt;/b&amp;gt; &#8211; 2026</a> Build &amp;#65; tools</article>',
+  );
+  const result = normalize(item);
+  assert.equal(result.title, 'AI &lt;b&gt;Hackathon&lt;/b&gt; \u2013 2026');
+  assert.ok(result.description?.includes('Build &#65; tools'));
 });

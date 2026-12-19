@@ -159,3 +159,26 @@ test('description cleanup decodes entities in a single pass', () => {
     'Build &lt;cool&gt; things — together',
   );
 });
+
+test('normalization preserves one layer of escaping in stored descriptions and fallback titles', () => {
+  const raw = {
+    source: 'devpost' as const,
+    sourceUrl: 'https://example.com/entity-test',
+    sourceId: 'entity-test',
+    title: '&amp;lt;b&amp;gt;AI Hack&amp;lt;/b&amp;gt; 2026',
+    description: 'Build &amp;lt;cool&amp;gt; things &#x2014; &amp;#65; &amp;amp; more',
+    rawData: {},
+  };
+  const result = normalize(raw);
+  assert.equal(result.title, '&lt;b&gt;AI Hack&lt;/b&gt; 2026');
+  assert.equal(result.description, 'Build &lt;cool&gt; things \u2014 &#65; &amp; more');
+  assert.equal(normalize({ ...raw, description: '' }).description, result.title);
+  assert.equal(cleanHackathonDescription(raw.title, result.title), '');
+});
+
+test('cleanup preserves unsupported and unsafe references while folding whitespace', () => {
+  const unsafe = '&constructor; &unknown; &#31; &#127; &#x85; &#159; &#xDFFF; &#1114112;';
+  assert.equal(cleanHackathonTitle(unsafe), unsafe);
+  assert.equal(cleanHackathonDescription(unsafe, 'Test'), unsafe);
+  assert.equal(cleanHackathonTitle('Build&#9;with&#10;AI&#13;&#160;&#X1F680;'), 'Build with AI \u{1F680}');
+});
