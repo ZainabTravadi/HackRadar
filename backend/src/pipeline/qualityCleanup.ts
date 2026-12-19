@@ -175,19 +175,51 @@ function truncateToCharacters(value: string, limit: number): string {
   return Array.from(value).slice(0, limit).join('');
 }
 
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  nbsp: ' ',
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+};
+
+// Decode entities in a single pass, mirroring decodeHtmlEntities in
+// normalizer.ts. A chain of replaces would decode already-escaped text
+// twice (`&amp;lt;` -> `&lt;` -> `<`), resurrecting literal tags in
+// titles after the tag strip above has already run.
+function decodeHtmlEntities(value: string): string {
+  return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]+));/gi, (match, dec, hex, named) => {
+    if (dec !== undefined || hex !== undefined) {
+      const codePoint = dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16);
+      if (!Number.isInteger(codePoint) || codePoint <= 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+        return match;
+      }
+      if (codePoint < 0x20 && codePoint !== 0x09 && codePoint !== 0x0a && codePoint !== 0x0d) {
+        return match;
+      }
+      return String.fromCodePoint(codePoint);
+    }
+
+    const entityName = String(named).toLowerCase();
+    return Object.hasOwn(NAMED_HTML_ENTITIES, entityName)
+      ? NAMED_HTML_ENTITIES[entityName]
+      : match;
+  });
+}
+
 function normalizeText(value: string | undefined): string {
   if (!value) {
     return '';
   }
 
-  return value
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;|&#160;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
+  return decodeHtmlEntities(value.replace(/<[^>]*>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim();
 }
