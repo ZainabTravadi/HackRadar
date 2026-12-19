@@ -70,8 +70,8 @@ export function parseGenericListingHtml(
       ariaLabel: cleanText(anchor.attr('aria-label')),
       titleAttr: cleanText(anchor.attr('title')),
     };
-    const cleanedTitle = cleanHackathonTitle(title, rawData, href);
-    const cleanedDescription = cleanHackathonDescription(description || title, cleanedTitle, rawData);
+    const cleanedTitle = cleanHackathonTitle(title, rawData, href, 'plain');
+    const cleanedDescription = cleanHackathonDescription(description || title, cleanedTitle, rawData, 'plain');
     const imageUrl = options.extractEventImage
       ? extractEventCardImage($, anchor, title, options.baseUrl)
       : undefined;
@@ -89,6 +89,7 @@ export function parseGenericListingHtml(
     }, cleanedDescription || cleanedTitle, locationText);
 
     items.push({
+      textFormat: 'plain',
       title: truncate(cleanedTitle || `${options.sourceName} event`),
       description: truncate(cleanedDescription || cleanedTitle || `${options.sourceName} event`),
       sourceUrl: href,

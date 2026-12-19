@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 
 import { normalize } from './normalizer';
-import { inferHackathonOrganizer } from './qualityCleanup';
+import { cleanHackathonDescription, cleanHackathonTitle, inferHackathonOrganizer } from './qualityCleanup';
 
 function infer(organizerName: string): string | null {
   return inferHackathonOrganizer(
@@ -126,4 +126,59 @@ test('normalization preserves an explicit image clear', () => {
   });
 
   assert.equal(normalized.imageUrl, null);
+});
+
+test('title cleanup does not double-decode escaped entities', () => {
+  // &amp;lt; is escaped text for the literal characters &lt; — decoding it
+  // twice would resurrect a real <b> tag in the stored title.
+  assert.equal(
+    cleanHackathonTitle('&amp;lt;b&amp;gt;AI Hack&amp;lt;/b&amp;gt; 2026'),
+    '&lt;b&gt;AI Hack&lt;/b&gt; 2026',
+  );
+  assert.equal(cleanHackathonTitle('Fish &amp; Chips'), 'Fish & Chips');
+});
+
+test('title cleanup decodes numeric and hex entities', () => {
+  assert.equal(
+    cleanHackathonTitle('Builder&#x2019;s Cup &#8211; AI &amp; ML'),
+    'Builder’s Cup – AI & ML',
+  );
+  assert.equal(cleanHackathonTitle('Builder&#39;s Cup'), "Builder's Cup");
+});
+
+test('title cleanup leaves unknown and unsafe entities untouched', () => {
+  assert.equal(
+    cleanHackathonTitle('AI &unknown; Hack &#xD800; &#0;'),
+    'AI &unknown; Hack &#xD800; &#0;',
+  );
+});
+
+test('description cleanup decodes entities in a single pass', () => {
+  assert.equal(
+    cleanHackathonDescription('Build &amp;lt;cool&amp;gt; things &#x2014; together', 'AI Hack 2026'),
+    'Build &lt;cool&gt; things — together',
+  );
+});
+
+test('normalization preserves one layer of escaping in stored descriptions and fallback titles', () => {
+  const raw = {
+    source: 'devpost' as const,
+    sourceUrl: 'https://example.com/entity-test',
+    sourceId: 'entity-test',
+    title: '&amp;lt;b&amp;gt;AI Hack&amp;lt;/b&amp;gt; 2026',
+    description: 'Build &amp;lt;cool&amp;gt; things &#x2014; &amp;#65; &amp;amp; more',
+    rawData: {},
+  };
+  const result = normalize(raw);
+  assert.equal(result.title, '&lt;b&gt;AI Hack&lt;/b&gt; 2026');
+  assert.equal(result.description, 'Build &lt;cool&gt; things \u2014 &#65; &amp; more');
+  assert.equal(normalize({ ...raw, description: '' }).description, result.title);
+  assert.equal(cleanHackathonDescription(raw.title, result.title), '');
+});
+
+test('cleanup preserves unsupported and unsafe references while folding whitespace', () => {
+  const unsafe = '&constructor; &unknown; &#31; &#127; &#x85; &#159; &#xDFFF; &#1114112;';
+  assert.equal(cleanHackathonTitle(unsafe), unsafe);
+  assert.equal(cleanHackathonDescription(unsafe, 'Test'), unsafe);
+  assert.equal(cleanHackathonTitle('Build&#9;with&#10;AI&#13;&#160;&#X1F680;'), 'Build with AI \u{1F680}');
 });

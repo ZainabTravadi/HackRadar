@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto';
 import type { NewHackathon } from '../db/schema';
 import { cleanHackathonDescription, cleanHackathonTitle, extractQualityHints, inferHackathonOrganizer } from './qualityCleanup';
 import { computeHackathonStatus } from './status';
+import { decodeHtmlEntities } from './htmlEntities';
+
+export { decodeHtmlEntities };
 
 type Theme =
   | 'ai'
@@ -171,6 +174,8 @@ export function normalizeEligibility(value: unknown): Eligibility {
 }
 
 export interface RawHackathon {
+  /** Cheerio listing parsers have already decoded title and description entities. */
+  textFormat?: 'html' | 'plain';
   eligibility?: Eligibility;
   title: string;
   description: string;
@@ -330,45 +335,14 @@ export function generateSlug(title: string, source: string, sourceId: string): s
   return `${safeBase}-${sanitizedSource}-${sourceSuffix}-${sourceIdHash}`;
 }
 
-const NAMED_HTML_ENTITIES: Record<string, string> = {
-  nbsp: ' ',
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  ndash: '–',
-  mdash: '—',
-  hellip: '…',
-  copy: '©',
-  reg: '®',
-  trade: '™',
-};
-
-export function decodeHtmlEntities(value: string): string {
-  if (!value) return '';
-  return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]+));/gi, (match, dec, hex, named) => {
-    if (dec !== undefined || hex !== undefined) {
-      const codePoint = dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16);
-      if (!Number.isInteger(codePoint) || codePoint <= 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
-        return match;
-      }
-      if (codePoint < 0x20 && codePoint !== 0x09 && codePoint !== 0x0a && codePoint !== 0x0d) {
-        return match;
-      }
-      return String.fromCodePoint(codePoint);
-    }
-
-    const entityName = String(named).toLowerCase();
-    return Object.hasOwn(NAMED_HTML_ENTITIES, entityName)
-      ? NAMED_HTML_ENTITIES[entityName]
-      : match;
-  });
-}
-
 export function stripHtml(value: string): string {
   if (!value) return '';
-  return decodeHtmlEntities(value.replace(/<[^>]*>/g, ' '))
+  return stripStyleText(decodeHtmlEntities(value.replace(/<[^>]*>/g, ' ')));
+}
+
+// Summary inputs have already been through title and description cleanup.
+function stripStyleText(value: string): string {
+  return value
     .replace(/@media\b[^;{]*/gi, ' ')
     .replace(/\b(?:display|position|margin|padding|width|height|font-size|font-weight|line-height|color|background(?:-color)?|gap|align-items|justify-content|border(?:-[a-z-]+)?|opacity|transform)\s*:\s*[^;]+;?/gi, ' ')
     .replace(/\s+/g, ' ')
@@ -376,7 +350,7 @@ export function stripHtml(value: string): string {
 }
 
 function cleanTitleText(value: string): string {
-  const cleaned = stripHtml(value).trim();
+  const cleaned = stripStyleText(value);
   if (!cleaned) {
     return '';
   }
@@ -404,7 +378,7 @@ function cleanTitleText(value: string): string {
 }
 
 function cleanDescriptionText(value: string): string {
-  const cleaned = stripHtml(value).trim();
+  const cleaned = stripStyleText(value);
   if (!cleaned) {
     return '';
   }
@@ -496,8 +470,8 @@ export function normalizeSource(source: string): typeof CORE_SOURCES[number] {
 // Converts source-specific raw data into a consistent database insert payload.
 export function normalize(raw: RawHackathon): NewHackathon {
   // Strip HTML tags and decode entities from all text fields
-  const cleanTitle = cleanHackathonTitle(raw.title, raw.rawData, raw.sourceUrl);
-  const cleanDescription = cleanHackathonDescription(raw.description, cleanTitle, raw.rawData);
+  const cleanTitle = cleanHackathonTitle(raw.title, raw.rawData, raw.sourceUrl, raw.textFormat);
+  const cleanDescription = cleanHackathonDescription(raw.description, cleanTitle, raw.rawData, raw.textFormat);
   const cleanPrizeText = raw.prizeText ? stripHtml(raw.prizeText).trim() : '';
   const cleanLocationText = raw.locationText ? stripHtml(raw.locationText).trim() : '';
   const cleanOrganizerName = inferHackathonOrganizer(raw, cleanDescription, cleanLocationText);
