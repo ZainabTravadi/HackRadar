@@ -1,4 +1,7 @@
-ALTER TABLE "fellowship_contributions" DROP CONSTRAINT "fellowship_contributions_application_id_initiative_applications_id_fk";
+-- 0002 used an inline reference, so fresh installs have PostgreSQL's default name.
+ALTER TABLE "fellowship_contributions" DROP CONSTRAINT IF EXISTS "fellowship_contributions_application_id_fkey";
+--> statement-breakpoint
+ALTER TABLE "fellowship_contributions" DROP CONSTRAINT IF EXISTS "fellowship_contributions_application_id_initiative_applications_id_fk";
 --> statement-breakpoint
 ALTER TABLE "fellowship_contributions" ALTER COLUMN "application_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "fellowship_contributions" ALTER COLUMN "issue_number" DROP NOT NULL;--> statement-breakpoint

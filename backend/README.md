@@ -17,6 +17,12 @@ npm run test:unit
 npm run build
 ```
 
+## Team matching
+
+Apply migrations through 0012 and set a dedicated random `TEAM_AUTH_SECRET` (at least 16 characters) on every production instance. Development uses a temporary key when unset, so restarting the server signs users out. The optional `GITHUB_TOKEN` stays on the backend.
+
+Open **Community > Teams** or **Find teammates** on an event. New profiles are private. Enable both visibility and matching to receive invitations. Existing team members can see one another's profiles. For student, regional and invitation-only events, use **Find Compatible Teammates** to confirm eligibility for that event. This is self-reported. Ranking uses deterministic profile, theme, role and skill scores.
+
 ## Database migrations
 
 Run commands from `backend/`. The active schema is `src/db/schema.ts` and the

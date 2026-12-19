@@ -7,6 +7,7 @@ import { handleInitiativeConclusionRoute } from './api/initiativeConclusionRoute
 import { handleInitiativeApplicationRoute } from './api/handleInitiativeApplicationRoute';
 import { handleFellowshipRoute } from './api/handleFellowshipRoute';
 import { handleInternalCrawlerRoute } from './api/handleInternalCrawlerRoute';
+import { handleTeamRoute } from './api/teamRoutes';
 
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
 import { URL } from 'node:url';
@@ -47,7 +48,7 @@ function getCorsHeaders(origin?: string | null) {
 
   return {
     ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin } : {}),
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -170,6 +171,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;
 
   if (await handleCrawlerRoute(req, res, url, origin, sendJson)) return;
+
+  if (await handleTeamRoute(req, res, url, origin, sendJson, parseBody)) return;
 
   // Allow POST for the initiative application endpoint; otherwise only GET is permitted
   if (
