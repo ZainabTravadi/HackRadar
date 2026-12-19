@@ -21,6 +21,7 @@ const Leaderboard = lazy(() => import("./pages/Leaderboard.tsx"));
 const Privacy = lazy(() => import("./pages/Privacy.tsx"));
 const Terms = lazy(() => import("./pages/Terms.tsx"));
 const Faq = lazy(() => import("./pages/Faq.tsx"));
+const TeamFormation = lazy(() => import("./pages/TeamFormation.tsx"));
 import RouteMetadata from "./components/RouteMetadata.tsx";
 
 const queryClient = new QueryClient();
@@ -50,6 +51,7 @@ const App = () => (
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/faq" element={<Faq />} />
+          <Route path="/teams" element={<TeamFormation />} />
           <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
