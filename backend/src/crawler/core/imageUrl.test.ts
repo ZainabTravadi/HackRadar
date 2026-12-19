@@ -40,3 +40,9 @@ test('preserves omitted and explicit null image values', () => {
   assert.equal(resolveImageUrl(undefined, base), undefined);
   assert.equal(resolveImageUrl(null, base), null);
 });
+
+test('rejects credential-bearing image URLs', () => {
+  assert.equal(resolveImageUrl('https://user:pass@cdn.example.com/event.png', base), undefined);
+  assert.equal(resolveImageUrl('https://user@cdn.example.com/event.png', base), undefined);
+  assert.equal(resolveImageUrl('//user:pass@cdn.example.com/event.png', base), undefined);
+});

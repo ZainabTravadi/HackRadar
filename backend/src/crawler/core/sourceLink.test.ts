@@ -49,3 +49,22 @@ test('resolveSourceLink rejects credentials, non-web protocols and unusable href
     assert.equal(resolveSourceLink(href, DORAHACKS), null, `${String(href)} should be rejected`);
   }
 });
+
+test('resolveSourceLink treats a trailing-dot host as the same domain', () => {
+  assert.equal(
+    resolveSourceLink('https://dorahacks.io./hackathon/a', DORAHACKS),
+    'https://dorahacks.io./hackathon/a',
+  );
+  assert.equal(
+    resolveSourceLink('https://www.dorahacks.io./hackathon/a', DORAHACKS),
+    'https://www.dorahacks.io./hackathon/a',
+  );
+  assert.equal(
+    resolveSourceLink('https://dorahacks.io/hackathon/a', { ...DORAHACKS, domain: 'DoraHacks.io.' }),
+    'https://dorahacks.io/hackathon/a',
+  );
+  // Normalizing the dot must not widen the match to lookalike hosts.
+  assert.equal(resolveSourceLink('https://dorahacks.io.evil.com./hackathon/a', DORAHACKS), null);
+  assert.equal(resolveSourceLink('https://notdorahacks.io./hackathon/a', DORAHACKS), null);
+  assert.equal(resolveSourceLink('https://dorahacks.io/hackathon/a', { ...DORAHACKS, domain: ' .' }), null);
+});
