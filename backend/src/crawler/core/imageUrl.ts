@@ -28,6 +28,12 @@ export function resolveImageUrl(
       return undefined;
     }
 
+    // Credentials in a crawled image URL must never be stored or served;
+    // resolveSourceLink rejects them for page links, so do the same here.
+    if (url.username || url.password) {
+      return undefined;
+    }
+
     // Reject common transparent pixels and placeholder artwork.
     if (
       /(?:transparent|placeholder|spacer|no[-_]?image|default[-_]?image|blank[-_]?image|1x1|pixel\.gif)/i
