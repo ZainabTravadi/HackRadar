@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreCompatibility } from '../src/teams/matchingEngine';
 import { analyzeTeamSkillGaps, suggestBalancedTeams } from '../src/teams/teamFormation';
@@ -30,7 +31,7 @@ function makeProfile(overrides: Partial<PublicDeveloperProfile>): PublicDevelope
   };
 }
 
-export function runTeamCompatibilityTests() {
+test('profile validation, compatibility and balanced formation', () => {
   // 1. Validation & GitHub username parsing
   assert.equal(extractGitHubUsername('octocat'), 'octocat');
   assert.equal(extractGitHubUsername('https://github.com/ZainabTravadi'), 'ZainabTravadi');
@@ -104,4 +105,11 @@ export function runTeamCompatibilityTests() {
   assert.ok(suggestions.length >= 1);
   assert.equal(suggestions[0].members.length, 3);
   assert.equal(suggestions[0].missingRoles.length, 0);
-}
+  assert.equal(suggestions.length, 1);
+  assert.equal(valid.data.isPublic, false);
+  assert.equal(valid.data.openToMatching, false);
+  const python = scoreCompatibility(alice, bob, { requiredSkills: ['Python'] });
+  assert.ok(python.score > scoreCompatibility(alice, bob, { requiredSkills: ['Rust'] }).score);
+  const pair = suggestBalancedTeams(alice, [bob, carol], { targetSize: 2, requiredSkills: ['Figma', 'Python'] });
+  assert.equal(pair[0].alternatives.length, 1);
+});

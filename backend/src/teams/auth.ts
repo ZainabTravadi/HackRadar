@@ -1,30 +1,33 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
+import { promisify } from 'node:util';
 
+const deriveKey = promisify(scrypt);
+const localSecret = randomBytes(32).toString('hex');
 const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 function getTokenSecret(): string {
-  const configured = process.env.TEAM_AUTH_SECRET || process.env.NOTIFICATION_TOKEN_SECRET || process.env.HACKRADAR_INTERNAL_SECRET;
+  const configured = process.env.TEAM_AUTH_SECRET;
   if (configured && configured.length >= 16) return configured;
   if (process.env.NODE_ENV === 'production') {
     throw new Error('TEAM_AUTH_SECRET is required in production');
   }
-  return 'hackradar-dev-team-auth-secret-change-in-production';
+  return localSecret;
 }
 
-export function hashPassword(password: string): string {
+export async function hashPassword(password: string) {
   const salt = randomBytes(16).toString('hex');
-  const derived = scryptSync(password, salt, 64).toString('hex');
+  const derived = ((await deriveKey(password, salt, 64)) as Buffer).toString('hex');
   return `${salt}:${derived}`;
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
+export async function verifyPassword(password: string, storedHash: string) {
   const parts = storedHash.split(':');
   if (parts.length !== 2) return false;
   const [salt, keyHex] = parts;
   if (!salt || !keyHex) return false;
   const expected = Buffer.from(keyHex, 'hex');
-  const derived = scryptSync(password, salt, 64);
+  const derived = await deriveKey(password, salt, 64) as Buffer;
   if (expected.length !== derived.length) return false;
   return timingSafeEqual(expected, derived);
 }

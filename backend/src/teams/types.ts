@@ -76,6 +76,7 @@ export interface SkillGapAnalysis {
 }
 
 export interface TeamSuggestion {
+  alternatives: PublicDeveloperProfile[];
   members: PublicDeveloperProfile[];
   averageCompatibility: number;
   skillCoveragePercentage: number;

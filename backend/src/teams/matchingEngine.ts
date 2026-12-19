@@ -94,10 +94,16 @@ export function scoreCompatibility(
     unionSize === 0 ? 50 : Math.min(100, Math.round((sharedSkills.length / Math.max(1, Math.min(reqSkillSet.size, candSkillSet.size))) * 100));
 
   // 2. Complementary expertise (0-100): reward distinct skills that broaden the team
-  const complementaryRaw =
+  let complementaryRaw =
     candSkillSet.size === 0
       ? 30
       : Math.min(100, Math.round((complementarySkills.length / Math.max(1, candSkillSet.size)) * 100));
+
+  const needed = [...toLowerSet(requiredSkillsList)].filter((s) => !reqSkillSet.has(s));
+  const fills = needed.filter((s) => candSkillSet.has(s));
+  if (needed.length) {
+    complementaryRaw = Math.round(complementaryRaw * 0.2 + 80 * fills.length / needed.length);
+  }
 
   // 3. Hackathon interest compatibility (0-100)
   const reqDomains = toLowerSet(requester.domains);
@@ -134,18 +140,27 @@ export function scoreCompatibility(
     roleRaw = 75;
   }
 
+  const wantedRoles = [...toLowerSet(context.requiredRoles ?? [])].filter((role) => !reqRoles.has(role));
+  if (wantedRoles.length) {
+    roleRaw = Math.round(roleRaw * 0.3 + 70 * wantedRoles.filter((r) => candRoles.has(r)).length / wantedRoles.length);
+  }
+
   // 5. Experience compatibility (0-100): adjacent or matching levels collaborate smoothly
   const diff = Math.abs(EXPERIENCE_RANK[requester.experienceLevel] - EXPERIENCE_RANK[candidate.experienceLevel]);
   const experienceRaw = diff === 0 ? 100 : diff === 1 ? 80 : diff === 2 ? 55 : 35;
 
   // 6. Availability & mode compatibility (0-100)
-  const availabilityRaw = computeAvailabilityScore(
+  let availabilityRaw = computeAvailabilityScore(
     requester.availability,
     candidate.availability,
     requester.participationMode,
     candidate.participationMode,
     context.hackathonMode
   );
+
+  const compareStyles = requester.collaborationStyle && candidate.collaborationStyle;
+  const sameStyle = requester.collaborationStyle?.toLowerCase() === candidate.collaborationStyle?.toLowerCase();
+  if (compareStyles) availabilityRaw = Math.round(availabilityRaw * 0.7 + (sameStyle ? 30 : 0));
 
   const factors: ScoringFactorBreakdown[] = [
     {
@@ -200,6 +215,8 @@ export function scoreCompatibility(
   const explanation: string[] = [];
   const collaborationStrengths: string[] = [];
 
+  if (fills.length) explanation.push(`Adds required skills including ${fills.join(', ')}.`);
+  if (compareStyles && sameStyle) explanation.push('Shared collaboration style.');
   if (sharedSkills.length > 0) {
     explanation.push(`Shared technical foundation in ${sharedSkills.slice(0, 4).join(', ')}.`);
     collaborationStrengths.push('Common stack for faster collaboration');

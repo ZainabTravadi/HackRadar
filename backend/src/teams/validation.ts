@@ -133,9 +133,9 @@ export function validateProfileInput(body: Record<string, unknown>): { data?: Pr
       participationMode,
       githubUsername,
       githubUrl: githubUsername ? `https://github.com/${githubUsername}` : null,
-      githubSummary: sanitizeString(body.githubSummary, 1500),
-      isPublic: typeof body.isPublic === 'boolean' ? body.isPublic : true,
-      openToMatching: typeof body.openToMatching === 'boolean' ? body.openToMatching : true,
+      githubSummary: githubUsername ? sanitizeString(body.githubSummary, 1500) : null,
+      isPublic: typeof body.isPublic === 'boolean' ? body.isPublic : false,
+      openToMatching: typeof body.openToMatching === 'boolean' ? body.openToMatching : false,
     },
   };
 }

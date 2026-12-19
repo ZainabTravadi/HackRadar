@@ -40,7 +40,7 @@ async function teamRequest<T>(path: string, options: RequestInit = {}): Promise<
 
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
-    throw new Error(data.error || `Request failed with status ${res.status}`);
+    throw Object.assign(new Error(data.error || `Request failed with status ${res.status}`), { status: res.status });
   }
   return data;
 }
@@ -113,6 +113,7 @@ export interface TeamDTO {
 }
 
 export interface TeamSuggestionDTO {
+  alternatives: DeveloperProfileDTO[];
   members: DeveloperProfileDTO[];
   averageCompatibility: number;
   skillCoveragePercentage: number;
@@ -131,6 +132,7 @@ export interface GitHubPreviewDTO {
   avatarUrl: string | null;
   bio: string | null;
   publicReposCount: number;
+  notableProjects: Array<{ name: string; language: string | null }>;
   suggestedLanguages: string[];
   suggestedTopics: string[];
   summary: string;
@@ -175,6 +177,8 @@ export const teamApi = {
       method: 'POST',
       body: JSON.stringify({ username }),
     }),
+  confirmEligibility: (id: string) =>
+    teamRequest(`/api/matching/eligibility?hackathon=${encodeURIComponent(id)}`, { method: 'POST' }),
   getRecommendations: (params: Record<string, string>) => {
     const query = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) {
@@ -182,7 +186,7 @@ export const teamApi = {
     }
     const qs = query.toString();
     return teamRequest<{
-      hackathon: { id: string; slug: string; title: string; themes: string[]; mode: string } | null;
+      hackathon: { id: string; slug: string; title: string; themes: string[]; mode: string; eligibility: string; needsConfirmation: boolean } | null;
       recommendations: CompatibilityRecommendation[];
     }>(`/api/matching/recommendations${qs ? `?${qs}` : ''}`);
   },

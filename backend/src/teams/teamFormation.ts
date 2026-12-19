@@ -104,12 +104,12 @@ export function suggestBalancedTeams(
     maxSuggestions?: number;
   }
 ): TeamSuggestion[] {
-  const targetSize = Math.max(2, Math.min(6, options.targetSize || 4));
-  const needed = targetSize - 1;
+  const targetSize = Math.max(2, Math.min(10, Math.round(options.targetSize || 4)));
+  const combinations = new Set<string>();
   const maxSuggestions = options.maxSuggestions ?? 3;
   const requiredRoles = options.requiredRoles ?? [];
   const requiredSkills = options.requiredSkills ?? [];
-  const context = options.context ?? {};
+  const context = { ...options.context, requiredSkills, requiredRoles };
 
   if (candidates.length === 0) return [];
 
@@ -120,8 +120,7 @@ export function suggestBalancedTeams(
       candidate,
       compat: scoreCompatibility(requester, candidate, context),
     }))
-    .sort((a, b) => b.compat.score - a.compat.score)
-    .slice(0, 18);
+    .sort((a, b) => b.compat.score - a.compat.score);
 
   if (scoredPool.length === 0) return [];
 
@@ -190,8 +189,17 @@ export function suggestBalancedTeams(
       explanation.push('All specified target roles are covered by this combination.');
     }
 
-    if (selected.length <= needed + 1) {
+    const key = [...selectedIds].sort().join(',');
+    if (!combinations.has(key)) {
+      combinations.add(key);
+      const alternatives = scoredPool.filter(({ candidate }) => {
+        if (selectedIds.has(candidate.userId)) return false;
+        const gap = analyzeTeamSkillGaps([...selected, candidate], requiredSkills, requiredRoles);
+        return gap.missingSkills.length < finalGap.missingSkills.length ||
+          gap.missingRoles.length < finalGap.missingRoles.length;
+      }).slice(0, 3).map(({ candidate }) => candidate);
       suggestions.push({
+        alternatives,
         members: selected,
         averageCompatibility: avgCompat,
         skillCoveragePercentage: finalGap.coveragePercentage,

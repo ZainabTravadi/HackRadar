@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import Navbar from '@/components/Navbar';
-import Footer from '@/components/Footer';
+import { Navbar } from '@/components/Navbar';
+import { Footer } from '@/components/Footer';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -43,6 +43,11 @@ export default function TeamFormation() {
 
   const [profile, setProfile] = useState<DeveloperProfileDTO | null>(null);
   const [displayName, setDisplayName] = useState('');
+  const [isPublic, setPublic] = useState(false);
+  const [openToMatching, setMatching] = useState(false);
+  const [style, setStyle] = useState('');
+  const [event, setEvent] = useState<Awaited<ReturnType<typeof teamApi.getRecommendations>>['hackathon']>(null);
+  const [searched, setSearched] = useState(false);
   const [bio, setBio] = useState('');
   const [languages, setLanguages] = useState('');
   const [frameworks, setFrameworks] = useState('');
@@ -69,10 +74,12 @@ export default function TeamFormation() {
   const [selectedTeamMembers, setSelectedTeamMembers] = useState<Array<{ role: string; profile: DeveloperProfileDTO }>>([]);
 
   const [newTeamName, setNewTeamName] = useState('');
-  const [newTeamHackathon, setNewTeamHackathon] = useState(initialHackathon);
+  const selectedTeam = event
+    ? teams.find((team) => team.hackathonId === event.id)
+    : teams.find((team) => team.id === selectedTeamId);
   const [newTeamSize, setNewTeamSize] = useState(4);
-  const [newTeamRoles, setNewTeamRoles] = useState('Frontend Developer, Backend Developer');
-  const [newTeamSkills, setNewTeamSkills] = useState('React, TypeScript, Node.js, PostgreSQL');
+  const [newTeamRoles, setNewTeamRoles] = useState('');
+  const [newTeamSkills, setNewTeamSkills] = useState('');
 
   const [suggestions, setSuggestions] = useState<TeamSuggestionDTO[]>([]);
   const [receivedInvites, setReceivedInvites] = useState<InvitationDTO[]>([]);
@@ -81,6 +88,9 @@ export default function TeamFormation() {
   const hydrateProfileForm = (p: DeveloperProfileDTO | null) => {
     if (!p) return;
     setProfile(p);
+    setPublic(p.isPublic);
+    setMatching(p.openToMatching);
+    setStyle(p.collaborationStyle ?? '');
     setDisplayName(p.displayName);
     setBio(p.bio ?? '');
     setLanguages(p.languages.join(', '));
@@ -106,9 +116,13 @@ export default function TeamFormation() {
       if (teamsRes.teams.length > 0 && !selectedTeamId) {
         setSelectedTeamId(teamsRes.teams[0].id);
       }
-    } catch {
-      setStoredAuthToken(null);
-      setAuthToken(null);
+    } catch (error) {
+      if (error instanceof Error && 'status' in error && error.status === 401) {
+        setStoredAuthToken(null);
+        window.location.reload();
+      } else {
+        toast.error('Could not load team workspace. Please refresh to retry.');
+      }
     }
   };
 
@@ -121,14 +135,19 @@ export default function TeamFormation() {
 
   useEffect(() => {
     if (!selectedTeamId || !authToken) return;
+    let current = true;
+    setSelectedTeamGap(null);
+    setSelectedTeamMembers([]);
     void teamApi
       .getTeamDetail(selectedTeamId)
       .then((res) => {
+        if (!current) return;
         setSelectedTeamGap(res.skillGap);
         setSelectedTeamMembers(res.members.map((m) => ({ role: m.role, profile: m.profile })));
       })
       .catch((err: Error) => toast.error(err.message));
-  }, [selectedTeamId, authToken]);
+    return () => { current = false; };
+  }, [selectedTeamId, authToken, teams]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,6 +172,9 @@ export default function TeamFormation() {
     try {
       const res = await teamApi.saveProfile({
         displayName,
+        isPublic,
+        openToMatching: isPublic && openToMatching,
+        collaborationStyle: style,
         bio,
         languages: parseCsv(languages),
         frameworks: parseCsv(frameworks),
@@ -164,7 +186,7 @@ export default function TeamFormation() {
         availability,
         participationMode,
         githubUrl: githubInput || undefined,
-        githubSummary: githubPreview?.summary ?? profile?.githubSummary ?? undefined,
+        githubSummary: githubPreview?.summary ?? (githubInput === profile?.githubUsername ? profile.githubSummary : undefined),
       });
       hydrateProfileForm(res.profile);
       toast.success('Developer profile saved.');
@@ -196,8 +218,19 @@ export default function TeamFormation() {
     toast.success('Imported skills added to the form. Click Save Profile to persist.');
   };
 
+  useEffect(() => {
+    setEvent(null);
+    setSearched(false);
+    setRecommendations([]);
+    setSuggestions([]);
+  }, [hackathonQuery]);
+
   const handleFindMatches = async () => {
     setMatchingLoading(true);
+    setSuggestions([]);
+    setRecommendations([]);
+    setEvent(null);
+    setSearched(false);
     try {
       const res = await teamApi.getRecommendations({
         hackathon: hackathonQuery,
@@ -206,6 +239,8 @@ export default function TeamFormation() {
         requiredSkills: newTeamSkills,
       });
       setRecommendations(res.recommendations);
+      setEvent(res.hackathon);
+      setSearched(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not load matches');
     } finally {
@@ -218,7 +253,7 @@ export default function TeamFormation() {
     try {
       const res = await teamApi.createTeam({
         name: newTeamName,
-        hackathonSlug: newTeamHackathon,
+        hackathonSlug: hackathonQuery,
         targetSize: newTeamSize,
         requiredRoles: parseCsv(newTeamRoles),
         requiredSkills: parseCsv(newTeamSkills),
@@ -233,9 +268,10 @@ export default function TeamFormation() {
   };
 
   const handleSuggestTeams = async () => {
+    setSuggestions([]);
     try {
       const res = await teamApi.suggestTeams({
-        hackathonSlug: newTeamHackathon || hackathonQuery,
+        hackathonSlug: hackathonQuery,
         targetSize: newTeamSize,
         requiredRoles: parseCsv(newTeamRoles),
         requiredSkills: parseCsv(newTeamSkills),
@@ -248,12 +284,12 @@ export default function TeamFormation() {
   };
 
   const handleSendInvite = async (recipientId: string) => {
-    if (!selectedTeamId) {
+    if (!selectedTeam) {
       toast.error('Create or select a team first in the Team Workspace tab.');
       return;
     }
     try {
-      await teamApi.sendInvitation({ teamId: selectedTeamId, recipientId });
+      await teamApi.sendInvitation({ teamId: selectedTeam.id, recipientId });
       toast.success('Invitation sent!');
       const invitesRes = await teamApi.getInvitations();
       setSentInvites(invitesRes.sent);
@@ -265,7 +301,7 @@ export default function TeamFormation() {
   const handleInvitationAction = async (id: string, action: 'accept' | 'decline' | 'cancel') => {
     try {
       await teamApi.respondInvitation(id, action);
-      toast.success(`Invitation ${action}ed.`);
+      toast.success(action === 'accept' ? 'Invitation accepted.' : action === 'decline' ? 'Invitation declined.' : 'Invitation cancelled.');
       await loadWorkspace();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Action failed');
@@ -289,7 +325,7 @@ export default function TeamFormation() {
               onClick={() => {
                 setStoredAuthToken(null);
                 setAuthToken(null);
-                setProfile(null);
+                window.location.reload();
               }}
             >
               Sign out
@@ -349,6 +385,7 @@ export default function TeamFormation() {
               <Card>
                 <CardContent className="pt-6 grid gap-3 md:grid-cols-4">
                   <Input placeholder="Hackathon slug or ID (optional)" value={hackathonQuery} onChange={(e) => setHackathonQuery(e.target.value)} />
+                  <Input placeholder="Required skills (comma-separated)" value={newTeamSkills} onChange={(e) => setNewTeamSkills(e.target.value)} />
                   <Input placeholder="Filter by skill (e.g. React)" value={skillFilter} onChange={(e) => setSkillFilter(e.target.value)} />
                   <Input placeholder="Filter by role (e.g. Backend)" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} />
                   <Button onClick={handleFindMatches} disabled={matchingLoading}>
@@ -358,6 +395,16 @@ export default function TeamFormation() {
               </Card>
 
               <div className="grid gap-4 md:grid-cols-2">
+                {event && <div className="space-y-2 md:col-span-2">
+                  <p>{event.title} &middot; {event.eligibility.replace(/_/g, ' ')} &middot; {event.themes.join(', ')}</p>
+                  {event.needsConfirmation && <Button variant="outline" onClick={async () => {
+                    try {
+                      await teamApi.confirmEligibility(event.id);
+                      await handleFindMatches();
+                    } catch { toast.error('Could not confirm eligibility.'); }
+                  }}>I meet this event's eligibility requirements</Button>}
+                </div>}
+                {searched && !recommendations.length && <p>No matching developers found. Try fewer filters.</p>}
                 {recommendations.map((rec) => (
                   <Card key={rec.candidate.userId}>
                     <CardHeader>
@@ -370,6 +417,8 @@ export default function TeamFormation() {
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-3 text-sm">
+                      <p>{rec.candidate.bio}</p>
+                      <p>{rec.candidate.preferredRoles.join(', ')}</p>
                       {rec.explanation.map((line, idx) => (
                         <p key={idx} className="text-muted-foreground">{line}</p>
                       ))}
@@ -381,13 +430,13 @@ export default function TeamFormation() {
                           <Badge key={`comp-${s}`} variant="outline">+{s}</Badge>
                         ))}
                       </div>
-                      <Button size="sm" onClick={() => handleSendInvite(rec.candidate.userId)}>
-                        Invite to Selected Team
+                      <Button size="sm" disabled={!selectedTeam} onClick={() => handleSendInvite(rec.candidate.userId)}>
+                        {selectedTeam ? 'Invite to ' + selectedTeam.name : 'Create a team in Team Workspace to invite'}
                       </Button>
                     </CardContent>
                   </Card>
                 ))}
-                {!matchingLoading && recommendations.length === 0 && (
+                {!matchingLoading && !searched && (
                   <p className="text-muted-foreground text-sm">No matches loaded yet. Click "Find Compatible Teammates" to run the engine.</p>
                 )}
               </div>
@@ -466,7 +515,7 @@ export default function TeamFormation() {
                     <div className="border-t pt-4 space-y-3">
                       <Label>Optional GitHub Profile Integration</Label>
                       <div className="flex gap-2">
-                        <Input value={githubInput} onChange={(e) => setGithubInput(e.target.value)} placeholder="GitHub username or URL" />
+                        <Input value={githubInput} onChange={(e) => { setGithubInput(e.target.value); setGithubPreview(null); }} placeholder="GitHub username or URL" />
                         <Button type="button" variant="outline" onClick={handleAnalyzeGitHub} disabled={githubLoading}>
                           {githubLoading ? 'Analyzing…' : 'Analyze GitHub'}
                         </Button>
@@ -475,6 +524,9 @@ export default function TeamFormation() {
                         <div className="rounded-md border p-4 space-y-2 text-sm">
                           <p className="font-medium">{githubPreview.summary}</p>
                           <p className="text-muted-foreground">{githubPreview.note}</p>
+                          {githubPreview.notableProjects.map((repo) => (
+                            <p key={repo.name}>{repo.name} {repo.language && '(' + repo.language + ')'}</p>
+                          ))}
                           <div className="flex flex-wrap gap-1.5">
                             {githubPreview.suggestedLanguages.map((lang) => (
                               <Badge key={lang} variant="secondary">{lang}</Badge>
@@ -487,6 +539,12 @@ export default function TeamFormation() {
                       )}
                     </div>
 
+                    <Label>Collaboration style
+                      <Input value={style} onChange={(e) => setStyle(e.target.value)} placeholder="Pair programming, async, etc." />
+                    </Label>
+                    <label><input type="checkbox" checked={isPublic} onChange={(e) => setPublic(e.target.checked)} /> Public profile</label>
+                    <label><input type="checkbox" disabled={!isPublic} checked={isPublic && openToMatching} onChange={(e) => setMatching(e.target.checked)} /> Show me in matches and allow invitations</label>
+                    <p className="text-sm text-muted-foreground">Your teammates can see your profile and skills even when your profile is private.</p>
                     <Button type="submit">Save Profile</Button>
                   </form>
                 </CardContent>
@@ -501,7 +559,7 @@ export default function TeamFormation() {
                 <CardContent>
                   <form onSubmit={handleCreateTeam} className="grid gap-3 md:grid-cols-2">
                     <Input placeholder="Team name" value={newTeamName} onChange={(e) => setNewTeamName(e.target.value)} required />
-                    <Input placeholder="Hackathon slug or UUID" value={newTeamHackathon} onChange={(e) => setNewTeamHackathon(e.target.value)} required />
+                    <Input placeholder="Hackathon slug or UUID" value={hackathonQuery} onChange={(e) => setHackathonQuery(e.target.value)} required />
                     <Input placeholder="Required roles (comma-separated)" value={newTeamRoles} onChange={(e) => setNewTeamRoles(e.target.value)} />
                     <Input placeholder="Required skills (comma-separated)" value={newTeamSkills} onChange={(e) => setNewTeamSkills(e.target.value)} />
                     <Input type="number" min={2} max={10} value={newTeamSize} onChange={(e) => setNewTeamSize(Number(e.target.value))} />
@@ -524,6 +582,7 @@ export default function TeamFormation() {
                     <div>
                       <p className="font-medium mb-1">Members ({selectedTeamMembers.length})</p>
                       <div className="flex flex-wrap gap-2">
+                        <p className="w-full">Combined skills: {[...new Set(selectedTeamMembers.flatMap(({ profile: p }) => [...p.languages, ...p.frameworks, ...p.tools, ...p.databases]))].join(', ')}</p>
                         {selectedTeamMembers.map((m) => (
                           <Badge key={m.profile.userId} variant="secondary">{m.profile.displayName} ({m.role})</Badge>
                         ))}
@@ -533,6 +592,7 @@ export default function TeamFormation() {
                       <div className="space-y-2 border-t pt-3">
                         <p className="font-semibold">Team Skill Coverage: {selectedTeamGap.coveragePercentage}%</p>
                         <div className="flex flex-wrap gap-1.5">
+                          {selectedTeamGap.missingRoles.map((role) => <Badge key={role} variant="destructive">Missing role: {role}</Badge>)}
                           {selectedTeamGap.coveredSkills.map((s) => (
                             <Badge key={`cov-${s}`} variant="default">Covered: {s}</Badge>
                           ))}
@@ -554,6 +614,10 @@ export default function TeamFormation() {
                   <CardDescription>Generate balanced team combinations based on complementary skills and roles.</CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-wrap gap-3">
+                  <Input placeholder="Hackathon slug or ID (optional)" value={hackathonQuery} onChange={(e) => setHackathonQuery(e.target.value)} />
+                  <Label>Team size<Input type="number" min={2} max={10} value={newTeamSize} onChange={(e) => setNewTeamSize(Number(e.target.value))} /></Label>
+                  <Input placeholder="Required roles (comma-separated)" value={newTeamRoles} onChange={(e) => setNewTeamRoles(e.target.value)} />
+                  <Input placeholder="Required skills (comma-separated)" value={newTeamSkills} onChange={(e) => setNewTeamSkills(e.target.value)} />
                   <Button onClick={handleSuggestTeams}>Generate Balanced Team Suggestions</Button>
                 </CardContent>
               </Card>
@@ -570,6 +634,8 @@ export default function TeamFormation() {
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-2 text-sm">
+                      {sug.missingSkills.length > 0 && <p>Missing skills: {sug.missingSkills.join(', ')}</p>}
+                      {sug.alternatives.map((alt) => <p key={alt.userId}>Alternative: {alt.displayName} &middot; {[...alt.preferredRoles, ...alt.languages, ...alt.frameworks, ...alt.tools, ...alt.databases].join(', ')}</p>)}
                       {sug.explanation.map((line, idx) => (
                         <p key={idx} className="text-muted-foreground">{line}</p>
                       ))}
@@ -584,7 +650,7 @@ export default function TeamFormation() {
               </div>
             </TabsContent>
 
-            <TabsContent value="invitations" className="grid gap-4 md:grid-cols-2">
+            <TabsContent value="invitations" className="data-[state=active]:grid gap-4 md:grid-cols-2">
               <Card>
                 <CardHeader><CardTitle>Received Invitations</CardTitle></CardHeader>
                 <CardContent className="space-y-3">

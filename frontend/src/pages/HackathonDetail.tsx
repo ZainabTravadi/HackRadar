@@ -221,6 +221,9 @@ const HackathonDetail = () => {
                       Visit Official Site <ExternalLink className="ml-1.5 h-4 w-4" />
                     </a>
                   </Button>
+                  <Button asChild variant="outline" size="lg">
+                    <Link to={`/teams?hackathon=${encodeURIComponent(h.slug)}`}>Find teammates</Link>
+                  </Button>
                   <Button type="button" variant="outline" size="lg" onClick={handleCopyLink} aria-describedby="copy-link-status">
                     {copyState === "success" ? "Link Copied" : copyState === "error" ? "Copy Failed" : "Copy Link"}
                     {copyState === "success" ? <Check className="ml-1.5 h-4 w-4" /> : <Copy className="ml-1.5 h-4 w-4" />}

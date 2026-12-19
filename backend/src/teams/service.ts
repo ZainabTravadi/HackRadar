@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, desc, gt, lte, arrayContains, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { db } from '../db';
 import {
   blockedUsers,
@@ -126,7 +126,21 @@ export async function getHackathonByIdOrSlug(idOrSlug: string) {
   return row ?? null;
 }
 
-export async function listEligibleCandidates(requesterUserId: string, hackathonId?: string) {
+type EventInfo = NonNullable<Awaited<ReturnType<typeof getHackathonByIdOrSlug>>>;
+
+export function needsConfirmation(event: EventInfo) {
+  return ['student_only', 'regional', 'invite_only'].includes(event.eligibility);
+}
+
+export async function confirmEligibility(userId: string, eventId: string) {
+  await db.update(developerProfiles)
+    .set({ eligibleHackathons: sql`array_append(${developerProfiles.eligibleHackathons}, ${eventId}::uuid)` })
+    .where(and(eq(developerProfiles.userId, userId),
+      sql`NOT (${eventId}::uuid = ANY(${developerProfiles.eligibleHackathons}))`));
+}
+
+export async function listEligibleCandidates(requesterUserId: string, event?: EventInfo | null) {
+  const hackathonId = event?.id;
   const excludedIds = new Set<string>([requesterUserId]);
 
   const blocks = await db
@@ -168,6 +182,7 @@ export async function listEligibleCandidates(requesterUserId: string, hackathonI
     .from(developerProfiles)
     .where(
       and(
+        event && needsConfirmation(event) ? arrayContains(developerProfiles.eligibleHackathons, [event.id]) : undefined,
         eq(developerProfiles.isPublic, true),
         eq(developerProfiles.openToMatching, true),
         ne(developerProfiles.userId, requesterUserId)
@@ -243,7 +258,10 @@ export async function getUserTeams(userId: string) {
   return teamRows;
 }
 
-export async function getTeamDetails(teamId: string) {
+export async function getTeamDetails(teamId: string, viewerId: string) {
+  const [membership] = await db.select({ id: teamMembers.id }).from(teamMembers)
+    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, viewerId)));
+  if (!membership) return null;
   const [team] = await db.select().from(teams).where(eq(teams.id, teamId)).limit(1);
   if (!team) return null;
 
@@ -270,7 +288,7 @@ export async function getTeamDetails(teamId: string) {
     })
     .from(teamInvitations)
     .leftJoin(developerProfiles, eq(teamInvitations.recipientId, developerProfiles.userId))
-    .where(and(eq(teamInvitations.teamId, teamId), eq(teamInvitations.status, 'pending')))
+    .where(and(eq(teamInvitations.teamId, teamId), eq(teamInvitations.status, 'pending'), gt(teamInvitations.expiresAt, new Date())))
     .orderBy(desc(teamInvitations.createdAt));
 
   const hackathon = await getHackathonByIdOrSlug(team.hackathonId);
@@ -285,6 +303,13 @@ export async function getTeamDetails(teamId: string) {
     })),
     pendingInvitations,
   };
+}
+
+async function expireInvitations(userId: string) {
+  const now = new Date();
+  await db.update(teamInvitations).set({ status: 'expired', updatedAt: now })
+    .where(and(eq(teamInvitations.status, 'pending'), lte(teamInvitations.expiresAt, now),
+      or(eq(teamInvitations.recipientId, userId), eq(teamInvitations.senderId, userId))));
 }
 
 export async function sendTeamInvitation(input: {
@@ -319,6 +344,17 @@ export async function sendTeamInvitation(input: {
     throw Object.assign(new Error('Team is already at full capacity.'), { statusCode: 409 });
   }
 
+  const recipient = await getProfileByUserId(input.recipientId);
+  const event = await getHackathonByIdOrSlug(team.hackathonId);
+  const [block] = await db.select().from(blockedUsers).where(or(
+    and(eq(blockedUsers.blockerId, input.senderId), eq(blockedUsers.blockedId, input.recipientId)),
+    and(eq(blockedUsers.blockerId, input.recipientId), eq(blockedUsers.blockedId, input.senderId))
+  ));
+  if (!recipient?.isPublic || !recipient.openToMatching || block || !event ||
+      (needsConfirmation(event) && !recipient.eligibleHackathons.includes(event.id))) {
+    throw Object.assign(new Error('Developer unavailable for invitations.'), { statusCode: 403 });
+  }
+  await expireInvitations(input.recipientId);
   const [recipientMembership] = await db
     .select({ id: teamMembers.id })
     .from(teamMembers)
@@ -362,6 +398,7 @@ export async function sendTeamInvitation(input: {
 }
 
 export async function listUserInvitations(userId: string) {
+  await expireInvitations(userId);
   const received = await db
     .select({
       id: teamInvitations.id,
@@ -412,27 +449,23 @@ export async function respondToInvitation(
   userId: string,
   action: 'accept' | 'decline' | 'cancel'
 ) {
+  await expireInvitations(userId);
   return db.transaction(async (tx) => {
     const [invitation] = await tx
       .select()
       .from(teamInvitations)
       .where(eq(teamInvitations.id, invitationId))
-      .limit(1);
+      .for('update');
 
     if (!invitation) {
       throw Object.assign(new Error('Invitation not found.'), { statusCode: 404 });
     }
 
-    if (invitation.status !== 'pending') {
-      throw Object.assign(new Error(`Invitation is already ${invitation.status}.`), { statusCode: 409 });
-    }
-
-    if (invitation.expiresAt.getTime() < Date.now()) {
-      await tx
-        .update(teamInvitations)
-        .set({ status: 'expired', updatedAt: new Date() })
-        .where(eq(teamInvitations.id, invitationId));
+    if (invitation.status === 'expired' || invitation.expiresAt.getTime() <= Date.now()) {
       throw Object.assign(new Error('Invitation has expired.'), { statusCode: 410 });
+    }
+    if (invitation.status !== 'pending') {
+      throw Object.assign(new Error('Invitation already resolved.'), { statusCode: 409 });
     }
 
     if (action === 'cancel') {
@@ -461,8 +494,8 @@ export async function respondToInvitation(
       return updated;
     }
 
-    // Lock team row conceptually via transactional capacity check
-    const [team] = await tx.select().from(teams).where(eq(teams.id, invitation.teamId)).limit(1);
+    // Serialize acceptances before counting remaining places.
+    const [team] = await tx.select().from(teams).where(eq(teams.id, invitation.teamId)).for('update');
     if (!team) throw Object.assign(new Error('Team no longer exists.'), { statusCode: 404 });
 
     const [{ count }] = await tx

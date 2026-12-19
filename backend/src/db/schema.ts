@@ -418,8 +418,9 @@ export const developerProfiles = pgTable('developer_profiles', {
   githubUsername: text('github_username'),
   githubUrl: text('github_url'),
   githubSummary: text('github_summary'),
-  isPublic: boolean('is_public').notNull().default(true),
-  openToMatching: boolean('open_to_matching').notNull().default(true),
+  eligibleHackathons: uuid('eligible_hackathons').array().notNull().default(sql`'{}'::uuid[]`),
+  isPublic: boolean('is_public').notNull().default(false),
+  openToMatching: boolean('open_to_matching').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

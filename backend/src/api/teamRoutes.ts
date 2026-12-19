@@ -4,6 +4,8 @@ import { getAuthUser, hashPassword, signAuthToken, verifyPassword } from '../tea
 import { analyzeGitHubProfile, GitHubIntegrationError } from '../teams/githubService';
 import { scoreCompatibility } from '../teams/matchingEngine';
 import {
+  confirmEligibility,
+  needsConfirmation,
   createTeamWithOwner,
   createUserAccount,
   findUserByEmail,
@@ -32,11 +34,15 @@ function getErrorStatus(error: unknown): number {
   if (error && typeof error === 'object' && 'statusCode' in error && typeof (error as { statusCode: unknown }).statusCode === 'number') {
     return (error as { statusCode: number }).statusCode;
   }
+  if (error instanceof SyntaxError) return 400;
+  if (error instanceof Error && (error.cause as { code?: string })?.code === '23505') return 409;
   return 500;
 }
 
 function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
+  if (error instanceof Error && 'statusCode' in error) return error.message;
+  if (getErrorStatus(error) === 409) return 'This record already exists.';
+  if (error instanceof SyntaxError) return 'Invalid request body.';
   return 'Unexpected server error.';
 }
 
@@ -50,6 +56,12 @@ export async function handleTeamRoute(
 ): Promise<boolean> {
   const path = url.pathname;
   const method = req.method ?? 'GET';
+
+  if (/^\/api\/(auth|teams|matching|profiles|invitations)(?:\/|$)/.test(path) &&
+      process.env.NODE_ENV === 'production' && (process.env.TEAM_AUTH_SECRET?.length ?? 0) < 16) {
+    sendJson(res, 503, { error: 'Team authentication is unavailable.' }, origin);
+    return true;
+  }
 
   // --- Auth Routes ---
   if (path === '/api/auth/register' && method === 'POST') {
@@ -78,11 +90,11 @@ export async function handleTeamRoute(
         return true;
       }
 
-      const user = await createUserAccount(email, hashPassword(password), displayName);
+      const user = await createUserAccount(email, await hashPassword(password), displayName);
       const token = signAuthToken(user.id, user.email);
       sendJson(res, 201, { token, user }, origin);
     } catch (error) {
-      sendJson(res, 400, { error: getErrorMessage(error) }, origin);
+      sendJson(res, getErrorStatus(error), { error: getErrorMessage(error) }, origin);
     }
     return true;
   }
@@ -99,7 +111,7 @@ export async function handleTeamRoute(
       }
 
       const user = await findUserByEmail(email);
-      if (!user || !verifyPassword(password, user.passwordHash)) {
+      if (!user || !(await verifyPassword(password, user.passwordHash))) {
         sendJson(res, 401, { error: 'Invalid email or password.' }, origin);
         return true;
       }
@@ -115,7 +127,7 @@ export async function handleTeamRoute(
         },
       }, origin);
     } catch (error) {
-      sendJson(res, 400, { error: getErrorMessage(error) }, origin);
+      sendJson(res, getErrorStatus(error), { error: getErrorMessage(error) }, origin);
     }
     return true;
   }
@@ -166,7 +178,7 @@ export async function handleTeamRoute(
       const saved = await upsertProfile(auth.userId, data);
       sendJson(res, 200, { profile: toPublicProfile(saved) }, origin);
     } catch (error) {
-      sendJson(res, 400, { error: getErrorMessage(error) }, origin);
+      sendJson(res, getErrorStatus(error), { error: getErrorMessage(error) }, origin);
     }
     return true;
   }
@@ -208,6 +220,22 @@ export async function handleTeamRoute(
     return true;
   }
 
+  if (path === '/api/matching/eligibility' && method === 'POST') {
+    const auth = getAuthUser(req);
+    if (!auth) {
+      sendJson(res, 401, { error: 'Authentication required.' }, origin);
+      return true;
+    }
+    const event = await getHackathonByIdOrSlug(url.searchParams.get('hackathon')?.trim() ?? '');
+    if (!event) {
+      sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
+      return true;
+    }
+    await confirmEligibility(auth.userId, event.id);
+    sendJson(res, 200, { confirmed: true }, origin);
+    return true;
+  }
+
   // --- Matching Routes ---
   if (path === '/api/matching/recommendations' && method === 'GET') {
     const auth = getAuthUser(req);
@@ -226,7 +254,7 @@ export async function handleTeamRoute(
     const roleFilter = url.searchParams.get('role')?.trim().toLowerCase();
     const experienceFilter = url.searchParams.get('experience')?.trim().toLowerCase();
     const availabilityFilter = url.searchParams.get('availability')?.trim().toLowerCase();
-    const requiredSkillsParam = url.searchParams.get('requiredSkills')?.split(',').map((s) => s.trim()).filter(Boolean) ?? [];
+    const requiredSkillsParam = sanitizeStringArray(url.searchParams.get('requiredSkills')?.split(','), 25, 50);
 
     let hackathon = null;
     if (hackathonParam) {
@@ -237,7 +265,7 @@ export async function handleTeamRoute(
       }
     }
 
-    const candidates = await listEligibleCandidates(auth.userId, hackathon?.id);
+    const candidates = await listEligibleCandidates(auth.userId, hackathon);
     const filtered = candidates.filter((c) => {
       if (skillFilter) {
         const allSkills = [...c.languages, ...c.frameworks, ...c.databases, ...c.tools].map((s) => s.toLowerCase());
@@ -263,7 +291,7 @@ export async function handleTeamRoute(
       .slice(0, 30);
 
     sendJson(res, 200, {
-      hackathon: hackathon ? { id: hackathon.id, slug: hackathon.slug, title: hackathon.title, themes: hackathon.themes, mode: hackathon.mode } : null,
+      hackathon: hackathon ? { id: hackathon.id, slug: hackathon.slug, title: hackathon.title, themes: hackathon.themes, mode: hackathon.mode, eligibility: hackathon.eligibility, needsConfirmation: needsConfirmation(hackathon) && !myProfileRow.eligibleHackathons.includes(hackathon.id) } : null,
       recommendations,
     }, origin);
     return true;
@@ -337,12 +365,16 @@ export async function handleTeamRoute(
       let hackathon = null;
       if (hackathonRef) {
         hackathon = await getHackathonByIdOrSlug(hackathonRef);
+        if (!hackathon) {
+          sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
+          return true;
+        }
       }
-      const targetSize = Math.max(2, Math.min(6, Number(body.targetSize ?? 4) || 4));
+      const targetSize = Math.max(2, Math.min(10, Math.round(Number(body.targetSize) || 4)));
       const requiredRoles = sanitizeStringArray(body.requiredRoles, 10, 50);
       const requiredSkills = sanitizeStringArray(body.requiredSkills, 25, 50);
 
-      const candidates = await listEligibleCandidates(auth.userId, hackathon?.id);
+      const candidates = await listEligibleCandidates(auth.userId, hackathon);
       const suggestions = suggestBalancedTeams(toPublicProfile(myProfileRow), candidates, {
         targetSize,
         requiredRoles,
@@ -356,7 +388,7 @@ export async function handleTeamRoute(
       });
       sendJson(res, 200, { suggestions }, origin);
     } catch (error) {
-      sendJson(res, 400, { error: getErrorMessage(error) }, origin);
+      sendJson(res, getErrorStatus(error), { error: getErrorMessage(error) }, origin);
     }
     return true;
   }
@@ -373,7 +405,7 @@ export async function handleTeamRoute(
       sendJson(res, 400, { error: 'Invalid team ID.' }, origin);
       return true;
     }
-    const details = await getTeamDetails(teamId);
+    const details = await getTeamDetails(teamId, auth.userId);
     if (!details) {
       sendJson(res, 404, { error: 'Team not found.' }, origin);
       return true;
@@ -400,7 +432,7 @@ export async function handleTeamRoute(
       sendJson(res, 400, { error: 'Invalid team ID.' }, origin);
       return true;
     }
-    const details = await getTeamDetails(teamId);
+    const details = await getTeamDetails(teamId, auth.userId);
     if (!details) {
       sendJson(res, 404, { error: 'Team not found.' }, origin);
       return true;
