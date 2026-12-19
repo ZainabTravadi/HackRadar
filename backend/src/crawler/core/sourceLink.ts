@@ -37,7 +37,7 @@ export function resolveSourceLink(href: string | undefined, options: SourceLinkO
   // normalize it off both sides before comparing.
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   const domain = options.domain.trim().toLowerCase().replace(/\.$/, '');
-  if (!domain) {
+  if (!domain || /^\.+$/.test(domain)) {
     return null;
   }
   if (host !== domain && !host.endsWith(`.${domain}`)) {

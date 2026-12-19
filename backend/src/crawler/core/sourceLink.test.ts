@@ -66,5 +66,11 @@ test('resolveSourceLink treats a trailing-dot host as the same domain', () => {
   // Normalizing the dot must not widen the match to lookalike hosts.
   assert.equal(resolveSourceLink('https://dorahacks.io.evil.com./hackathon/a', DORAHACKS), null);
   assert.equal(resolveSourceLink('https://notdorahacks.io./hackathon/a', DORAHACKS), null);
-  assert.equal(resolveSourceLink('https://dorahacks.io/hackathon/a', { ...DORAHACKS, domain: ' .' }), null);
+  for (const domain of ['.', ' . ', '..', '...']) {
+    assert.equal(
+      resolveSourceLink('https://dorahacks.io/hackathon/a', { ...DORAHACKS, domain }),
+      null,
+      `${domain} should be rejected as a configured domain`,
+    );
+  }
 });
