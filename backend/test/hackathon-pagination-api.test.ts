@@ -1,3 +1,4 @@
+import { computeHackathonStatus } from '../src/pipeline/status';
 import { mockListQuery } from './helpers/mockListQuery';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -77,11 +78,22 @@ async function run() {
   });
 
   const fakeDb = {
-    select: () => ({
+    select: (projection?: Record<string, unknown>) => ({
       from: () => ({
         then: (resolve: (items: Hackathon[]) => void) => resolve([...rows]),
         where: (condition: Parameters<PgDialect['sqlToQuery']>[0]) => {
           const query = new PgDialect().sqlToQuery(condition);
+          if (projection) {
+            assert.deepEqual(Object.keys(projection).sort(), ['countryCode', 'source', 'themes']);
+            assert.match(query.sql, /case/i);
+            assert.match(query.sql, /<> 'ended'/);
+            return Promise.resolve(rows.filter(row => computeHackathonStatus({
+              registrationDeadline: row.registrationDeadline,
+              submissionDeadline: row.submissionDeadline,
+              startDate: row.startDate,
+              eventEndDate: row.endDate,
+            }) !== 'ended').map(({ themes, countryCode, source }) => ({ themes, countryCode, source })));
+          }
           return {
             orderBy: (...orders: Parameters<PgDialect['sqlToQuery']>[0][]) => mockListQuery(rows, query, orders),
             limit: async (count: number) => rows.filter((row) => row.slug === query.params[0]).slice(0, count),
