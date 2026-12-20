@@ -548,17 +548,17 @@ export abstract class BaseAdapter implements SourceAdapter {
     this.normalizedItems = [];
     for (const item of this.parsedItems) {
       signal?.throwIfAborted();
-      const isDuplicate = await this.deduplicator.isDuplicate(this.id, item.sourceId, item.sourceUrl);
-      if (isDuplicate) {
-        continue;
-      }
-
       const validationIssues = this.validator.validate(item);
       if (validationIssues.length > 0) {
         continue;
       }
 
-      this.normalizedItems.push(normalize(item));
+      const normalized = normalize(item);
+      if (await this.deduplicator.isDuplicate(normalized)) {
+        continue;
+      }
+
+      this.normalizedItems.push(normalized);
     }
 
     return this.normalizedItems;
