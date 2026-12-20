@@ -1,6 +1,7 @@
 import { db } from '../db';
 import { hackathons, type Hackathon as DbHackathon } from '../db/schema';
 import { computeHackathonStatus, hackathonStatusSql } from '../pipeline/status';
+import { escapeLikePattern } from '../utils/escapeLikePattern';
 import { parseHackathonSort } from '../utils/hackathonSorting';
 import { and, eq, sql } from 'drizzle-orm';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -115,10 +116,6 @@ function normalizeStatusFilter(status: string | null): DbHackathon['status'] | n
   if (!normalized) throw new Error(`Invalid status parameter: ${status}`);
 
   return normalized;
-}
-
-function escapeLikePattern(value: string): string {
-  return value.replace(/[\\%_]/g, '\\$&');
 }
 
 // Server-side filter builder: builds a WHERE expression using parameterized values
