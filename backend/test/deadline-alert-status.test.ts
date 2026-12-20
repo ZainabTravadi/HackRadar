@@ -61,3 +61,17 @@ test('deadline alert lifecycle follows date changes and treats missing dates as 
     'upcoming',
   );
 });
+
+test('alert LIKE filters escape literal wildcards and preserve parameter slots', async () => {
+  const { escapeLikePattern } = await import('../src/utils/escapeLikePattern');
+  assert.equal(escapeLikePattern('A%B_C\\D'), 'A\\%B\\_C\\\\D');
+  assert.equal(escapeLikePattern('ordinary'), 'ordinary');
+  assert.equal(escapeLikePattern('all'), 'all');
+  assert.equal(escapeLikePattern(''), '');
+  const source = readFileSync(resolve(__dirname, '../src/services/deadlineAlerts.ts'), 'utf8');
+  for (const [slot, count] of [[4, 4], [5, 1], [6, 2]]) {
+    const predicate = "ILIKE '%' || $" + slot + " || '%' ESCAPE '\\\\'";
+    assert.equal(source.split(predicate).length - 1, count);
+  }
+  assert.match(source, /escapeLikePattern\(f\.query \|\| ''\),\s*escapeLikePattern\(f\.theme \|\| 'all'\),\s*escapeLikePattern\(f\.country \|\| 'all'\),\s*statusFilter,/);
+});
