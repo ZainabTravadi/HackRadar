@@ -276,20 +276,22 @@ export async function getTeamDetails(teamId: string, viewerId: string) {
     .innerJoin(developerProfiles, eq(teamMembers.userId, developerProfiles.userId))
     .where(eq(teamMembers.teamId, teamId));
 
-  const pendingInvitations = await db
-    .select({
-      id: teamInvitations.id,
-      recipientId: teamInvitations.recipientId,
-      message: teamInvitations.message,
-      status: teamInvitations.status,
-      expiresAt: teamInvitations.expiresAt,
-      createdAt: teamInvitations.createdAt,
-      recipientName: developerProfiles.displayName,
-    })
-    .from(teamInvitations)
-    .leftJoin(developerProfiles, eq(teamInvitations.recipientId, developerProfiles.userId))
-    .where(and(eq(teamInvitations.teamId, teamId), eq(teamInvitations.status, 'pending'), gt(teamInvitations.expiresAt, new Date())))
-    .orderBy(desc(teamInvitations.createdAt));
+  const pendingInvitations = team.ownerId === viewerId
+    ? await db
+      .select({
+        id: teamInvitations.id,
+        recipientId: teamInvitations.recipientId,
+        message: teamInvitations.message,
+        status: teamInvitations.status,
+        expiresAt: teamInvitations.expiresAt,
+        createdAt: teamInvitations.createdAt,
+        recipientName: developerProfiles.displayName,
+      })
+      .from(teamInvitations)
+      .leftJoin(developerProfiles, eq(teamInvitations.recipientId, developerProfiles.userId))
+      .where(and(eq(teamInvitations.teamId, teamId), eq(teamInvitations.status, 'pending'), gt(teamInvitations.expiresAt, new Date())))
+      .orderBy(desc(teamInvitations.createdAt))
+    : [];
 
   const hackathon = await getHackathonByIdOrSlug(team.hackathonId);
 
