@@ -59,7 +59,7 @@ async function run() {
   let slugQueries = 0;
   let failSlugQuery = false;
   const slugLimits: number[] = [];
-  const fakeDb = { select: () => ({ from: () => ({
+  const fakeDb = { select: (projection?: Record<string, unknown>) => ({ from: () => ({
     then: (resolve: (items: Hackathon[]) => void) => {
       fullTableReads += 1;
       resolve([...rows]);
@@ -67,6 +67,21 @@ async function run() {
     where: (condition: Parameters<PgDialect['sqlToQuery']>[0]) => {
       const query = dialect.sqlToQuery(condition);
       const execute = async () => {
+        if (projection) {
+          assert.deepEqual(Object.keys(projection).sort(), ['countryCode', 'source', 'themes']);
+          assert.match(query.sql, /case/i);
+          const requested = query.params.find(p => ['open', 'ended', 'upcoming', 'closing_soon'].includes(String(p)));
+          if (!requested) assert.match(query.sql, /<> 'ended'/);
+          const mode = query.params.find(p => ['online', 'hybrid', 'in_person', 'unknown'].includes(String(p)));
+          const platform = query.params.find(p => ['devpost', 'meetup'].includes(String(p)));
+          const likes = query.params.filter(p => typeof p === 'string' && p.startsWith('%'));
+          return rows.filter(item => {
+            const status = computeHackathonStatus({ registrationDeadline: item.registrationDeadline, submissionDeadline: item.submissionDeadline, startDate: item.startDate, eventEndDate: item.endDate });
+            return (requested ? status === requested : status !== 'ended') &&
+              (!mode || item.mode === mode) && (!platform || item.source === platform) &&
+              likes.every(p => [item.title, item.countryCode, item.location, ...item.themes].some(v => v?.toLowerCase().includes(String(p).slice(1, -1).toLowerCase())));
+          }).map(({ themes, countryCode, source }) => ({ themes, countryCode, source }));
+        }
         if (query.sql.includes('"slug"') && query.params.length === 1) {
           assert.equal(query.sql, '"hackathons"."slug" = $1');
           slugQueries += 1;
@@ -82,7 +97,7 @@ async function run() {
       };
       return {
         orderBy: (...orders: Parameters<PgDialect['sqlToQuery']>[0][]) => mockListQuery(rows, query, orders),
-        then: (resolve: (items: Hackathon[]) => void, reject?: (err: unknown) => void) =>
+        then: (resolve: (items: unknown[]) => void, reject?: (err: unknown) => void) =>
           execute().then(resolve, reject),
         limit: async (count: number) => {
           if (query.sql.includes('"slug"')) slugLimits.push(count);
@@ -234,6 +249,19 @@ async function run() {
     assert.deepEqual(options.body.themes, ['RegClosed', 'SubClosed']);
     options = await request('/api/hackathons/options?status=ended');
     assert.deepEqual(options.body.themes, ['EndedOnly']);
+    registrationClosed.countryCode = 'IN';
+    registrationClosed.themes = ['Zulu', 'RegClosed', 'Alpha', 'Alpha', ''];
+    submissionClosed.countryCode = 'IN';
+    options = await request('/api/hackathons/options?mode=online&status=open&q=past-registration&country=IN&theme=Alpha&platform=meetup');
+    assert.equal(options.code, 200);
+    assert.deepEqual(options.body, { themes: ['Alpha', 'RegClosed', 'Zulu'], countries: ['IN'], platforms: ['Meetup'] });
+    options = await request('/api/hackathons/options?status=all');
+    assert.deepEqual(options.body.themes, ['Alpha', 'RegClosed', 'SubClosed', 'Zulu']);
+    assert.deepEqual(options.body.countries, ['IN', 'US']);
+    assert.deepEqual(options.body.platforms, ['Devpost', 'Meetup']);
+    for (const query of ['status=bad', 'mode=bad', 'platform=bad', 'status=constructor']) {
+      assert.equal((await request('/api/hackathons/options?' + query)).code, 400);
+    }
   } finally { await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve())); }
 
   // Lifecycle boundaries: only a past event end date ends an event, including offset dates.

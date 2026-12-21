@@ -92,10 +92,6 @@ function getStatus(row: DbHackathon, now?: Date): 'open' | 'closing-soon' | 'end
   }, now).replace('_', '-') as 'open' | 'closing-soon' | 'ended' | 'upcoming';
 }
 
-async function getHackathons(): Promise<DbHackathon[]> {
-  return db.select().from(hackathons);
-}
-
 function normalizeStatusFilter(status: string | null): DbHackathon['status'] | null {
   const value = status?.toLowerCase().trim();
   if (!value || value === 'all') return null;
@@ -206,15 +202,20 @@ export async function handleHackathonRoute(req: IncomingMessage, res: ServerResp
       return true;
     }
 
-    const rows: DbHackathon[] = where
-      ? await db.select().from(hackathons).where(where)
-      : await getHackathons();
-    const matchingRows = rows.filter((row) => {
-      const status = getStatus(row);
-      if (requestedStatus && status.replace('-', '_') !== requestedStatus) return false;
-      if (status === 'ended' && requestedStatus !== 'ended') return false;
-      return true;
-    });
+    const computedStatus = hackathonStatusSql({
+      registrationDeadline: hackathons.registrationDeadline,
+      submissionDeadline: hackathons.submissionDeadline,
+      startDate: hackathons.startDate,
+      endDate: hackathons.endDate,
+    }, new Date());
+    const statusCondition = requestedStatus
+      ? sql`${computedStatus} = ${requestedStatus}`
+      : sql`${computedStatus} <> 'ended'`;
+    const matchingRows = await db.select({
+      themes: hackathons.themes,
+      countryCode: hackathons.countryCode,
+      source: hackathons.source,
+    }).from(hackathons).where(and(where ?? undefined, statusCondition));
 
     const themes = new Set<string>();
     const countries = new Set<string>();
