@@ -276,6 +276,11 @@ export async function getTeamDetails(teamId: string, viewerId: string) {
     .innerJoin(developerProfiles, eq(teamMembers.userId, developerProfiles.userId))
     .where(eq(teamMembers.teamId, teamId));
 
+  const isOwner = team.ownerId === viewerId;
+  const invitationVisibilityFilter = isOwner
+    ? undefined
+    : or(eq(teamInvitations.senderId, viewerId), eq(teamInvitations.recipientId, viewerId));
+
   const pendingInvitations = await db
     .select({
       id: teamInvitations.id,
@@ -288,7 +293,14 @@ export async function getTeamDetails(teamId: string, viewerId: string) {
     })
     .from(teamInvitations)
     .leftJoin(developerProfiles, eq(teamInvitations.recipientId, developerProfiles.userId))
-    .where(and(eq(teamInvitations.teamId, teamId), eq(teamInvitations.status, 'pending'), gt(teamInvitations.expiresAt, new Date())))
+    .where(
+      and(
+        eq(teamInvitations.teamId, teamId),
+        eq(teamInvitations.status, 'pending'),
+        gt(teamInvitations.expiresAt, new Date()),
+        invitationVisibilityFilter
+      )
+    )
     .orderBy(desc(teamInvitations.createdAt));
 
   const hackathon = await getHackathonByIdOrSlug(team.hackathonId);
