@@ -66,3 +66,4 @@ import '../src/crawler/adapters/lablab/parser.test';
 import '../src/crawler/adapters/lablab/adapter.test';
 import '../src/crawler/adapters/luma.test';
 import './team-compatibility.test';
+import './team-detail-invitations-api.test';
