@@ -132,6 +132,14 @@ export function needsConfirmation(event: EventInfo) {
   return ['student_only', 'regional', 'invite_only'].includes(event.eligibility);
 }
 
+export async function assertRequesterEligibleForEvent(userId: string, event: EventInfo) {
+  if (!needsConfirmation(event)) return;
+  const profile = await getProfileByUserId(userId);
+  if (!profile?.eligibleHackathons?.includes(event.id)) {
+    throw Object.assign(new Error('Confirm your eligibility for this hackathon before continuing.'), { statusCode: 403 });
+  }
+}
+
 export async function confirmEligibility(userId: string, eventId: string) {
   await db.update(developerProfiles)
     .set({ eligibleHackathons: sql`array_append(${developerProfiles.eligibleHackathons}, ${eventId}::uuid)` })
@@ -346,11 +354,20 @@ export async function sendTeamInvitation(input: {
 
   const recipient = await getProfileByUserId(input.recipientId);
   const event = await getHackathonByIdOrSlug(team.hackathonId);
+  if (!event) {
+    throw Object.assign(new Error('Hackathon not found.'), { statusCode: 404 });
+  }
+  if (needsConfirmation(event)) {
+    const sender = await getProfileByUserId(input.senderId);
+    if (!sender?.eligibleHackathons?.includes(event.id)) {
+      throw Object.assign(new Error('Confirm your eligibility for this hackathon before inviting teammates.'), { statusCode: 403 });
+    }
+  }
   const [block] = await db.select().from(blockedUsers).where(or(
     and(eq(blockedUsers.blockerId, input.senderId), eq(blockedUsers.blockedId, input.recipientId)),
     and(eq(blockedUsers.blockerId, input.recipientId), eq(blockedUsers.blockedId, input.senderId))
   ));
-  if (!recipient?.isPublic || !recipient.openToMatching || block || !event ||
+  if (!recipient?.isPublic || !recipient.openToMatching || block ||
       (needsConfirmation(event) && !recipient.eligibleHackathons.includes(event.id))) {
     throw Object.assign(new Error('Developer unavailable for invitations.'), { statusCode: 403 });
   }

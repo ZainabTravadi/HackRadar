@@ -4,6 +4,7 @@ import { getAuthUser, hashPassword, signAuthToken, verifyPassword } from '../tea
 import { analyzeGitHubProfile, GitHubIntegrationError } from '../teams/githubService';
 import { scoreCompatibility } from '../teams/matchingEngine';
 import {
+  assertRequesterEligibleForEvent,
   confirmEligibility,
   needsConfirmation,
   createTeamWithOwner,
@@ -263,6 +264,21 @@ export async function handleTeamRoute(
         sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
         return true;
       }
+      if (needsConfirmation(hackathon) && !myProfileRow.eligibleHackathons.includes(hackathon.id)) {
+        sendJson(res, 200, {
+          hackathon: {
+            id: hackathon.id,
+            slug: hackathon.slug,
+            title: hackathon.title,
+            themes: hackathon.themes,
+            mode: hackathon.mode,
+            eligibility: hackathon.eligibility,
+            needsConfirmation: true,
+          },
+          recommendations: [],
+        }, origin);
+        return true;
+      }
     }
 
     const candidates = await listEligibleCandidates(auth.userId, hackathon);
@@ -328,6 +344,7 @@ export async function handleTeamRoute(
         sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
         return true;
       }
+      await assertRequesterEligibleForEvent(auth.userId, hackathon);
       const targetSizeRaw = Number(body.targetSize ?? 4);
       const targetSize = Number.isFinite(targetSizeRaw) ? Math.max(2, Math.min(10, Math.round(targetSizeRaw))) : 4;
 
@@ -369,6 +386,7 @@ export async function handleTeamRoute(
           sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
           return true;
         }
+        await assertRequesterEligibleForEvent(auth.userId, hackathon);
       }
       const targetSize = Math.max(2, Math.min(10, Math.round(Number(body.targetSize) || 4)));
       const requiredRoles = sanitizeStringArray(body.requiredRoles, 10, 50);
