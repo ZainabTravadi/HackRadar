@@ -6,7 +6,13 @@ import type { AddressInfo } from 'node:net';
 if (!process.env.HACKRADAR_CRAWLER_METRICS_TEST_CHILD) {
   execFileSync(process.execPath, ['-r', 'ts-node/register', __filename], {
     stdio: 'inherit',
-    env: { ...process.env, HACKRADAR_CRAWLER_METRICS_TEST_CHILD: '1', PORT: '0', LOCAL_SCHEDULER: 'false' },
+    env: {
+      ...process.env,
+      HACKRADAR_CRAWLER_METRICS_TEST_CHILD: '1',
+      HACKRADAR_INTERNAL_SECRET: 'crawler-metrics-test-secret',
+      PORT: '0',
+      LOCAL_SCHEDULER: 'false',
+    },
   });
 } else {
   void run().catch((error) => {
@@ -131,9 +137,10 @@ async function run() {
 
   try {
     const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const authHeaders = { authorization: 'Bearer crawler-metrics-test-secret' };
 
     // 1. Default cap bounds raw rows to 100 while aggregating all 150 rows.
-    const defaultRes = await fetch(`${baseUrl}/crawler/metrics`);
+    const defaultRes = await fetch(`${baseUrl}/crawler/metrics`, { headers: authHeaders });
     assert.equal(defaultRes.status, 200);
     const defaultBody = (await defaultRes.json()) as {
       periodHours: number;
@@ -160,7 +167,7 @@ async function run() {
     assert.deepEqual(defaultBody.raw.map((row) => row.id), rows.slice(0, 100).map((row) => row.id));
 
     // 2. Subsequent page via limit & offset preserves stable order without overlap/gaps and keeps full aggregation.
-    const page2Res = await fetch(`${baseUrl}/crawler/metrics?limit=100&offset=100`);
+    const page2Res = await fetch(`${baseUrl}/crawler/metrics?limit=100&offset=100`, { headers: authHeaders });
     assert.equal(page2Res.status, 200);
     const page2Body = (await page2Res.json()) as typeof defaultBody;
     assert.equal(page2Body.raw.length, 50);
@@ -178,11 +185,11 @@ async function run() {
     assert.deepEqual(page2Body.raw.map((row) => row.id), rows.slice(100).map((row) => row.id));
 
     // 3. Maximum 30-day (720h) window is accepted; >720h and invalid limit/offset are rejected with 400.
-    const maxHoursRes = await fetch(`${baseUrl}/crawler/metrics?hours=720&limit=500`);
+    const maxHoursRes = await fetch(`${baseUrl}/crawler/metrics?hours=720&limit=500`, { headers: authHeaders });
     assert.equal(maxHoursRes.status, 200);
-    const maxOffsetRes = await fetch(`${baseUrl}/crawler/metrics?limit=500&offset=100000`);
+    const maxOffsetRes = await fetch(`${baseUrl}/crawler/metrics?limit=500&offset=100000`, { headers: authHeaders });
     assert.equal(maxOffsetRes.status, 200);
-    const firstItemRes = await fetch(`${baseUrl}/crawler/metrics?limit=1&offset=0`);
+    const firstItemRes = await fetch(`${baseUrl}/crawler/metrics?limit=1&offset=0`, { headers: authHeaders });
     assert.equal(firstItemRes.status, 200);
 
     for (const badQuery of [
@@ -195,7 +202,7 @@ async function run() {
       'offset=100001',
       'offset=abc',
     ]) {
-      const badRes = await fetch(`${baseUrl}/crawler/metrics?${badQuery}`);
+      const badRes = await fetch(`${baseUrl}/crawler/metrics?${badQuery}`, { headers: authHeaders });
       assert.equal(badRes.status, 400, `Expected 400 for ${badQuery}`);
     }
 

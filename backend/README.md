@@ -56,8 +56,10 @@ The crawler bootstrap in `src/index.ts` is intentionally disabled by default in 
 
 ## Health check
 
-- `GET /health` — process liveness.
-- `GET /health/ready` — PostgreSQL readiness.
+- `GET /health` — process liveness. Public; no authentication required.
+- `GET /health/ready` — PostgreSQL readiness. Public; no authentication required.
+
+Crawler operational endpoints (`GET /crawler/status`, `/crawler/history`, `/crawler/metrics`, `/crawler/queue`, `/crawler/cache`) require `Authorization: Bearer <HACKRADAR_INTERNAL_SECRET>`.
 
 ## Environment
 
@@ -92,7 +94,7 @@ Required for cross-origin browser access from the frontend:
 - `FRONTEND_URL`
 - `FRONTEND_ALLOWED_ORIGINS` (optional comma-separated exact origins, for example approved Vercel preview origins)
 
-Required for internal crawler and Fellowship automation:
+Required for internal crawler, crawler operational monitoring, and Fellowship automation:
 
 - `HACKRADAR_INTERNAL_SECRET`
 
