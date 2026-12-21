@@ -51,6 +51,7 @@ import './cache-refresh-status.test';
 import '../src/crawler/adapters/taikai/adapter.test';
 import './eligibility.test';
 import './route-groups-api.test';
+import './crawler-ops-auth.test';
 import './participant-count-validation.test';
 import '../src/crawler/core/sourceLink.test';
 import '../src/crawler/core/imageUrl.test';

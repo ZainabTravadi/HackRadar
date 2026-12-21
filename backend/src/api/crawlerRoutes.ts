@@ -17,7 +17,14 @@ import {
 
 type SendJson = (res: ServerResponse, statusCode: number, body: unknown, origin?: string | null) => void;
 
-export async function handleCrawlerRoute(req: IncomingMessage, res: ServerResponse, url: URL, origin: string | undefined, sendJson: SendJson): Promise<boolean> {
+export async function handleCrawlerRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  origin: string | undefined,
+  sendJson: SendJson,
+  checkInternalAuth: (req: IncomingMessage) => boolean,
+): Promise<boolean> {
   if (url.pathname === '/crawler/status' && req.method === 'GET') {
     const { productionScheduler } = await import('../crawler/core/productionScheduler');
     const health = await productionScheduler.getHealthStatus();
@@ -26,6 +33,7 @@ export async function handleCrawlerRoute(req: IncomingMessage, res: ServerRespon
   }
 
   if (url.pathname === '/crawler/history' && req.method === 'GET') {
+    if (!checkInternalAuth(req)) { sendJson(res, 401, { error: 'Unauthorized' }, origin); return true; }
     let limit: number;
     try {
       limit = parsePositiveBoundedNumber(url.searchParams.get('limit'), 'limit', CRAWLER_HISTORY_DEFAULT_LIMIT, CRAWLER_HISTORY_MAX_LIMIT, true);
@@ -40,6 +48,7 @@ export async function handleCrawlerRoute(req: IncomingMessage, res: ServerRespon
   }
 
   if (url.pathname === '/crawler/metrics' && req.method === 'GET') {
+    if (!checkInternalAuth(req)) { sendJson(res, 401, { error: 'Unauthorized' }, origin); return true; }
     let hours: number;
     let limit: number;
     let offset: number;
@@ -117,6 +126,7 @@ export async function handleCrawlerRoute(req: IncomingMessage, res: ServerRespon
   }
 
   if (url.pathname === '/crawler/queue' && req.method === 'GET') {
+    if (!checkInternalAuth(req)) { sendJson(res, 401, { error: 'Unauthorized' }, origin); return true; }
     const stats = await crawlQueueService.getQueueStats();
     const pending = await crawlQueueService.getDueJobs(50);
     const retry = await db.select().from(crawlerMetrics).where(eq(crawlerMetrics.crawlType, 'retry')).orderBy(desc(crawlerMetrics.startedAt)).limit(50);
@@ -125,6 +135,7 @@ export async function handleCrawlerRoute(req: IncomingMessage, res: ServerRespon
   }
 
   if (url.pathname === '/crawler/cache' && req.method === 'GET') {
+    if (!checkInternalAuth(req)) { sendJson(res, 401, { error: 'Unauthorized' }, origin); return true; }
     const cache = await db.select().from(cacheRefreshStatus);
     sendJson(res, 200, cache, origin);
     return true;

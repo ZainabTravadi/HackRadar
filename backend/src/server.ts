@@ -170,7 +170,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;
 
-  if (await handleCrawlerRoute(req, res, url, origin, sendJson)) return;
+  if (await handleCrawlerRoute(req, res, url, origin, sendJson, checkInternalAuth)) return;
 
   if (await handleTeamRoute(req, res, url, origin, sendJson, parseBody)) return;
 
@@ -197,7 +197,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 server.listen(PORT, HOST, () => {
   console.info(`HackRadar API listening on http://${HOST}:${PORT}`);
   console.info(`Internal endpoints available at /internal/* (requires INTERNAL_SECRET)`);
-  console.info(`Health endpoints: /health, /crawler/status, /crawler/history, /crawler/metrics, /crawler/queue, /crawler/cache`);
+  console.info(`Health endpoints: /health, /crawler/status (public); /crawler/history, /crawler/metrics, /crawler/queue, /crawler/cache (internal auth)`);
 });
 
 let localSchedulerInterval: NodeJS.Timeout | null = null;
