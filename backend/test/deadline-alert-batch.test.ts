@@ -56,4 +56,25 @@ test('sends one alert per distinct upcoming milestone time', { skip: !connection
   assert.match(messages[3].text, /submission deadline and event end for Shared are approaching/);
   assert.deepEqual(await runDeadlineAlertBatch(now), { sent: 0, failed: 0, skipped: 5 });
   assert.equal(messages.length, 5);
+
+  // Exercise the actual PostgreSQL predicates, including lifecycle parameters.
+  await pool.query('DELETE FROM notification_deliveries');
+  await pool.query('DELETE FROM notification_subscriptions');
+  await pool.query('DELETE FROM hackathons');
+  for (const [literal, decoy] of [['A%B', 'AXXB'], ['A_B', 'AXB'], ['A\\B', 'AB'], ['ordinary', 'unrelated']]) {
+    for (const field of ['query', 'theme', 'country']) {
+      await pool.query('DELETE FROM notification_deliveries');
+      await pool.query('DELETE FROM notification_subscriptions');
+      await pool.query('DELETE FROM hackathons');
+      messages.length = 0;
+      await pool.query('INSERT INTO notification_subscriptions (email, verified_at, days_before, filters) VALUES ($1, now(), 3, $2::jsonb)',
+        ['alerts@example.test', JSON.stringify({ [field]: literal, status: 'Closing Soon' })]);
+      for (const [label, value] of [['literal', literal], ['decoy', decoy]]) {
+        await pool.query('INSERT INTO hackathons (title, description, themes, country_code, registration_deadline) VALUES ($1, $2, $3, $4, $5)',
+          [label, field === 'query' ? 'prefix ' + value + ' suffix' : '', field === 'theme' ? [value] : [], field === 'country' ? value : null, '2030-06-16Z']);
+      }
+      assert.deepEqual(await runDeadlineAlertBatch(now), { sent: 1, failed: 0, skipped: 0 }, field + ': ' + literal);
+      assert.equal(messages[0].subject, 'Registration deadline approaching: literal');
+    }
+  }
 });

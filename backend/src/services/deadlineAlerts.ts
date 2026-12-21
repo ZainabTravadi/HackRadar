@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { getPool } from '../db';
 import { hackathonStatusSql } from '../pipeline/status';
+import { escapeLikePattern } from '../utils/escapeLikePattern';
 import { sendSmtpMail } from './smtp';
 
 const pgDialect = new PgDialect();
@@ -286,9 +287,9 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
              AND d.deadline_at > $1
              AND d.deadline_at <= $1::timestamptz + ($2::text || ' days')::interval
              AND ($3::text IS NULL OR h.mode::text = $3)
-             AND ($4::text = '' OR $4::text = 'all' OR h.title ILIKE '%' || $4 || '%' OR h.description ILIKE '%' || $4 || '%' OR h.organizer_name ILIKE '%' || $4 || '%' OR array_to_string(h.themes, ' ') ILIKE '%' || $4 || '%')
-             AND ($5::text = 'all' OR $5::text = '' OR array_to_string(h.themes, ' ') ILIKE '%' || $5 || '%')
-             AND ($6::text = 'all' OR $6::text = '' OR h.country_code ILIKE '%' || $6 || '%' OR h.location ILIKE '%' || $6 || '%')
+             AND ($4::text = '' OR $4::text = 'all' OR h.title ILIKE '%' || $4 || '%' ESCAPE '\\' OR h.description ILIKE '%' || $4 || '%' ESCAPE '\\' OR h.organizer_name ILIKE '%' || $4 || '%' ESCAPE '\\' OR array_to_string(h.themes, ' ') ILIKE '%' || $4 || '%' ESCAPE '\\')
+             AND ($5::text = 'all' OR $5::text = '' OR array_to_string(h.themes, ' ') ILIKE '%' || $5 || '%' ESCAPE '\\')
+             AND ($6::text = 'all' OR $6::text = '' OR h.country_code ILIKE '%' || $6 || '%' ESCAPE '\\' OR h.location ILIKE '%' || $6 || '%' ESCAPE '\\')
              AND ($7::text IS NULL OR (${lifecycle.sql}) = $7)
              AND (
                $8::timestamptz IS NULL
@@ -301,9 +302,9 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
             now,
             sub.days_before,
             mode,
-            f.query || '',
-            f.theme || 'all',
-            f.country || 'all',
+            escapeLikePattern(f.query || ''),
+            escapeLikePattern(f.theme || 'all'),
+            escapeLikePattern(f.country || 'all'),
             statusFilter,
             cursor?.deadline_at ?? null,
             cursor?.id ?? null,
