@@ -248,8 +248,25 @@ export default function TeamFormation() {
     }
   };
 
+  const ensureHackathonEligibility = async () => {
+    if (!hackathonQuery.trim()) return true;
+    try {
+      const res = await teamApi.getRecommendations({ hackathon: hackathonQuery });
+      setEvent(res.hackathon);
+      if (res.hackathon?.needsConfirmation) {
+        toast.error('Confirm your eligibility in Find Teammates before creating or suggesting a team.');
+        return false;
+      }
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not verify hackathon eligibility.');
+      return false;
+    }
+  };
+
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!(await ensureHackathonEligibility())) return;
     try {
       const res = await teamApi.createTeam({
         name: newTeamName,
@@ -269,6 +286,7 @@ export default function TeamFormation() {
 
   const handleSuggestTeams = async () => {
     setSuggestions([]);
+    if (!(await ensureHackathonEligibility())) return;
     try {
       const res = await teamApi.suggestTeams({
         hackathonSlug: hackathonQuery,
@@ -404,7 +422,8 @@ export default function TeamFormation() {
                     } catch { toast.error('Could not confirm eligibility.'); }
                   }}>I meet this event's eligibility requirements</Button>}
                 </div>}
-                {searched && !recommendations.length && <p>No matching developers found. Try fewer filters.</p>}
+                {searched && event?.needsConfirmation && <p role="status">Confirm that you meet this event's eligibility requirements to view teammate recommendations.</p>}
+                {searched && !event?.needsConfirmation && !recommendations.length && <p>No matching developers found. Try fewer filters.</p>}
                 {recommendations.map((rec) => (
                   <Card key={rec.candidate.userId}>
                     <CardHeader>
