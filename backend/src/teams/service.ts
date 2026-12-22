@@ -126,18 +126,31 @@ export async function getHackathonByIdOrSlug(idOrSlug: string) {
   return row ?? null;
 }
 
-type EventInfo = NonNullable<Awaited<ReturnType<typeof getHackathonByIdOrSlug>>>;
+export type HackathonEventInfo = NonNullable<Awaited<ReturnType<typeof getHackathonByIdOrSlug>>>;
+type EventInfo = HackathonEventInfo;
 
 export function needsConfirmation(event: EventInfo) {
   return ['student_only', 'regional', 'invite_only'].includes(event.eligibility);
 }
 
+export function isRequesterEligibleForEvent(event: EventInfo, eligibleHackathons: string[] | null | undefined) {
+  return !needsConfirmation(event) || Boolean(eligibleHackathons?.includes(event.id));
+}
+
+export function assertEligibilityConfirmed(
+  event: EventInfo,
+  eligibleHackathons: string[] | null | undefined,
+  message = 'Confirm your eligibility for this hackathon before continuing.',
+) {
+  if (!isRequesterEligibleForEvent(event, eligibleHackathons)) {
+    throw Object.assign(new Error(message), { statusCode: 403 });
+  }
+}
+
 export async function assertRequesterEligibleForEvent(userId: string, event: EventInfo) {
   if (!needsConfirmation(event)) return;
   const profile = await getProfileByUserId(userId);
-  if (!profile?.eligibleHackathons?.includes(event.id)) {
-    throw Object.assign(new Error('Confirm your eligibility for this hackathon before continuing.'), { statusCode: 403 });
-  }
+  assertEligibilityConfirmed(event, profile?.eligibleHackathons);
 }
 
 export async function confirmEligibility(userId: string, eventId: string) {
@@ -359,9 +372,8 @@ export async function sendTeamInvitation(input: {
   }
   if (needsConfirmation(event)) {
     const sender = await getProfileByUserId(input.senderId);
-    if (!sender?.eligibleHackathons?.includes(event.id)) {
-      throw Object.assign(new Error('Confirm your eligibility for this hackathon before inviting teammates.'), { statusCode: 403 });
-    }
+    assertEligibilityConfirmed(event, sender?.eligibleHackathons,
+      'Confirm your eligibility for this hackathon before inviting teammates.');
   }
   const [block] = await db.select().from(blockedUsers).where(or(
     and(eq(blockedUsers.blockerId, input.senderId), eq(blockedUsers.blockedId, input.recipientId)),
