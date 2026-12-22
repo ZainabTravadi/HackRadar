@@ -31,12 +31,16 @@
   },
   "dependencies": {
     "axios": "^1.8.4",
-    "cheerio": "^1.0.0",
+    "cheerio": "^1.2.0",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.13.3",
     "playwright": "^1.59.1",
     "uuid": "^14.0.1"
+  },
+  "overrides": {
+    "parse5": "8.1.1",
+    "css-what": "8.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",

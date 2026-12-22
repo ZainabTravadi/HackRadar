@@ -6,6 +6,7 @@ import './fellowship.test';
 import './health-routes-schema.test';
 import './crawler-query-params.test';
 import './crawler-metrics-api.test';
+import './crawler-ops-auth-api.test';
 import './discovery-queue.test';
 import './queue-atomic-claim.test';
 import './queue-failed-transaction.test';

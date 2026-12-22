@@ -16,16 +16,41 @@ import {
 } from '../utils/crawlerQueryParams';
 
 type SendJson = (res: ServerResponse, statusCode: number, body: unknown, origin?: string | null) => void;
+type CheckInternalAuth = (req: IncomingMessage) => boolean;
 
-export async function handleCrawlerRoute(req: IncomingMessage, res: ServerResponse, url: URL, origin: string | undefined, sendJson: SendJson): Promise<boolean> {
-  if (url.pathname === '/crawler/status' && req.method === 'GET') {
+const CRAWLER_OPERATIONAL_PATHS = new Set([
+  '/crawler/status',
+  '/crawler/history',
+  '/crawler/metrics',
+  '/crawler/queue',
+  '/crawler/cache',
+]);
+
+export async function handleCrawlerRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  origin: string | undefined,
+  sendJson: SendJson,
+  checkInternalAuth: CheckInternalAuth,
+): Promise<boolean> {
+  if (!CRAWLER_OPERATIONAL_PATHS.has(url.pathname) || req.method !== 'GET') {
+    return false;
+  }
+
+  if (!checkInternalAuth(req)) {
+    sendJson(res, 401, { error: 'Unauthorized' }, origin);
+    return true;
+  }
+
+  if (url.pathname === '/crawler/status') {
     const { productionScheduler } = await import('../crawler/core/productionScheduler');
     const health = await productionScheduler.getHealthStatus();
     sendJson(res, 200, health, origin);
     return true;
   }
 
-  if (url.pathname === '/crawler/history' && req.method === 'GET') {
+  if (url.pathname === '/crawler/history') {
     let limit: number;
     try {
       limit = parsePositiveBoundedNumber(url.searchParams.get('limit'), 'limit', CRAWLER_HISTORY_DEFAULT_LIMIT, CRAWLER_HISTORY_MAX_LIMIT, true);
@@ -39,7 +64,7 @@ export async function handleCrawlerRoute(req: IncomingMessage, res: ServerRespon
     return true;
   }
 
-  if (url.pathname === '/crawler/metrics' && req.method === 'GET') {
+  if (url.pathname === '/crawler/metrics') {
     let hours: number;
     let limit: number;
     let offset: number;
@@ -116,7 +141,7 @@ export async function handleCrawlerRoute(req: IncomingMessage, res: ServerRespon
     return true;
   }
 
-  if (url.pathname === '/crawler/queue' && req.method === 'GET') {
+  if (url.pathname === '/crawler/queue') {
     const stats = await crawlQueueService.getQueueStats();
     const pending = await crawlQueueService.getDueJobs(50);
     const retry = await db.select().from(crawlerMetrics).where(eq(crawlerMetrics.crawlType, 'retry')).orderBy(desc(crawlerMetrics.startedAt)).limit(50);
@@ -124,7 +149,7 @@ export async function handleCrawlerRoute(req: IncomingMessage, res: ServerRespon
     return true;
   }
 
-  if (url.pathname === '/crawler/cache' && req.method === 'GET') {
+  if (url.pathname === '/crawler/cache') {
     const cache = await db.select().from(cacheRefreshStatus);
     sendJson(res, 200, cache, origin);
     return true;
