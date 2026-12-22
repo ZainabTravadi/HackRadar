@@ -540,6 +540,18 @@ async function assignIssue(issueNumber, assignee) {
   });
 }
 
+async function getIssue(issueNumber) {
+  return githubRequest("GET", `/repos/${GITHUB_REPOSITORY}/issues/${issueNumber}`);
+}
+
+function issueLabelNames(issue) {
+  return (issue.labels || []).map((label) => label.name || label);
+}
+
+function logAssignment(event, details) {
+  console.log(JSON.stringify({ automation: "issue-assignment", ...details, event }));
+}
+
 const KNOWN_AUTOMATION_ACCOUNTS = new Set([
   "copilot",
   "copilot-swe-agent",
@@ -623,54 +635,140 @@ async function handleIssueOpened(config, event, options = {}) {
   }
 }
 
-async function handleIssueClaim(config, event) {
-  const issue = event.issue;
-  const comment = event.comment;
-  if (!issue || !comment || issue.pull_request || isBotUser(comment.user)) {
+export async function handleIssueClaim(config, event) {
+  const eventIssue = event.issue;
+  const eventComment = event.comment;
+  if (!eventIssue || !eventComment || eventIssue.pull_request) {
     return;
   }
 
-  const text = String(comment.body || "").trim();
-  const isClaimCommand = /^\/claim$/i.test(text) || /^\/assign$/i.test(text);
-  if (!isClaimCommand) {
-    return;
-  }
+  const eventText = String(eventComment.body || "").trim();
+  const issueNumber = eventIssue.number;
+  logAssignment("workflow_trigger_received", { repository: GITHUB_REPOSITORY, issue_number: issueNumber, username: eventComment.user?.login || "unknown", comment_is_claim: /^\/(?:claim|assign)$/i.test(eventText) });
+  try {
+    const comments = await listIssueComments(issueNumber);
+    if (!comments.some((comment) => String(comment.id) === String(eventComment.id))) comments.push(eventComment);
+    const claims = comments
+      .filter((comment) => !isBotUser(comment.user) && /^\/(?:claim|assign)$/i.test(String(comment.body || "").trim()))
+      .filter((comment) => comment.id !== undefined && !Number.isNaN(Date.parse(comment.created_at || "")))
+      .sort((left, right) => {
+        const timeDifference = Date.parse(left.created_at) - Date.parse(right.created_at);
+        if (timeDifference) return timeDifference;
+        const leftId = String(left.id);
+        const rightId = String(right.id);
+        return /^\d+$/.test(leftId) && /^\d+$/.test(rightId)
+          ? (BigInt(leftId) < BigInt(rightId) ? -1 : BigInt(leftId) > BigInt(rightId) ? 1 : 0)
+          : leftId.localeCompare(rightId);
+      });
+    const completed = new Set(comments.flatMap((comment) => {
+      const markers = [...String(comment.body || "").matchAll(/<!-- hackradar-claim-result:(\d+):(?:success|rejected|failed) -->/g)];
+      return markers.map((match) => match[1]);
+    }));
+    const mark = async (claim, status, message) => {
+      const id = String(claim.id);
+      if (completed.has(id)) return;
+      const marker = `<!-- hackradar-claim-result:${id}:${status} -->`;
+      await addIssueComment(issueNumber, `${marker}\n@${claim.user.login} ${message}`);
+      completed.add(id);
+      comments.push({ body: marker, user: { login: "github-actions[bot]" } });
+      logAssignment(status === "success" ? "claimant_notified_success" : status === "failed" ? "claimant_notified_failure" : "claimant_notified_rejection", { repository: GITHUB_REPOSITORY, issue_number: issueNumber, username: claim.user.login, claim_comment_id: id });
+    };
 
-  if (!isContributionIssue(issue, config) && !issue.labels?.some((label) => (label.name || label) === "up-for-grabs")) {
-    return;
-  }
-
-  const existingAssignee = (issue.assignees || [])[0]?.login;
-  if (existingAssignee) {
-    if (existingAssignee === comment.user.login) {
+    // Always drain the durable comment ledger, not just the webhook comment.
+    let issue;
+    let eligible = false;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      issue = await getIssue(issueNumber);
+      const labels = issueLabelNames(issue);
+      eligible = isContributionIssue(issue, config) || labels.includes("up-for-grabs");
+      logAssignment("eligibility_checked", { repository: GITHUB_REPOSITORY, issue_number: issueNumber, username: eventComment.user.login, labels, assignees: (issue.assignees || []).map((assignee) => assignee.login), eligible, attempt: attempt + 1 });
+      if (eligible || attempt === 3) break;
+      await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+    }
+    if (!eligible) {
+      for (const claim of claims) await mark(claim, "rejected", "I couldn't confirm this issue is eligible for assignment yet. A maintainer may need to finish labeling it; please try /assign again shortly.");
       return;
     }
-
-    await addIssueComment(
-      issue.number,
-      `This issue is already assigned to @${existingAssignee}. Please coordinate in the existing thread or wait for the assignment to clear.`,
-    );
-    return;
-  }
-
-  if (!(await hasAssignmentSlot(issue.number, comment.user.login))) {
-    return;
-  }
-
-  try {
-    await assignIssue(issue.number, comment.user.login);
-    if (!issue.labels?.some((label) => (label.name || label) === "in progress")) {
-      await addIssueLabels(issue.number, ["in progress"]);
+    let assignmentOwner = (issue.assignees || []).map((assignee) => assignee.login).filter(Boolean)[0] || null;
+    const ownerClaim = assignmentOwner ? claims.find((claim) => claim.user.login === assignmentOwner) : null;
+    const earliestPendingClaim = claims.find((claim) => !completed.has(String(claim.id)));
+    if (assignmentOwner && ownerClaim && earliestPendingClaim &&
+        !completed.has(String(ownerClaim.id)) && String(earliestPendingClaim.id) !== String(ownerClaim.id)) {
+      // Recover from an older run that assigned a later comment before the
+      // durable ledger was introduced. Only replace an owner with a claim comment.
+      await removeIssueAssignees(issueNumber, [assignmentOwner]);
+      issue = await getIssue(issueNumber);
+      assignmentOwner = (issue.assignees || []).map((assignee) => assignee.login).filter(Boolean)[0] || null;
     }
-    if (issue.labels?.some((label) => (label.name || label) === "up-for-grabs")) {
-      await addIssueComment(
-        issue.number,
-        `@${comment.user.login} claimed this issue via /assign. The assignment is now active and the issue is no longer available for others until it is unassigned or resolved.`,
-      );
+    if (assignmentOwner && ownerClaim && assignmentOwner === ownerClaim.user.login && !completed.has(String(ownerClaim.id))) {
+      await mark(ownerClaim, "success", "your claim is verified and this issue is assigned to you.");
     }
-    console.log(`Claimed issue #${issue.number} for ${comment.user.login}`);
+
+    const failures = [];
+    for (const claim of claims) {
+      if (completed.has(String(claim.id))) continue;
+      const login = claim.user.login;
+      issue = await getIssue(issueNumber);
+      const currentAssignees = (issue.assignees || []).map((assignee) => assignee.login).filter(Boolean);
+      if (currentAssignees.length) {
+        if (currentAssignees.includes(login)) {
+          await mark(claim, "success", "your claim is verified and this issue is assigned to you.");
+        } else {
+          await mark(claim, "rejected", `this issue is already assigned to @${currentAssignees.join(", @")}.`);
+        }
+        continue;
+      }
+      const activeIssues = await listOpenAssignedIssues(login);
+      const count = countActiveIssueAssignments(activeIssues, login);
+      if (count >= MAX_ACTIVE_ISSUE_ASSIGNMENTS) {
+        await mark(claim, "rejected", `you've reached HackRadar's limit of ${MAX_ACTIVE_ISSUE_ASSIGNMENTS} active issue assignments. Close or release an assigned issue before claiming another.`);
+        continue;
+      }
+      try {
+        await assignIssue(issueNumber, login);
+        logAssignment("api_succeeded", { repository: GITHUB_REPOSITORY, issue_number: issueNumber, username: login, claim_comment_id: String(claim.id) });
+        let verifiedIssue;
+        try {
+          verifiedIssue = await getIssue(issueNumber);
+        } catch (error) {
+          await removeIssueAssignees(issueNumber, [login]);
+          throw new Error(`Could not verify assignment after the API write; removed @${login} as a precaution. ${error.message}`);
+        }
+        let verifiedAssignees = (verifiedIssue.assignees || []).map((assignee) => assignee.login).filter(Boolean);
+        if (!verifiedAssignees.includes(login)) {
+          throw new Error(`GitHub accepted the assignment request but issue #${issueNumber} does not list @${login} as an assignee`);
+        }
+        if (verifiedAssignees.length > 1) {
+          const pendingClaims = claims.filter((entry) => !completed.has(String(entry.id)));
+          const claimants = new Set(pendingClaims.map((entry) => entry.user.login));
+          const unrelated = verifiedAssignees.filter((assignee) => assignee !== login && !claimants.has(assignee));
+          if (unrelated.length) {
+            await removeIssueAssignees(issueNumber, [login]);
+            throw new Error(`Issue #${issueNumber} acquired an unrelated assignee during the claim; preserved @${unrelated.join(", @")} and removed @${login}`);
+          }
+          const winner = pendingClaims.find((entry) => verifiedAssignees.includes(entry.user.login))?.user.login;
+          if (!winner) throw new Error(`Could not select a claimant from the verified assignee state for issue #${issueNumber}`);
+          await removeIssueAssignees(issueNumber, verifiedAssignees.filter((assignee) => assignee !== winner));
+          verifiedIssue = await getIssue(issueNumber);
+          verifiedAssignees = (verifiedIssue.assignees || []).map((assignee) => assignee.login).filter(Boolean);
+          if (verifiedAssignees.length !== 1 || verifiedAssignees[0] !== winner) {
+            throw new Error(`Concurrent assignment reconciliation did not leave the expected assignee @${winner}; current assignees: ${verifiedAssignees.join(", ") || "none"}`);
+          }
+        }
+        assignmentOwner = verifiedAssignees[0];
+        if (!issueLabelNames(verifiedIssue).includes("in progress")) await addIssueLabels(issueNumber, ["in progress"]);
+        const winningClaim = claims.find((entry) => entry.user.login === assignmentOwner && !completed.has(String(entry.id))) || claim;
+        await mark(winningClaim, "success", "your claim is verified and this issue is assigned to you.");
+      } catch (error) {
+        await mark(claim, "failed", `I couldn't complete or verify your assignment request. Please retry /assign or ask a maintainer to check the workflow logs. Details: ${error.message}`);
+        logAssignment("request_failed", { repository: GITHUB_REPOSITORY, issue_number: issueNumber, username: login, claim_comment_id: String(claim.id), error: error.message });
+        failures.push(error);
+      }
+    }
+    if (failures.length) throw new Error(`${failures.length} claim request(s) failed: ${failures.map((error) => error.message).join("; ")}`);
   } catch (error) {
-    console.log(`Could not claim issue #${issue.number} for ${comment.user.login}: ${error.message}`);
+    logAssignment("claim_scan_failed", { repository: GITHUB_REPOSITORY, issue_number: issueNumber, username: eventComment.user.login, error: error.message });
+    throw error;
   }
 }
 

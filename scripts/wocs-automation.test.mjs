@@ -28,6 +28,7 @@ const server = createServer(async (req, res) => {
   else if (req.method === "GET" && url === "/repos/test/repo/labels/wocs") {
     status = labelExists ? 200 : 404; data = labelExists ? { name: "wocs" } : { message: "Not Found" };
   } else if (req.method === "GET" && url === "/repos/test/repo/issues/12") data = { number: 12, labels: linkedLabels.map(name => ({ name })) };
+  else if (req.method === "GET" && url === "/repos/test/repo/issues/10") data = { number: 10, state: "open", title: "Example", body: "", labels: [{ name: "frontend" }], assignees: assignments.map(login => ({ login })) };
   else if (req.method === "GET" && url.startsWith("/repos/test/repo/issues?state=open&sort=created&")) data = openIssues;
   else if (req.method === "GET" && url.startsWith("/repos/test/repo/issues?state=open&assignee=")) data = [];
   else if (req.method === "GET" && url.startsWith("/repos/test/repo/issues/10/comments?")) data = [];
@@ -96,7 +97,7 @@ try {
   assert.deepEqual(result.assignments, ["contributor"]);
   result = await run("issue-claimed", {
     ...contributionEvent("ZainabTravadi"),
-    comment: { body: "/claim", user: { login: "contributor", type: "User" } },
+    comment: { id: 501, created_at: "2026-01-01T00:00:00Z", body: "/claim", user: { login: "contributor", type: "User" } },
   });
   assert.equal(result.code, 0, result.output);
   assert.deepEqual(result.assignments, ["contributor"]);
