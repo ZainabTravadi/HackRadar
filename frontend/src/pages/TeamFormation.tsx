@@ -79,7 +79,8 @@ export default function TeamFormation() {
     : teams.find((team) => team.id === selectedTeamId);
   const [newTeamSize, setNewTeamSize] = useState(4);
   const [newTeamRoles, setNewTeamRoles] = useState('');
-  const [newTeamSkills, setNewTeamSkills] = useState('');
+  const [matchRequiredSkills, setMatchRequiredSkills] = useState('');
+  const [teamRequiredSkills, setTeamRequiredSkills] = useState('');
 
   const [suggestions, setSuggestions] = useState<TeamSuggestionDTO[]>([]);
   const [receivedInvites, setReceivedInvites] = useState<InvitationDTO[]>([]);
@@ -236,7 +237,7 @@ export default function TeamFormation() {
         hackathon: hackathonQuery,
         skill: skillFilter,
         role: roleFilter,
-        requiredSkills: newTeamSkills,
+        requiredSkills: matchRequiredSkills,
       });
       setRecommendations(res.recommendations);
       setEvent(res.hackathon);
@@ -273,7 +274,7 @@ export default function TeamFormation() {
         hackathonSlug: hackathonQuery,
         targetSize: newTeamSize,
         requiredRoles: parseCsv(newTeamRoles),
-        requiredSkills: parseCsv(newTeamSkills),
+        requiredSkills: parseCsv(teamRequiredSkills),
       });
       setTeams((prev) => [res.team, ...prev]);
       setSelectedTeamId(res.team.id);
@@ -292,7 +293,7 @@ export default function TeamFormation() {
         hackathonSlug: hackathonQuery,
         targetSize: newTeamSize,
         requiredRoles: parseCsv(newTeamRoles),
-        requiredSkills: parseCsv(newTeamSkills),
+        requiredSkills: parseCsv(teamRequiredSkills),
       });
       setSuggestions(res.suggestions);
       toast.success(`Generated ${res.suggestions.length} balanced team suggestion(s).`);
@@ -403,7 +404,7 @@ export default function TeamFormation() {
               <Card>
                 <CardContent className="pt-6 grid gap-3 md:grid-cols-4">
                   <Input placeholder="Hackathon slug or ID (optional)" value={hackathonQuery} onChange={(e) => setHackathonQuery(e.target.value)} />
-                  <Input placeholder="Required skills (comma-separated)" value={newTeamSkills} onChange={(e) => setNewTeamSkills(e.target.value)} />
+                  <Input placeholder="Required skills (comma-separated)" value={matchRequiredSkills} onChange={(e) => setMatchRequiredSkills(e.target.value)} />
                   <Input placeholder="Filter by skill (e.g. React)" value={skillFilter} onChange={(e) => setSkillFilter(e.target.value)} />
                   <Input placeholder="Filter by role (e.g. Backend)" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} />
                   <Button onClick={handleFindMatches} disabled={matchingLoading}>
@@ -580,7 +581,7 @@ export default function TeamFormation() {
                     <Input placeholder="Team name" value={newTeamName} onChange={(e) => setNewTeamName(e.target.value)} required />
                     <Input placeholder="Hackathon slug or UUID" value={hackathonQuery} onChange={(e) => setHackathonQuery(e.target.value)} required />
                     <Input placeholder="Required roles (comma-separated)" value={newTeamRoles} onChange={(e) => setNewTeamRoles(e.target.value)} />
-                    <Input placeholder="Required skills (comma-separated)" value={newTeamSkills} onChange={(e) => setNewTeamSkills(e.target.value)} />
+                    <Input placeholder="Required skills (comma-separated)" value={teamRequiredSkills} onChange={(e) => setTeamRequiredSkills(e.target.value)} />
                     <Input type="number" min={2} max={10} value={newTeamSize} onChange={(e) => setNewTeamSize(Number(e.target.value))} />
                     <Button type="submit">Create Team</Button>
                   </form>
@@ -636,7 +637,7 @@ export default function TeamFormation() {
                   <Input placeholder="Hackathon slug or ID (optional)" value={hackathonQuery} onChange={(e) => setHackathonQuery(e.target.value)} />
                   <Label>Team size<Input type="number" min={2} max={10} value={newTeamSize} onChange={(e) => setNewTeamSize(Number(e.target.value))} /></Label>
                   <Input placeholder="Required roles (comma-separated)" value={newTeamRoles} onChange={(e) => setNewTeamRoles(e.target.value)} />
-                  <Input placeholder="Required skills (comma-separated)" value={newTeamSkills} onChange={(e) => setNewTeamSkills(e.target.value)} />
+                  <Input placeholder="Required skills (comma-separated)" value={teamRequiredSkills} onChange={(e) => setTeamRequiredSkills(e.target.value)} />
                   <Button onClick={handleSuggestTeams}>Generate Balanced Team Suggestions</Button>
                 </CardContent>
               </Card>
