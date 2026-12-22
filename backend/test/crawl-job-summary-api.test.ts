@@ -30,8 +30,20 @@ async function run(): Promise<void> {
 
   let results: Result[] = [];
   const completedRuns: CompletedRun[] = [];
+  const timeoutCleanups: number[] = [];
   const crawlJobRuns = await import('../src/services/crawlJobRuns');
-  Object.defineProperty(crawlJobRuns, 'startCrawlJobRun', { value: async () => undefined });
+  const callOrder: string[] = [];
+  Object.defineProperty(crawlJobRuns, 'markTimedOutCrawlJobRuns', {
+    value: async (timeoutMs: number) => {
+      timeoutCleanups.push(timeoutMs);
+      callOrder.push('timeout-cleanup');
+    },
+  });
+  Object.defineProperty(crawlJobRuns, 'startCrawlJobRun', {
+    value: async () => {
+      callOrder.push('start');
+    },
+  });
   Object.defineProperty(crawlJobRuns, 'completeCrawlJobRun', {
     value: async (
       _id: string,
@@ -65,6 +77,9 @@ async function run(): Promise<void> {
     results = [];
     let response = await request();
     assert.equal(response.status, 200);
+    // Stale running job runs are expired before the new run is recorded.
+    assert.deepEqual(callOrder.slice(0, 2), ['timeout-cleanup', 'start']);
+    assert.equal(timeoutCleanups[0], 1_500_000);
     assert.equal(response.body.summary.status, 'succeeded');
     assert.deepEqual(completedRuns.at(-1), {
       status: 'succeeded',
@@ -98,6 +113,8 @@ async function run(): Promise<void> {
       status: 'failed',
       totals: { total: 2, succeeded: 0, failed: 1, skipped: 1 },
     });
+    assert.equal(timeoutCleanups.length, 4);
+    assert.equal(callOrder.filter((call) => call === 'start').length, 4);
   } finally {
     await new Promise<void>((resolve, reject) => {
       server.close((error) => error ? reject(error) : resolve());
