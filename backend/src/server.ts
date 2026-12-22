@@ -8,6 +8,7 @@ import { handleInitiativeApplicationRoute } from './api/handleInitiativeApplicat
 import { handleFellowshipRoute } from './api/handleFellowshipRoute';
 import { handleInternalCrawlerRoute } from './api/handleInternalCrawlerRoute';
 import { handleTeamRoute } from './api/teamRoutes';
+import { handleLearningRoute } from './api/learningRoutes';
 
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
 import { URL } from 'node:url';
@@ -178,6 +179,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;
 
   if (await handleTeamRoute(req, res, url, origin, sendJson, parseBody)) return;
+
+  if (await handleLearningRoute(req, res, url, origin, sendJson, parseBody)) return;
 
   // Allow POST for the initiative application endpoint; otherwise only GET is permitted
   if (
