@@ -126,10 +126,31 @@ export async function getHackathonByIdOrSlug(idOrSlug: string) {
   return row ?? null;
 }
 
-type EventInfo = NonNullable<Awaited<ReturnType<typeof getHackathonByIdOrSlug>>>;
+export type HackathonEventInfo = NonNullable<Awaited<ReturnType<typeof getHackathonByIdOrSlug>>>;
+type EventInfo = HackathonEventInfo;
 
 export function needsConfirmation(event: EventInfo) {
   return ['student_only', 'regional', 'invite_only'].includes(event.eligibility);
+}
+
+export function isRequesterEligibleForEvent(event: EventInfo, eligibleHackathons: string[] | null | undefined) {
+  return !needsConfirmation(event) || Boolean(eligibleHackathons?.includes(event.id));
+}
+
+export function assertEligibilityConfirmed(
+  event: EventInfo,
+  eligibleHackathons: string[] | null | undefined,
+  message = 'Confirm your eligibility for this hackathon before continuing.',
+) {
+  if (!isRequesterEligibleForEvent(event, eligibleHackathons)) {
+    throw Object.assign(new Error(message), { statusCode: 403 });
+  }
+}
+
+export async function assertRequesterEligibleForEvent(userId: string, event: EventInfo) {
+  if (!needsConfirmation(event)) return;
+  const profile = await getProfileByUserId(userId);
+  assertEligibilityConfirmed(event, profile?.eligibleHackathons);
 }
 
 export async function confirmEligibility(userId: string, eventId: string) {
@@ -358,11 +379,19 @@ export async function sendTeamInvitation(input: {
 
   const recipient = await getProfileByUserId(input.recipientId);
   const event = await getHackathonByIdOrSlug(team.hackathonId);
+  if (!event) {
+    throw Object.assign(new Error('Hackathon not found.'), { statusCode: 404 });
+  }
+  if (needsConfirmation(event)) {
+    const sender = await getProfileByUserId(input.senderId);
+    assertEligibilityConfirmed(event, sender?.eligibleHackathons,
+      'Confirm your eligibility for this hackathon before inviting teammates.');
+  }
   const [block] = await db.select().from(blockedUsers).where(or(
     and(eq(blockedUsers.blockerId, input.senderId), eq(blockedUsers.blockedId, input.recipientId)),
     and(eq(blockedUsers.blockerId, input.recipientId), eq(blockedUsers.blockedId, input.senderId))
   ));
-  if (!recipient?.isPublic || !recipient.openToMatching || block || !event ||
+  if (!recipient?.isPublic || !recipient.openToMatching || block ||
       (needsConfirmation(event) && !recipient.eligibleHackathons.includes(event.id))) {
     throw Object.assign(new Error('Developer unavailable for invitations.'), { statusCode: 403 });
   }

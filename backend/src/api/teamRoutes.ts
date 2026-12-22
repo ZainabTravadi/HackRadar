@@ -4,6 +4,7 @@ import { getAuthUser, hashPassword, signAuthToken, verifyPassword } from '../tea
 import { analyzeGitHubProfile, GitHubIntegrationError } from '../teams/githubService';
 import { scoreCompatibility } from '../teams/matchingEngine';
 import {
+  assertRequesterEligibleForEvent,
   confirmEligibility,
   needsConfirmation,
   createTeamWithOwner,
@@ -22,6 +23,24 @@ import {
 } from '../teams/service';
 import { analyzeTeamSkillGaps, suggestBalancedTeams } from '../teams/teamFormation';
 import { sanitizeString, sanitizeStringArray, validateEmail, validateProfileInput } from '../teams/validation';
+
+export interface TeamRouteDependencies {
+  getProfileByUserId: typeof getProfileByUserId;
+  getHackathonByIdOrSlug: typeof getHackathonByIdOrSlug;
+  assertRequesterEligibleForEvent: typeof assertRequesterEligibleForEvent;
+  createTeamWithOwner: typeof createTeamWithOwner;
+  listEligibleCandidates: typeof listEligibleCandidates;
+  sendTeamInvitation: typeof sendTeamInvitation;
+}
+
+const defaultTeamRouteDependencies: TeamRouteDependencies = {
+  getProfileByUserId,
+  getHackathonByIdOrSlug,
+  assertRequesterEligibleForEvent,
+  createTeamWithOwner,
+  listEligibleCandidates,
+  sendTeamInvitation,
+};
 
 type SendJson = (res: ServerResponse, statusCode: number, body: unknown, origin?: string | null) => void;
 type ParseBody = (req: IncomingMessage, maxBytes?: number) => Promise<unknown>;
@@ -52,7 +71,8 @@ export async function handleTeamRoute(
   url: URL,
   origin: string | undefined,
   sendJson: SendJson,
-  parseBody: ParseBody
+  parseBody: ParseBody,
+  dependencies: TeamRouteDependencies = defaultTeamRouteDependencies
 ): Promise<boolean> {
   const path = url.pathname;
   const method = req.method ?? 'GET';
@@ -243,7 +263,7 @@ export async function handleTeamRoute(
       sendJson(res, 401, { error: 'Authentication required.' }, origin);
       return true;
     }
-    const myProfileRow = await getProfileByUserId(auth.userId);
+    const myProfileRow = await dependencies.getProfileByUserId(auth.userId);
     if (!myProfileRow) {
       sendJson(res, 400, { error: 'Please complete your developer profile first.' }, origin);
       return true;
@@ -258,14 +278,29 @@ export async function handleTeamRoute(
 
     let hackathon = null;
     if (hackathonParam) {
-      hackathon = await getHackathonByIdOrSlug(hackathonParam);
+      hackathon = await dependencies.getHackathonByIdOrSlug(hackathonParam);
       if (!hackathon) {
         sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
         return true;
       }
+      if (needsConfirmation(hackathon) && !myProfileRow.eligibleHackathons.includes(hackathon.id)) {
+        sendJson(res, 200, {
+          hackathon: {
+            id: hackathon.id,
+            slug: hackathon.slug,
+            title: hackathon.title,
+            themes: hackathon.themes,
+            mode: hackathon.mode,
+            eligibility: hackathon.eligibility,
+            needsConfirmation: true,
+          },
+          recommendations: [],
+        }, origin);
+        return true;
+      }
     }
 
-    const candidates = await listEligibleCandidates(auth.userId, hackathon);
+    const candidates = await dependencies.listEligibleCandidates(auth.userId, hackathon);
     const filtered = candidates.filter((c) => {
       if (skillFilter) {
         const allSkills = [...c.languages, ...c.frameworks, ...c.databases, ...c.tools].map((s) => s.toLowerCase());
@@ -323,15 +358,16 @@ export async function handleTeamRoute(
         sendJson(res, 400, { error: 'Hackathon and team name are required.' }, origin);
         return true;
       }
-      const hackathon = await getHackathonByIdOrSlug(hackathonRef);
+      const hackathon = await dependencies.getHackathonByIdOrSlug(hackathonRef);
       if (!hackathon) {
         sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
         return true;
       }
+      await dependencies.assertRequesterEligibleForEvent(auth.userId, hackathon);
       const targetSizeRaw = Number(body.targetSize ?? 4);
       const targetSize = Number.isFinite(targetSizeRaw) ? Math.max(2, Math.min(10, Math.round(targetSizeRaw))) : 4;
 
-      const team = await createTeamWithOwner({
+      const team = await dependencies.createTeamWithOwner({
         hackathonId: hackathon.id,
         ownerId: auth.userId,
         name,
@@ -356,7 +392,7 @@ export async function handleTeamRoute(
     }
     try {
       const body = (await parseBody(req)) as Record<string, unknown>;
-      const myProfileRow = await getProfileByUserId(auth.userId);
+      const myProfileRow = await dependencies.getProfileByUserId(auth.userId);
       if (!myProfileRow) {
         sendJson(res, 400, { error: 'Please complete your developer profile first.' }, origin);
         return true;
@@ -364,17 +400,18 @@ export async function handleTeamRoute(
       const hackathonRef = sanitizeString(body.hackathonId ?? body.hackathonSlug, 200);
       let hackathon = null;
       if (hackathonRef) {
-        hackathon = await getHackathonByIdOrSlug(hackathonRef);
+        hackathon = await dependencies.getHackathonByIdOrSlug(hackathonRef);
         if (!hackathon) {
           sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
           return true;
         }
+        await dependencies.assertRequesterEligibleForEvent(auth.userId, hackathon);
       }
       const targetSize = Math.max(2, Math.min(10, Math.round(Number(body.targetSize) || 4)));
       const requiredRoles = sanitizeStringArray(body.requiredRoles, 10, 50);
       const requiredSkills = sanitizeStringArray(body.requiredSkills, 25, 50);
 
-      const candidates = await listEligibleCandidates(auth.userId, hackathon);
+      const candidates = await dependencies.listEligibleCandidates(auth.userId, hackathon);
       const suggestions = suggestBalancedTeams(toPublicProfile(myProfileRow), candidates, {
         targetSize,
         requiredRoles,
@@ -472,7 +509,7 @@ export async function handleTeamRoute(
         sendJson(res, 400, { error: 'Valid teamId and recipientId are required.' }, origin);
         return true;
       }
-      const invitation = await sendTeamInvitation({
+      const invitation = await dependencies.sendTeamInvitation({
         teamId,
         senderId: auth.userId,
         recipientId,
