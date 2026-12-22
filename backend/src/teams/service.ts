@@ -258,8 +258,12 @@ export async function getUserTeams(userId: string) {
   return teamRows;
 }
 
+function canViewAllTeamPendingInvitations(viewerId: string, membershipRole: string, ownerId: string) {
+  return membershipRole === 'owner' || ownerId === viewerId;
+}
+
 export async function getTeamDetails(teamId: string, viewerId: string) {
-  const [membership] = await db.select({ id: teamMembers.id }).from(teamMembers)
+  const [membership] = await db.select({ id: teamMembers.id, role: teamMembers.role }).from(teamMembers)
     .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, viewerId)));
   if (!membership) return null;
   const [team] = await db.select().from(teams).where(eq(teams.id, teamId)).limit(1);
@@ -276,9 +280,10 @@ export async function getTeamDetails(teamId: string, viewerId: string) {
     .innerJoin(developerProfiles, eq(teamMembers.userId, developerProfiles.userId))
     .where(eq(teamMembers.teamId, teamId));
 
-  const pendingInvitations = await db
+  const pendingInvitationRows = await db
     .select({
       id: teamInvitations.id,
+      senderId: teamInvitations.senderId,
       recipientId: teamInvitations.recipientId,
       message: teamInvitations.message,
       status: teamInvitations.status,
@@ -290,6 +295,13 @@ export async function getTeamDetails(teamId: string, viewerId: string) {
     .leftJoin(developerProfiles, eq(teamInvitations.recipientId, developerProfiles.userId))
     .where(and(eq(teamInvitations.teamId, teamId), eq(teamInvitations.status, 'pending'), gt(teamInvitations.expiresAt, new Date())))
     .orderBy(desc(teamInvitations.createdAt));
+
+  const canViewAllInvitations = canViewAllTeamPendingInvitations(viewerId, membership.role, team.ownerId);
+  const pendingInvitations = pendingInvitationRows
+    .filter((invitation) =>
+      canViewAllInvitations || invitation.senderId === viewerId || invitation.recipientId === viewerId
+    )
+    .map(({ senderId: _senderId, ...invitation }) => invitation);
 
   const hackathon = await getHackathonByIdOrSlug(team.hackathonId);
 
