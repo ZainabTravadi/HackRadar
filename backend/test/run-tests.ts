@@ -8,6 +8,7 @@ import './crawler-query-params.test';
 import './crawler-metrics-api.test';
 import './crawler-ops-auth-api.test';
 import './discovery-queue.test';
+import './discovery-queue-batch.test';
 import './queue-atomic-claim.test';
 import './queue-failed-transaction.test';
 import './public-rate-limit.test';
