@@ -53,7 +53,12 @@ const unauthorizedContribution = await fetch(`${baseUrl}/internal/fellowship/con
 });
 assert.equal(unauthorizedContribution.status, 401);
 
-const firstRateCheck = await fetch(`${baseUrl}/crawler/history?limit=0`);
+for (const path of ['/crawler/status', '/crawler/history', '/crawler/metrics', '/crawler/queue', '/crawler/cache']) {
+  const unauthorizedCrawler = await fetch(`${baseUrl}${path}`);
+  assert.equal(unauthorizedCrawler.status, 401, `${path} should reject unauthenticated requests`);
+}
+
+const firstRateCheck = await fetch(`${baseUrl}/api/hackathons?limit=0`);
 assert.ok([400, 429].includes(firstRateCheck.status));
 assert.ok(firstRateCheck.headers.has('ratelimit-limit'));
 assert.equal(Number(firstRateCheck.headers.get('ratelimit-limit')), rateLimit);
@@ -61,10 +66,10 @@ const remaining = Number(firstRateCheck.headers.get('ratelimit-remaining'));
 assert.ok(Number.isSafeInteger(remaining) && remaining >= 0 && remaining <= rateLimit);
 if (firstRateCheck.status !== 429) assert.equal(firstRateCheck.status, 400);
 for (let request = 0; request < remaining; request += 1) {
-  const response = await fetch(`${baseUrl}/crawler/history?limit=0`);
-  assert.equal(response.status, 400, 'bounded invalid query should return 400 before touching crawler history');
+  const response = await fetch(`${baseUrl}/api/hackathons?limit=0`);
+  assert.equal(response.status, 400, 'bounded invalid query should return 400 before listing hackathons');
 }
-const overLimit = await fetch(`${baseUrl}/crawler/history?limit=0`);
+const overLimit = await fetch(`${baseUrl}/api/hackathons?limit=0`);
 assert.equal(overLimit.status, 429);
 assert.ok(overLimit.headers.has('retry-after'));
 

@@ -47,6 +47,10 @@ try {
   assert.deepEqual(await readiness.json(), { status: 'not_ready', database: 'unavailable' });
   const protectedRoute = await fetch(`${base}/internal/crawl`, { method: 'POST' });
   assert.equal(protectedRoute.status, 401);
+  for (const path of ['/crawler/status', '/crawler/history', '/crawler/metrics', '/crawler/queue', '/crawler/cache']) {
+    const crawlerRoute = await fetch(`${base}${path}`);
+    assert.equal(crawlerRoute.status, 401, `${path} must reject unauthenticated production requests`);
+  }
   console.log('Production startup smoke checks passed');
 } finally {
   server.kill('SIGTERM');

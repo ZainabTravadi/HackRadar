@@ -11,6 +11,7 @@ import { handleTeamRoute } from './api/teamRoutes';
 
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
 import { URL } from 'node:url';
+import { timingSafeEqual } from 'node:crypto';
 
 import { consumePublicRateLimit, getClientIp, getRateLimitWindowSeconds } from './middleware/publicRateLimit';
 import { isMaintainerBearer } from './utils/maintainerAuth';
@@ -112,8 +113,12 @@ function checkInternalAuth(req: IncomingMessage): boolean {
     return false;
   }
 
-  const auth = req.headers.authorization || '';
-  return auth === `Bearer ${INTERNAL_SECRET}` || auth === INTERNAL_SECRET;
+  const auth = req.headers.authorization;
+  if (!auth) return false;
+
+  const supplied = Buffer.from(auth);
+  const expected = Buffer.from(`Bearer ${INTERNAL_SECRET}`);
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 
 function checkMaintainerAuth(req: IncomingMessage): boolean {
@@ -152,6 +157,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   if (await handleHealthRoute(req, res, url, origin, sendJson)) return;
 
+  if (await handleCrawlerRoute(req, res, url, origin, sendJson, checkInternalAuth)) return;
+
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/crawler/')) {
     const rateLimit = await consumePublicRateLimit(getClientIp(req));
     const headers = {
@@ -169,8 +176,6 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (await handleNotificationRoute(req, res, url, origin && isAllowedOrigin(origin) ? origin : undefined)) return;
-
-  if (await handleCrawlerRoute(req, res, url, origin, sendJson)) return;
 
   if (await handleTeamRoute(req, res, url, origin, sendJson, parseBody)) return;
 
@@ -196,8 +201,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
 server.listen(PORT, HOST, () => {
   console.info(`HackRadar API listening on http://${HOST}:${PORT}`);
-  console.info(`Internal endpoints available at /internal/* (requires INTERNAL_SECRET)`);
-  console.info(`Health endpoints: /health, /crawler/status, /crawler/history, /crawler/metrics, /crawler/queue, /crawler/cache`);
+  console.info(`Internal endpoints available at /internal/* (requires HACKRADAR_INTERNAL_SECRET)`);
+  console.info(`Crawler operational endpoints: /crawler/status, /crawler/history, /crawler/metrics, /crawler/queue, /crawler/cache (requires HACKRADAR_INTERNAL_SECRET)`);
+  console.info(`Health endpoints: /health, /health/ready`);
 });
 
 let localSchedulerInterval: NodeJS.Timeout | null = null;
