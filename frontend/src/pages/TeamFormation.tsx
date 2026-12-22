@@ -62,7 +62,8 @@ export default function TeamFormation() {
   const [githubPreview, setGithubPreview] = useState<GitHubPreviewDTO | null>(null);
   const [githubLoading, setGithubLoading] = useState(false);
 
-  const [hackathonQuery, setHackathonQuery] = useState(initialHackathon);
+  const [matchHackathonQuery, setMatchHackathonQuery] = useState(initialHackathon);
+  const [teamHackathonQuery, setTeamHackathonQuery] = useState(initialHackathon);
   const [skillFilter, setSkillFilter] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [recommendations, setRecommendations] = useState<CompatibilityRecommendation[]>([]);
@@ -223,7 +224,7 @@ export default function TeamFormation() {
     setSearched(false);
     setRecommendations([]);
     setSuggestions([]);
-  }, [hackathonQuery]);
+  }, [matchHackathonQuery]);
 
   const handleFindMatches = async () => {
     setMatchingLoading(true);
@@ -233,7 +234,7 @@ export default function TeamFormation() {
     setSearched(false);
     try {
       const res = await teamApi.getRecommendations({
-        hackathon: hackathonQuery,
+        hackathon: matchHackathonQuery,
         skill: skillFilter,
         role: roleFilter,
         requiredSkills: newTeamSkills,
@@ -249,9 +250,9 @@ export default function TeamFormation() {
   };
 
   const ensureHackathonEligibility = async () => {
-    if (!hackathonQuery.trim()) return true;
+    if (!teamHackathonQuery.trim()) return true;
     try {
-      const res = await teamApi.getRecommendations({ hackathon: hackathonQuery });
+      const res = await teamApi.getRecommendations({ hackathon: teamHackathonQuery });
       setEvent(res.hackathon);
       if (res.hackathon?.needsConfirmation) {
         toast.error('Confirm your eligibility in Find Teammates before creating or suggesting a team.');
@@ -270,7 +271,7 @@ export default function TeamFormation() {
     try {
       const res = await teamApi.createTeam({
         name: newTeamName,
-        hackathonSlug: hackathonQuery,
+        hackathonSlug: teamHackathonQuery,
         targetSize: newTeamSize,
         requiredRoles: parseCsv(newTeamRoles),
         requiredSkills: parseCsv(newTeamSkills),
@@ -289,7 +290,7 @@ export default function TeamFormation() {
     if (!(await ensureHackathonEligibility())) return;
     try {
       const res = await teamApi.suggestTeams({
-        hackathonSlug: hackathonQuery,
+        hackathonSlug: teamHackathonQuery,
         targetSize: newTeamSize,
         requiredRoles: parseCsv(newTeamRoles),
         requiredSkills: parseCsv(newTeamSkills),
@@ -402,7 +403,7 @@ export default function TeamFormation() {
             <TabsContent value="match" className="space-y-4">
               <Card>
                 <CardContent className="pt-6 grid gap-3 md:grid-cols-4">
-                  <Input placeholder="Hackathon slug or ID (optional)" value={hackathonQuery} onChange={(e) => setHackathonQuery(e.target.value)} />
+                  <Input placeholder="Hackathon slug or ID (optional)" value={matchHackathonQuery} onChange={(e) => setMatchHackathonQuery(e.target.value)} />
                   <Input placeholder="Required skills (comma-separated)" value={newTeamSkills} onChange={(e) => setNewTeamSkills(e.target.value)} />
                   <Input placeholder="Filter by skill (e.g. React)" value={skillFilter} onChange={(e) => setSkillFilter(e.target.value)} />
                   <Input placeholder="Filter by role (e.g. Backend)" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} />
@@ -578,7 +579,7 @@ export default function TeamFormation() {
                 <CardContent>
                   <form onSubmit={handleCreateTeam} className="grid gap-3 md:grid-cols-2">
                     <Input placeholder="Team name" value={newTeamName} onChange={(e) => setNewTeamName(e.target.value)} required />
-                    <Input placeholder="Hackathon slug or UUID" value={hackathonQuery} onChange={(e) => setHackathonQuery(e.target.value)} required />
+                    <Input placeholder="Hackathon slug or UUID" value={teamHackathonQuery} onChange={(e) => setTeamHackathonQuery(e.target.value)} required />
                     <Input placeholder="Required roles (comma-separated)" value={newTeamRoles} onChange={(e) => setNewTeamRoles(e.target.value)} />
                     <Input placeholder="Required skills (comma-separated)" value={newTeamSkills} onChange={(e) => setNewTeamSkills(e.target.value)} />
                     <Input type="number" min={2} max={10} value={newTeamSize} onChange={(e) => setNewTeamSize(Number(e.target.value))} />
@@ -633,7 +634,7 @@ export default function TeamFormation() {
                   <CardDescription>Generate balanced team combinations based on complementary skills and roles.</CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-wrap gap-3">
-                  <Input placeholder="Hackathon slug or ID (optional)" value={hackathonQuery} onChange={(e) => setHackathonQuery(e.target.value)} />
+                  <Input placeholder="Hackathon slug or ID (optional)" value={teamHackathonQuery} onChange={(e) => setTeamHackathonQuery(e.target.value)} />
                   <Label>Team size<Input type="number" min={2} max={10} value={newTeamSize} onChange={(e) => setNewTeamSize(Number(e.target.value))} /></Label>
                   <Input placeholder="Required roles (comma-separated)" value={newTeamRoles} onChange={(e) => setNewTeamRoles(e.target.value)} />
                   <Input placeholder="Required skills (comma-separated)" value={newTeamSkills} onChange={(e) => setNewTeamSkills(e.target.value)} />
