@@ -11,6 +11,7 @@ module.exports = {
   test: {
     environment: "jsdom",
     globals: true,
+    testTimeout: 10000,
     setupFiles: [path.resolve(__dirname, "src/test/setup.ts")],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
   },

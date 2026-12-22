@@ -15,7 +15,6 @@ Base URL: the deployed backend origin. The browser base URL is configured with `
 | GET | `/api/fellowship/leaderboard` | Public fellowship leaderboard. |
 | GET | `/api/fellowship/contributors/:username` | Public profile for a contributor. |
 | POST | `/api/initiative/applications` | Submit a validated initiative application. JSON body, max 32 KiB. |
-| GET | `/crawler/status`, `/crawler/history`, `/crawler/metrics`, `/crawler/queue`, `/crawler/cache` | Crawler status and monitoring data. |
 
 `GET /api/contributors` returns `{ "updatedAt": "...", "contributors": [...], "partial": false }`. A successful empty result has an empty `contributors` array and `partial: false`. If later GitHub pages fail after earlier pages were retrieved, the response includes those contributors with `partial: true`. If contributor data cannot be retrieved at all, the API returns a generic HTTP 503 so clients can distinguish an outage from an empty directory and retry safely.
 
@@ -36,13 +35,9 @@ The resolved deadline is the first valid date among registration deadline, submi
 
 `GET /api/hackathons/options` returns distinct theme, country, and platform values for the requested discovery context without transferring full hackathon records.
 
-`GET /crawler/metrics` accepts `hours` (positive number up to `720`, defaults to `24`), `limit` (integer `1`–`500`, defaults to `100`), and `offset` (integer `0`–`100000`, defaults to `0`). The `raw` array is database-paginated in descending `startedAt`, then descending `id` order; `rawPagination` includes the matching-row `total`, `limit`, `offset`, `returned`, and `hasMore` fields. `sources` aggregates cover the entire requested time window, independent of the raw page. Invalid values return HTTP 400.
-
 Monitoring endpoints accept bounded query parameters; invalid values return 400. Unknown paths return 404 and unsupported methods return 405. Initiative validation errors are returned as JSON with an appropriate 4xx status. The application-submission mail integration is optional at runtime but must be configured for email delivery.
 
-`GET /crawler/cache` returns cache refresh records with status `pending`, `refreshing`, `completed`, `failed`, or `unsupported`. `unsupported` means no refresh implementation exists for that cache type; it is not a successful refresh and reports `itemsRefreshed: 0`. `completed` records the handler's reported item count, while `failed` reports `itemsRefreshed: 0` and includes an error message.
-
-Public `/api/*` and `/crawler/*` requests share a PostgreSQL-backed per-IP rate limit. The default is 120 requests per 60 seconds. Responses include `RateLimit-*` headers; excess requests return JSON 429 with `Retry-After`. `/health*`, CORS preflight, and `/internal/*` are excluded from this public limiter. Internal routes still require bearer authentication.
+Public `/api/*` requests share a PostgreSQL-backed per-IP rate limit. The default is 120 requests per 60 seconds. Responses include `RateLimit-*` headers; excess requests return JSON 429 with `Retry-After`. `/health*`, CORS preflight, `/internal/*`, and authenticated `/crawler/*` operational routes are excluded from this public limiter. Internal and crawler operational routes require bearer authentication.
 
 ## Discovery request examples
 
@@ -107,4 +102,10 @@ Expected: HTTP 400 with a JSON object containing a non-empty `error` string, bec
 
 ## Internal endpoints
 
-`/internal/crawl`, `/internal/lock/status`, `/internal/lock/release`, `/internal/intervals`, `/internal/queue/stats`, and `/internal/fellowship/contributions` require the bearer value configured as `HACKRADAR_INTERNAL_SECRET`. Never put this secret in a frontend variable.
+`/internal/crawl`, `/internal/lock/status`, `/internal/lock/release`, `/internal/intervals`, `/internal/queue/stats`, `/internal/fellowship/contributions`, `/crawler/status`, `/crawler/history`, `/crawler/metrics`, `/crawler/queue`, and `/crawler/cache` require the bearer value configured as `HACKRADAR_INTERNAL_SECRET`. Never put this secret in a frontend variable. Unauthenticated or invalid requests return HTTP 401 with `{ "error": "Unauthorized" }`. Missing production secrets also fail closed with 401.
+
+`GET /health` and `GET /health/ready` remain public liveness and readiness checks and do not require authentication.
+
+`GET /crawler/metrics` accepts `hours` (positive number up to `720`, defaults to `24`), `limit` (integer `1`–`500`, defaults to `100`), and `offset` (integer `0`–`100000`, defaults to `0`). The `raw` array is database-paginated in descending `startedAt`, then descending `id` order; `rawPagination` includes the matching-row `total`, `limit`, `offset`, `returned`, and `hasMore` fields. `sources` aggregates cover the entire requested time window, independent of the raw page. Invalid values return HTTP 400.
+
+`GET /crawler/cache` returns cache refresh records with status `pending`, `refreshing`, `completed`, `failed`, or `unsupported`. `unsupported` means no refresh implementation exists for that cache type; it is not a successful refresh and reports `itemsRefreshed: 0`. `completed` records the handler's reported item count, while `failed` reports `itemsRefreshed: 0` and includes an error message.
