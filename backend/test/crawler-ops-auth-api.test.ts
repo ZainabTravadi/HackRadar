@@ -150,7 +150,8 @@ async function run(): Promise<void> {
     assert.deepEqual(queueBody.retry, []);
 
     const rawSecret = await fetch(`${base}/crawler/cache`, { headers: { authorization: TEST_SECRET } });
-    assert.equal(rawSecret.status, 200);
+    assert.equal(rawSecret.status, 401);
+    assert.deepEqual(await rawSecret.json(), { error: 'Unauthorized' });
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   }
