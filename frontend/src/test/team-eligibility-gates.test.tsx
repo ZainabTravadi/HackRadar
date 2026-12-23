@@ -136,4 +136,45 @@ describe('restricted hackathon team actions', () => {
       requiredSkills: ['PostgreSQL', 'Redis'],
     })));
   });
+
+  it('keeps match and team hackathon targets independent and initializes both from the URL', async () => {
+    mocks.createTeam.mockResolvedValue({ team: { id: 'team-1' } });
+    mocks.suggestTeams.mockResolvedValue({ suggestions: [] });
+    mocks.getRecommendations.mockResolvedValue({
+      hackathon: { id: 'event-1', slug: 'open-event', title: 'Open Event', themes: [], mode: 'online', eligibility: 'open', needsConfirmation: false },
+      recommendations: [],
+    });
+    render(<MemoryRouter initialEntries={['/teams?hackathon=initial-event']}><TeamFormation /></MemoryRouter>);
+    await screen.findByPlaceholderText('Team name');
+
+    const optionalHackathonInputs = screen.getAllByPlaceholderText('Hackathon slug or ID (optional)');
+    const createHackathonInput = screen.getByPlaceholderText('Hackathon slug or UUID');
+    expect(optionalHackathonInputs).toHaveLength(2);
+    expect(optionalHackathonInputs[0]).toHaveValue('initial-event');
+    expect(createHackathonInput).toHaveValue('initial-event');
+    expect(optionalHackathonInputs[1]).toHaveValue('initial-event');
+
+    fireEvent.change(optionalHackathonInputs[0]!, { target: { value: 'match-event' } });
+    fireEvent.change(createHackathonInput, { target: { value: 'team-event' } });
+    fireEvent.change(screen.getByPlaceholderText('Team name'), { target: { value: 'Target Team' } });
+    expect(optionalHackathonInputs[0]).toHaveValue('match-event');
+    expect(createHackathonInput).toHaveValue('team-event');
+    expect(optionalHackathonInputs[1]).toHaveValue('team-event');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Find Compatible Teammates' }));
+    await waitFor(() => expect(mocks.getRecommendations).toHaveBeenCalledWith(expect.objectContaining({
+      hackathon: 'match-event',
+    })));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Team' }));
+    await waitFor(() => expect(mocks.createTeam).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Target Team',
+      hackathonSlug: 'team-event',
+    })));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Balanced Team Suggestions' }));
+    await waitFor(() => expect(mocks.suggestTeams).toHaveBeenCalledWith(expect.objectContaining({
+      hackathonSlug: 'team-event',
+    })));
+  });
 });
