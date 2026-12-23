@@ -12,6 +12,7 @@ import './discovery-queue.test';
 import './discovery-queue-batch.test';
 import './queue-atomic-claim.test';
 import './queue-failed-transaction.test';
+import './queue-retry-dlq-transaction.test';
 import './public-rate-limit.test';
 import './database-ssl.test';
 import './retention.test';
