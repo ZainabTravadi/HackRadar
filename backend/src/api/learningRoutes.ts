@@ -21,7 +21,6 @@ import {
 import type {
   MilestoneStatus,
   SkillCategory,
-  SkillEvidenceSource,
   SkillGapTargetType,
   SkillProficiency,
 } from '../learning/types';
@@ -31,7 +30,6 @@ type ParseBody = (req: IncomingMessage, maxBytes?: number) => Promise<unknown>;
 
 const VALID_CATEGORIES: SkillCategory[] = ['language', 'framework', 'database', 'cloud', 'ai_ml', 'devops', 'tool', 'other'];
 const VALID_PROFICIENCIES: SkillProficiency[] = ['beginner', 'intermediate', 'advanced'];
-const VALID_EVIDENCE: SkillEvidenceSource[] = ['declared', 'project_verified', 'github_imported'];
 const VALID_TARGET_TYPES: SkillGapTargetType[] = ['hackathon', 'category', 'goal', 'role'];
 const VALID_MILESTONE_STATUSES: MilestoneStatus[] = ['not_started', 'in_progress', 'completed'];
 
@@ -86,16 +84,13 @@ export async function handleLearningRoute(
       const proficiencyLevel = VALID_PROFICIENCIES.includes(body.proficiencyLevel as SkillProficiency)
         ? (body.proficiencyLevel as SkillProficiency)
         : 'beginner';
-      const evidenceSource = VALID_EVIDENCE.includes(body.evidenceSource as SkillEvidenceSource)
-        ? (body.evidenceSource as SkillEvidenceSource)
-        : 'declared';
-
       const skill = await addUserSkill({
         userId: auth.userId,
         skillName,
         category,
         proficiencyLevel,
-        evidenceSource,
+        // Evidence labels are assigned only by trusted integrations, never by client input.
+        evidenceSource: 'declared',
       });
       sendJson(res, 201, { skill }, origin);
     } catch (error) {
