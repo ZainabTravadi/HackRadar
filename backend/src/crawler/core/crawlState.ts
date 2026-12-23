@@ -1,6 +1,6 @@
 import { db } from '../../db';
 import { crawlState } from '../../db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import crypto from 'crypto';
 
 export interface CrawlStateData {
@@ -68,39 +68,69 @@ export class CrawlStateService {
   }
 
   async recordCrawlStart(source: string): Promise<void> {
-    const state = await this.getState(source);
-    await this.updateState(source, {
-      lastCrawledAt: new Date(),
-      totalCrawls: (state?.totalCrawls ?? 0) + 1,
+    const now = new Date();
+    await db.insert(crawlState).values({
+      source: source as any,
+      lastCrawledAt: now,
+      totalCrawls: 1,
+      updatedAt: now,
+    }).onConflictDoUpdate({
+      target: crawlState.source,
+      set: {
+        lastCrawledAt: now,
+        totalCrawls: sql`${crawlState.totalCrawls} + 1`,
+        updatedAt: now,
+      },
     });
   }
 
   async recordCrawlSuccess(source: string, contentHash?: string, etag?: string, lastModified?: Date): Promise<void> {
-    const state = await this.getState(source);
-    await this.updateState(source, {
-      lastSuccessfulCrawlAt: new Date(),
-      contentHash: contentHash || state?.contentHash,
-      etag: etag || state?.etag,
-      lastModified: lastModified || state?.lastModified,
+    const now = new Date();
+    await db.insert(crawlState).values({
+      source: source as any,
+      lastSuccessfulCrawlAt: now,
+      ...(contentHash ? { contentHash } : {}),
+      ...(etag ? { etag } : {}),
+      ...(lastModified ? { lastModified } : {}),
       consecutiveFailures: 0,
-      totalSuccesses: (state?.totalSuccesses || 0) + 1,
+      totalSuccesses: 1,
       health: 'healthy',
       lastError: null,
+      updatedAt: now,
+    }).onConflictDoUpdate({
+      target: crawlState.source,
+      set: {
+        lastSuccessfulCrawlAt: now,
+        ...(contentHash ? { contentHash } : {}),
+        ...(etag ? { etag } : {}),
+        ...(lastModified ? { lastModified } : {}),
+        consecutiveFailures: 0,
+        totalSuccesses: sql`${crawlState.totalSuccesses} + 1`,
+        health: 'healthy',
+        lastError: null,
+        updatedAt: now,
+      },
     });
   }
 
   async recordCrawlFailure(source: string, error: string): Promise<void> {
-    const state = await this.getState(source);
-    const consecutiveFailures = (state?.consecutiveFailures || 0) + 1;
-    let health: 'healthy' | 'degraded' | 'unhealthy' = 'healthy';
-    if (consecutiveFailures >= 3) health = 'unhealthy';
-    else if (consecutiveFailures >= 2) health = 'degraded';
-
-    await this.updateState(source, {
-      consecutiveFailures,
-      totalFailures: (state?.totalFailures || 0) + 1,
-      health,
+    const now = new Date();
+    await db.insert(crawlState).values({
+      source: source as any,
+      consecutiveFailures: 1,
+      totalFailures: 1,
+      health: 'healthy',
       lastError: error,
+      updatedAt: now,
+    }).onConflictDoUpdate({
+      target: crawlState.source,
+      set: {
+        consecutiveFailures: sql`${crawlState.consecutiveFailures} + 1`,
+        totalFailures: sql`${crawlState.totalFailures} + 1`,
+        health: sql`CASE WHEN ${crawlState.consecutiveFailures} + 1 >= 3 THEN 'unhealthy'::source_health_enum WHEN ${crawlState.consecutiveFailures} + 1 >= 2 THEN 'degraded'::source_health_enum ELSE 'healthy'::source_health_enum END`,
+        lastError: error,
+        updatedAt: now,
+      },
     });
   }
 

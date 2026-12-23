@@ -190,21 +190,33 @@ export class CrawlQueueService {
 
   async processRetries(): Promise<number> {
     const now = new Date();
-    const retries = await db.select()
-      .from(retryQueue)
-      .where(lte(retryQueue.nextRetryAt, now))
-      .limit(50);
+    return db.transaction(async (tx) => {
+      const claimed = await tx.execute(sql`
+        WITH due_retries AS (
+          SELECT id
+          FROM ${retryQueue}
+          WHERE ${retryQueue.nextRetryAt} <= ${now}
+          ORDER BY ${retryQueue.nextRetryAt} ASC
+          FOR UPDATE SKIP LOCKED
+          LIMIT 50
+        )
+        DELETE FROM ${retryQueue}
+        USING due_retries
+        WHERE ${retryQueue.id} = due_retries.id
+        RETURNING ${retryQueue.crawlQueueId} AS "crawlQueueId", ${retryQueue.nextRetryAt} AS "nextRetryAt"
+      `);
 
-    let processed = 0;
-    for (const retry of retries) {
-      await db.update(crawlQueue)
-        .set({ status: 'queued', scheduledAt: retry.nextRetryAt })
-        .where(eq(crawlQueue.id, retry.crawlQueueId));
+      const rows = Array.isArray(claimed)
+        ? (claimed as Array<{ crawlQueueId: string; nextRetryAt: Date }>)
+        : ((claimed as unknown as { rows?: Array<{ crawlQueueId: string; nextRetryAt: Date }> }).rows ?? []);
 
-      await db.delete(retryQueue).where(eq(retryQueue.id, retry.id));
-      processed++;
-    }
-    return processed;
+      for (const retry of rows) {
+        await tx.update(crawlQueue)
+          .set({ status: 'queued', scheduledAt: retry.nextRetryAt })
+          .where(eq(crawlQueue.id, retry.crawlQueueId));
+      }
+      return rows.length;
+    });
   }
 
   async getQueueStats(): Promise<{
@@ -249,13 +261,22 @@ export class CrawlQueueService {
   }
 
   async retryDeadLetter(id: string): Promise<boolean> {
-    const job = await db.select().from(deadLetterQueue).where(eq(deadLetterQueue.id, id)).limit(1);
-    if (job.length === 0) return false;
+    return db.transaction(async (tx) => {
+      const deleted = await tx.delete(deadLetterQueue)
+        .where(eq(deadLetterQueue.id, id))
+        .returning({ source: deadLetterQueue.source });
+      if (deleted.length === 0) return false;
 
-    const deadJob = job[0];
-    await this.enqueueCrawlJob(deadJob.source, 'PRIMARY', 10);
-    await db.delete(deadLetterQueue).where(eq(deadLetterQueue.id, id));
-    return true;
+      await tx.insert(crawlQueue).values({
+        source: deleted[0].source as any,
+        classification: 'PRIMARY',
+        priority: 10,
+        status: 'queued',
+        scheduledAt: new Date(),
+        maxAttempts: 3,
+      });
+      return true;
+    });
   }
 
   async clearDeadLetter(): Promise<number> {
