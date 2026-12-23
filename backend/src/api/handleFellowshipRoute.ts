@@ -1,20 +1,26 @@
 import { getFellowshipContributor, getFellowshipLeaderboard, getPublicContributorsResult, recordMergedContribution, type RecordContributionInput } from '../services/fellowship';
+import { logPrivacySafeFailure } from '../utils/safeLog';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 type SendJson = (res: ServerResponse, statusCode: number, body: unknown, origin?: string | null) => void;
 
 export async function handleFellowshipRoute(req: IncomingMessage, res: ServerResponse, url: URL, origin: string | undefined, sendJson: SendJson, checkInternalAuth: (req: IncomingMessage) => boolean, parseBody: (req: IncomingMessage, maxBytes?: number) => Promise<unknown>): Promise<boolean> {
   if (url.pathname === '/api/contributors' && req.method === 'GET') {
-    const result = await getPublicContributorsResult();
-    sendJson(
-      res,
-      200,
-      {
-        updatedAt: new Date().toISOString(),
-        contributors: result.contributors,
-        partial: result.partial,
-      },
-      origin,
-    );
+    try {
+      const result = await getPublicContributorsResult();
+      sendJson(
+        res,
+        200,
+        {
+          updatedAt: new Date().toISOString(),
+          contributors: result.contributors,
+          partial: result.partial,
+        },
+        origin,
+      );
+    } catch {
+      logPrivacySafeFailure('public_contributors_fetch_failed');
+      sendJson(res, 503, { error: 'Contributor directory is temporarily unavailable.' }, origin);
+    }
     return true;
   }
 

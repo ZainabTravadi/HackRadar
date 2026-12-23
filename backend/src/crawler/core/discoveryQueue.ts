@@ -18,23 +18,32 @@ export interface DiscoveryMetrics {
   ignored: number;
 }
 
+let tableInitPromise: Promise<void> | null = null;
+
 export async function ensureDiscoveryQueueTable(signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted();
-  await db.execute(sql`
-    CREATE TABLE IF NOT EXISTS discovery_queue (
-      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-      source text NOT NULL,
-      discovered_url text NOT NULL,
-      canonical_url text NOT NULL,
-      owner_adapter text NOT NULL,
-      status text NOT NULL DEFAULT 'queued',
-      discovered_at timestamptz NOT NULL DEFAULT now(),
-      last_seen_at timestamptz NOT NULL DEFAULT now()
-    )
-  `);
-
+  if (!tableInitPromise) {
+    tableInitPromise = (async () => {
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS discovery_queue (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          source text NOT NULL,
+          discovered_url text NOT NULL,
+          canonical_url text NOT NULL,
+          owner_adapter text NOT NULL,
+          status text NOT NULL DEFAULT 'queued',
+          discovered_at timestamptz NOT NULL DEFAULT now(),
+          last_seen_at timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS discovery_queue_canonical_url_idx ON discovery_queue (canonical_url)`);
+    })().catch((err) => {
+      tableInitPromise = null;
+      throw err;
+    });
+  }
+  await tableInitPromise;
   signal?.throwIfAborted();
-  await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS discovery_queue_canonical_url_idx ON discovery_queue (canonical_url)`);
 }
 
 export async function hasDiscoveryQueueEntry(canonicalUrl: string): Promise<boolean> {
@@ -66,6 +75,8 @@ export async function collectDiscoveryMetrics(html: string, sourceUrl: string, s
     ignored: 0,
   };
 
+  const uniqueCandidates = new Map<string, DiscoveryCandidate>();
+
   for (const element of anchors) {
     signal?.throwIfAborted();
     const href = $(element).attr('href');
@@ -87,14 +98,39 @@ export async function collectDiscoveryMetrics(html: string, sourceUrl: string, s
     }
 
     metrics.canonicalUrls += 1;
-    if (await hasDiscoveryQueueEntry(owner.canonicalUrl)) {
+    if (uniqueCandidates.has(owner.canonicalUrl)) {
       metrics.duplicates += 1;
       continue;
     }
-
-    await enqueueDiscoveryCandidate(source, normalized, owner.canonicalUrl, owner.ownerAdapter, signal);
-    metrics.queued += 1;
+    uniqueCandidates.set(owner.canonicalUrl, {
+      sourceUrl: normalized,
+      canonicalUrl: owner.canonicalUrl,
+      ownerAdapter: owner.ownerAdapter,
+    });
   }
+
+  if (uniqueCandidates.size === 0) {
+    return metrics;
+  }
+
+  await ensureDiscoveryQueueTable(signal);
+  signal?.throwIfAborted();
+
+  const rows = Array.from(uniqueCandidates.values()).map((candidate) => ({
+    source,
+    discoveredUrl: candidate.sourceUrl,
+    canonicalUrl: candidate.canonicalUrl,
+    ownerAdapter: candidate.ownerAdapter,
+    status: 'queued' as const,
+  }));
+
+  const inserted = await db.insert(discoveryQueue)
+    .values(rows)
+    .onConflictDoNothing({ target: discoveryQueue.canonicalUrl })
+    .returning({ canonicalUrl: discoveryQueue.canonicalUrl });
+
+  metrics.queued = inserted.length;
+  metrics.duplicates += uniqueCandidates.size - inserted.length;
 
   return metrics;
 }
