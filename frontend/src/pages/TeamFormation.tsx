@@ -266,6 +266,10 @@ export default function TeamFormation() {
 
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!profile) {
+      toast.error('Please complete your developer profile first.');
+      return;
+    }
     if (!(await ensureHackathonEligibility())) return;
     try {
       const res = await teamApi.createTeam({

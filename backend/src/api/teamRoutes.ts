@@ -351,6 +351,11 @@ export async function handleTeamRoute(
       return true;
     }
     try {
+      const myProfileRow = await dependencies.getProfileByUserId(auth.userId);
+      if (!myProfileRow) {
+        sendJson(res, 400, { error: 'Please complete your developer profile first.' }, origin);
+        return true;
+      }
       const body = (await parseBody(req)) as Record<string, unknown>;
       const hackathonRef = sanitizeString(body.hackathonId ?? body.hackathonSlug, 200);
       const name = sanitizeString(body.name, 100);

@@ -89,6 +89,16 @@ assert.doesNotThrow(() => assertEligibilityConfirmed(restrictedEvent, [restricte
 assert.doesNotThrow(() => assertEligibilityConfirmed(openEvent, []));
 
 async function run() {
+  let profilelessCreateCalls = 0;
+  const profilelessCreate = await request('/api/teams', 'POST', { hackathonSlug: 'restricted-event', name: 'Test Team' }, {
+    ...dependencies(true),
+    getProfileByUserId: async () => null,
+    createTeamWithOwner: async () => { profilelessCreateCalls += 1; return { id: 'team-1' } as never; },
+  });
+  assert.equal(profilelessCreate.status, 400);
+  assert.deepEqual(profilelessCreate.body, { error: 'Please complete your developer profile first.' });
+  assert.equal(profilelessCreateCalls, 0);
+
   let createCalls = 0;
   const unconfirmedCreate = await request('/api/teams', 'POST', { hackathonSlug: 'restricted-event', name: 'Test Team' }, {
     ...dependencies(false), createTeamWithOwner: async () => { createCalls += 1; return { id: 'team-1' } as never; },
