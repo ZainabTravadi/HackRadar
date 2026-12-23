@@ -497,3 +497,93 @@ export type DeveloperProfile = typeof developerProfiles.$inferSelect;
 export type Team = typeof teams.$inferSelect;
 export type TeamMember = typeof teamMembers.$inferSelect;
 export type TeamInvitation = typeof teamInvitations.$inferSelect;
+
+// Skill Gap Analysis & Personalized Learning Roadmap Generator
+export const skillCategoryEnum = pgEnum('skill_category_enum', [
+  'language',
+  'framework',
+  'database',
+  'cloud',
+  'ai_ml',
+  'devops',
+  'tool',
+  'other',
+]);
+export const skillProficiencyEnum = pgEnum('skill_proficiency_enum', ['beginner', 'intermediate', 'advanced']);
+export const skillEvidenceSourceEnum = pgEnum('skill_evidence_source_enum', [
+  'declared',
+  'project_verified',
+  'github_imported',
+]);
+export const roadmapStatusEnum = pgEnum('roadmap_status_enum', ['active', 'completed', 'archived']);
+export const milestoneStatusEnum = pgEnum('milestone_status_enum', ['not_started', 'in_progress', 'completed']);
+
+export const userSkills = pgTable('user_skills', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  skillName: text('skill_name').notNull(),
+  category: skillCategoryEnum('category').notNull().default('other'),
+  proficiencyLevel: skillProficiencyEnum('proficiency_level').notNull().default('beginner'),
+  evidenceSource: skillEvidenceSourceEnum('evidence_source').notNull().default('declared'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userIdIdx: index('user_skills_user_id_idx').on(t.userId),
+  userSkillUniqueIdx: uniqueIndex('user_skills_user_skill_unique_idx').on(t.userId, t.skillName),
+}));
+
+export const skillGapAnalyses = pgTable('skill_gap_analyses', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  targetType: text('target_type').notNull(), // 'hackathon' | 'category' | 'goal' | 'role'
+  targetId: text('target_id'),
+  targetLabel: text('target_label').notNull(),
+  matchedSkills: text('matched_skills').notNull().default('[]'),
+  missingSkills: text('missing_skills').notNull().default('[]'),
+  partialSkills: text('partial_skills').notNull().default('[]'),
+  analysisMetadata: text('analysis_metadata').notNull().default('{}'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userIdIdx: index('skill_gap_analyses_user_id_idx').on(t.userId),
+  createdAtIdx: index('skill_gap_analyses_created_at_idx').on(t.createdAt),
+}));
+
+export const learningRoadmaps = pgTable('learning_roadmaps', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  analysisId: uuid('analysis_id').references(() => skillGapAnalyses.id, { onDelete: 'set null' }),
+  title: text('title').notNull(),
+  description: text('description'),
+  targetGoal: text('target_goal').notNull(),
+  status: roadmapStatusEnum('status').notNull().default('active'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userIdIdx: index('learning_roadmaps_user_id_idx').on(t.userId),
+  statusIdx: index('learning_roadmaps_status_idx').on(t.status),
+}));
+
+export const roadmapMilestones = pgTable('roadmap_milestones', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  roadmapId: uuid('roadmap_id').notNull().references(() => learningRoadmaps.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  description: text('description'),
+  phase: text('phase').notNull(),
+  topics: text('topics').array().notNull().default(sql`'{}'::text[]`),
+  exercises: text('exercises').array().notNull().default(sql`'{}'::text[]`),
+  estimatedDuration: text('estimated_duration').notNull().default('2 hours'),
+  orderIndex: integer('order_index').notNull().default(0),
+  status: milestoneStatusEnum('status').notNull().default('not_started'),
+  resources: text('resources').notNull().default('[]'),
+  completionCriteria: text('completion_criteria'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  roadmapIdx: index('roadmap_milestones_roadmap_id_idx').on(t.roadmapId),
+  orderIdx: index('roadmap_milestones_order_idx').on(t.roadmapId, t.orderIndex),
+}));
+
+export type UserSkill = typeof userSkills.$inferSelect;
+export type SkillGapAnalysisRecord = typeof skillGapAnalyses.$inferSelect;
+export type LearningRoadmap = typeof learningRoadmaps.$inferSelect;
+export type RoadmapMilestone = typeof roadmapMilestones.$inferSelect;

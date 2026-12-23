@@ -4,6 +4,7 @@ import './deadline-alerts.test';
 import './deadline-alert-batch.test';
 import './fellowship.test';
 import './contributors-503-api.test';
+import './learning-api-security.test';
 import './health-routes-schema.test';
 import './crawler-query-params.test';
 import './crawler-metrics-api.test';
