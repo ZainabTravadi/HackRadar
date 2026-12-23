@@ -63,6 +63,7 @@ async function run() {
   assert.equal(winners[0]?.status, 'processing');
   assert.match(capturedSql[0], /LIMIT 1\s+FOR UPDATE SKIP LOCKED/i);
   assert.match(capturedSql[0], /UPDATE[\s\S]*RETURNING/i);
+  assert.doesNotMatch(capturedSql[0], /"attempts"\s*=\s*"attempts"\s*\+\s*1/i);
 
   // An empty queue returns null cleanly.
   const empty = await queueService.claimNextJob();
