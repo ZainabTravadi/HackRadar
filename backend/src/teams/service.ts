@@ -358,6 +358,10 @@ export async function sendTeamInvitation(input: {
   const [team] = await db.select().from(teams).where(eq(teams.id, input.teamId)).limit(1);
   if (!team) throw Object.assign(new Error('Team not found.'), { statusCode: 404 });
 
+  if (!team.isOpen) {
+    throw Object.assign(new Error('This team is not accepting invitations.'), { statusCode: 409 });
+  }
+
   const [senderMembership] = await db
     .select({ role: teamMembers.role })
     .from(teamMembers)
