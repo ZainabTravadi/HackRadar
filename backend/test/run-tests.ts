@@ -36,6 +36,7 @@ import './mode-classification.test';
 import './theme-classification.test';
 import './normalizer-entities.test';
 import './crawl-job-summary.test';
+import './crawl-job-runs-guard.test';
 import '../src/crawler/core/distributedLock.test';
 import '../src/crawler/adapters/devfolio/parser.test';
 import '../src/crawler/adapters/devfolio/adapter.test';
