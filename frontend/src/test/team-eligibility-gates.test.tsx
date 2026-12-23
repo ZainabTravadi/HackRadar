@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   createTeam: vi.fn(),
   suggestTeams: vi.fn(),
   getMyTeams: vi.fn(),
+  getTeamDetail: vi.fn(),
   getInvitations: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -16,6 +17,7 @@ vi.mock('../lib/teamApi', () => ({
   teamApi: {
     me: mocks.me,
     getMyTeams: mocks.getMyTeams,
+    getTeamDetail: mocks.getTeamDetail,
     getInvitations: mocks.getInvitations,
     getRecommendations: mocks.getRecommendations,
     createTeam: mocks.createTeam,
@@ -48,6 +50,7 @@ describe('restricted hackathon team actions', () => {
   beforeEach(() => {
     mocks.me.mockResolvedValue({ user: { id: 'user-1', email: 'test@example.com' }, profile: savedProfile });
     mocks.getMyTeams.mockResolvedValue({ teams: [] });
+    mocks.getTeamDetail.mockResolvedValue({ skillGap: null, members: [] });
     mocks.getInvitations.mockResolvedValue({ received: [], sent: [] });
     mocks.getRecommendations.mockResolvedValue({
       hackathon: {
@@ -61,6 +64,7 @@ describe('restricted hackathon team actions', () => {
   afterEach(() => {
     vi.clearAllMocks();
     mocks.getMyTeams.mockResolvedValue({ teams: [] });
+    mocks.getTeamDetail.mockResolvedValue({ skillGap: null, members: [] });
     mocks.getInvitations.mockResolvedValue({ received: [], sent: [] });
     mocks.getRecommendations.mockResolvedValue({
       hackathon: {
@@ -103,5 +107,33 @@ describe('restricted hackathon team actions', () => {
     await waitFor(() => expect(mocks.getRecommendations).toHaveBeenCalledWith({ hackathon: 'restricted-event' }));
     expect(mocks.suggestTeams).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining('Confirm your eligibility'));
+  });
+
+  it('keeps match and team required skills independent in their API payloads', async () => {
+    mocks.createTeam.mockResolvedValue({ team: { id: 'team-1' } });
+    mocks.getRecommendations.mockResolvedValue({
+      hackathon: { id: 'event-1', slug: 'open-event', title: 'Open Event', themes: [], mode: 'online', eligibility: 'open', needsConfirmation: false },
+      recommendations: [],
+    });
+    render(<MemoryRouter initialEntries={['/teams']}><TeamFormation /></MemoryRouter>);
+    await screen.findByPlaceholderText('Team name');
+
+    const requiredSkillInputs = screen.getAllByPlaceholderText('Required skills (comma-separated)');
+    expect(requiredSkillInputs).toHaveLength(3);
+    fireEvent.change(requiredSkillInputs[0]!, { target: { value: 'React, TypeScript' } });
+    fireEvent.change(requiredSkillInputs[1]!, { target: { value: 'PostgreSQL, Redis' } });
+    fireEvent.change(screen.getByPlaceholderText('Team name'), { target: { value: 'Payload Team' } });
+    fireEvent.change(screen.getByPlaceholderText('Hackathon slug or UUID'), { target: { value: 'open-event' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Find Compatible Teammates' }));
+    await waitFor(() => expect(mocks.getRecommendations).toHaveBeenCalledWith(expect.objectContaining({
+      requiredSkills: 'React, TypeScript',
+    })));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Team' }));
+    await waitFor(() => expect(mocks.createTeam).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Payload Team',
+      requiredSkills: ['PostgreSQL', 'Redis'],
+    })));
   });
 });
