@@ -267,7 +267,7 @@ export default function TeamFormation() {
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) {
-      toast.error('Save your developer profile before creating a team.');
+      toast.error('Please complete your developer profile first.');
       return;
     }
     if (!(await ensureHackathonEligibility())) return;
