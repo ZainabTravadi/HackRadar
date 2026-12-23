@@ -3,7 +3,7 @@ import { summarizeCrawlResults } from '../ops/crawlJobSummary';
 import { distributedLockService } from '../crawler/core/distributedLock';
 import { sourceIntervalService } from '../crawler/core/sourceIntervals';
 import { crawlQueueService } from '../crawler/core/queueService';
-import { completeCrawlJobRun, startCrawlJobRun } from '../services/crawlJobRuns';
+import { completeCrawlJobRun, markTimedOutCrawlJobRuns, resolveCrawlJobTimeoutMs, startCrawlJobRun } from '../services/crawlJobRuns';
 async function getProductionScheduler() { return (await import('../crawler/core/productionScheduler')).productionScheduler; }
 import type { IncomingMessage, ServerResponse } from 'node:http';
 type SendJson = (res: ServerResponse, statusCode: number, body: unknown, origin?: string | null) => void;
@@ -16,6 +16,8 @@ export async function handleInternalCrawlerRoute(req: IncomingMessage, res: Serv
     }
     const jobId = randomUUID();
     try {
+      // Expire crawl job runs left in `running` by crashed or hard-stopped jobs before recording a new run.
+      await markTimedOutCrawlJobRuns(resolveCrawlJobTimeoutMs());
       await startCrawlJobRun(jobId);
       const productionScheduler = await getProductionScheduler();
       const results = await productionScheduler.runFullCycle();

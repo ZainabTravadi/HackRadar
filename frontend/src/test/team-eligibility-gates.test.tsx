@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  me: vi.fn(),
   getRecommendations: vi.fn(),
   createTeam: vi.fn(),
   suggestTeams: vi.fn(),
@@ -13,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../lib/teamApi', () => ({
   teamApi: {
-    me: vi.fn().mockResolvedValue({ user: { id: 'user-1', email: 'test@example.com' }, profile: null }),
+    me: mocks.me,
     getMyTeams: mocks.getMyTeams,
     getInvitations: mocks.getInvitations,
     getRecommendations: mocks.getRecommendations,
@@ -35,8 +36,17 @@ vi.mock('../components/ui/tabs', async () => {
 
 import TeamFormation from '../pages/TeamFormation';
 
+const savedProfile = {
+  id: 'profile-1', userId: 'user-1', displayName: 'Test Developer', bio: null, avatarUrl: null,
+  languages: [], frameworks: [], databases: [], tools: [], domains: [], experienceLevel: 'intermediate',
+  preferredRoles: [], collaborationStyle: null, availability: 'flexible', participationMode: 'online',
+  githubUsername: null, githubUrl: null, githubSummary: null, isPublic: true, openToMatching: true,
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
 describe('restricted hackathon team actions', () => {
   beforeEach(() => {
+    mocks.me.mockResolvedValue({ user: { id: 'user-1', email: 'test@example.com' }, profile: savedProfile });
     mocks.getMyTeams.mockResolvedValue({ teams: [] });
     mocks.getInvitations.mockResolvedValue({ received: [], sent: [] });
     mocks.getRecommendations.mockResolvedValue({
@@ -59,6 +69,17 @@ describe('restricted hackathon team actions', () => {
       },
       recommendations: [],
     });
+  });
+
+  it('blocks team creation and prompts profile-less users to save their profile', async () => {
+    mocks.me.mockResolvedValue({ user: { id: 'user-1', email: 'test@example.com' }, profile: null });
+    render(<MemoryRouter initialEntries={['/teams?hackathon=restricted-event']}><TeamFormation /></MemoryRouter>);
+    await screen.findByPlaceholderText('Team name');
+    fireEvent.change(screen.getByPlaceholderText('Team name'), { target: { value: 'Test Team' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Team' }));
+
+    expect(mocks.createTeam).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith('Please complete your developer profile first.');
   });
 
   it('blocks team creation until eligibility is confirmed', async () => {

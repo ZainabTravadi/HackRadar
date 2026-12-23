@@ -32,6 +32,7 @@
   "dependencies": {
     "axios": "^1.8.4",
     "cheerio": "^1.2.0",
+    "cheerio-select": "file:vendor/cheerio-select",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.13.3",
@@ -40,7 +41,13 @@
   },
   "overrides": {
     "parse5": "8.1.1",
-    "css-what": "8.1.0"
+    "css-what": "8.1.0",
+    "domutils": "4.1.2",
+    "css-select": "7.0.0",
+    "htmlparser2": "12.0.0",
+    "domhandler": "6.0.1",
+    "dom-serializer": "3.2.0",
+    "domelementtype": "3.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",
