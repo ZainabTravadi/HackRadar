@@ -542,6 +542,21 @@ export async function respondToInvitation(
     // Serialize acceptances before counting remaining places.
     const [team] = await tx.select().from(teams).where(eq(teams.id, invitation.teamId)).for('update');
     if (!team) throw Object.assign(new Error('Team no longer exists.'), { statusCode: 404 });
+    if (!team.isOpen) {
+      throw Object.assign(new Error('This team is not accepting new members.'), { statusCode: 409 });
+    }
+
+    const event = await getHackathonByIdOrSlug(team.hackathonId);
+    if (event && needsConfirmation(event)) {
+      const [recipientProfile] = await tx
+        .select({ eligibleHackathons: developerProfiles.eligibleHackathons })
+        .from(developerProfiles)
+        .where(eq(developerProfiles.userId, userId))
+        .limit(1);
+      if (!recipientProfile?.eligibleHackathons?.includes(event.id)) {
+        throw Object.assign(new Error('Confirm your eligibility for this hackathon before accepting this invitation.'), { statusCode: 403 });
+      }
+    }
 
     const [{ count }] = await tx
       .select({ count: sql<number>`count(*)::int` })
