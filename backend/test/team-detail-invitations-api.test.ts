@@ -227,8 +227,21 @@ async function run(): Promise<void> {
 
   Object.defineProperty(dbModule, 'db', { value: fakeDb });
 
-  const { getTeamDetails } = await import('../src/teams/service');
+  const { getTeamDetails, sendTeamInvitation } = await import('../src/teams/service');
   const { signAuthToken } = await import('../src/teams/auth');
+
+  team.isOpen = false;
+  await assert.rejects(
+    sendTeamInvitation({
+      teamId: TEAM_ID,
+      senderId: OWNER_ID,
+      recipientId: OUTSIDER_ID,
+      message: 'Please join our team',
+    }),
+    (error: unknown) => error instanceof Error && error.message === 'This team is not accepting invitations.' &&
+      'statusCode' in error && error.statusCode === 409,
+  );
+  team.isOpen = true;
 
   const ownerDetails = await getTeamDetails(TEAM_ID, OWNER_ID);
   assert.ok(ownerDetails);
