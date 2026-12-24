@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import type { DeadlineAlertFilters, DeadlineAlertSubscriptionTestDependencies } from '../src/services/deadlineAlerts';
-import { formatDeadlineAlert, NotificationRequestError, processDeadlineAlertMatches, subscribeToDeadlineAlertsForTest } from '../src/services/deadlineAlerts';
+import { formatDeadlineAlert, mapAlertStatusToDbStatus, NotificationRequestError, processDeadlineAlertMatches, subscribeToDeadlineAlertsForTest } from '../src/services/deadlineAlerts';
 import { handleNotificationRoute } from '../src/notificationRoutes';
 
 function createDependencies(
@@ -193,4 +193,49 @@ test('processes every deadline match beyond 100 in bounded, deterministic batche
   assert.equal(processed.length, 237);
   assert.equal(new Set(processed).size, 237);
   assert.deepEqual(processed, matches.map((match) => `${match.id}:${match.deadline_kind}`));
+});
+
+test('preserves Upcoming status in subscriptions, rejects unknown status, and maps alert statuses cleanly', async () => {
+  let savedFilters: DeadlineAlertFilters | undefined;
+  const dependencies = createDependencies(async (_email, filters) => {
+    savedFilters = filters;
+    return true;
+  });
+
+  await subscribeToDeadlineAlertsForTest({
+    email: 'upcoming@example.com',
+    daysBefore: 3,
+    filters: { status: 'Upcoming' },
+  }, dependencies);
+
+  assert.equal(savedFilters?.status, 'Upcoming');
+  assert.equal(mapAlertStatusToDbStatus(savedFilters?.status), 'upcoming');
+  assert.equal(mapAlertStatusToDbStatus('Open'), 'open');
+  assert.equal(mapAlertStatusToDbStatus('Closing Soon'), 'closing_soon');
+  assert.equal(mapAlertStatusToDbStatus('Ended'), 'ended');
+  assert.equal(mapAlertStatusToDbStatus('all'), null);
+
+  for (const invalidStatus of ['InvalidStatus', '__proto__', 123]) {
+    await assert.rejects(
+      subscribeToDeadlineAlertsForTest({
+        email: 'upcoming@example.com',
+        daysBefore: 3,
+        filters: { status: invalidStatus as string },
+      }, dependencies),
+      (error: unknown) => error instanceof NotificationRequestError && error.statusCode === 400,
+    );
+  }
+
+  const invalidBeforeConfig = createDependencies(async () => true);
+  invalidBeforeConfig.validateTokenSecret = () => {
+    throw new Error('Configuration should not be checked for invalid input.');
+  };
+  await assert.rejects(
+    subscribeToDeadlineAlertsForTest({
+      email: 'upcoming@example.com',
+      daysBefore: 3,
+      filters: { status: 'InvalidStatus' },
+    }, invalidBeforeConfig),
+    (error: unknown) => error instanceof NotificationRequestError && error.statusCode === 400,
+  );
 });

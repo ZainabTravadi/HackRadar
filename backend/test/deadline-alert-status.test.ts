@@ -74,4 +74,6 @@ test('alert LIKE filters escape literal wildcards and preserve parameter slots',
     assert.equal(source.split(predicate).length - 1, count);
   }
   assert.match(source, /escapeLikePattern\(f\.query \|\| ''\),\s*escapeLikePattern\(f\.theme \|\| 'all'\),\s*escapeLikePattern\(f\.country \|\| 'all'\),\s*statusFilter,/);
+  assert.match(source, /Upcoming:\s*'upcoming'/);
+  assert.match(source, /mapAlertStatusToDbStatus\(f\.status\)/);
 });
