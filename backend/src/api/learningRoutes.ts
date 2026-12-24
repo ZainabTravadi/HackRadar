@@ -10,6 +10,7 @@ import {
   createRoadmapWithMilestones,
   deleteOwnedRoadmap,
   deleteUserSkill,
+  formatRoadmapMilestone,
   getOwnedRoadmapDetail,
   listSkillGapHistory,
   listUserRoadmaps,
@@ -255,10 +256,7 @@ export async function handleLearningRoute(
 
       sendJson(res, 201, {
         roadmap: persisted.roadmap,
-        milestones: persisted.milestones.map((m) => ({
-          ...m,
-          resources: JSON.parse(m.resources || '[]'),
-        })),
+        milestones: persisted.milestones.map(formatRoadmapMilestone),
         generationMode: generated.generationMode,
         analysis,
       }, origin);

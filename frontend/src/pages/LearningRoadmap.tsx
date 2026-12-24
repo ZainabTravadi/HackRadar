@@ -147,7 +147,7 @@ export default function LearningRoadmap() {
     try {
       const res = await learningApi.updateMilestoneProgress(activeRoadmapId, milestoneId, status);
       setActiveMilestones((prev) =>
-        prev.map((m) => (m.id === milestoneId ? { ...m, status: res.milestone.status } : m))
+        prev.map((m) => (m.id === milestoneId ? res.milestone : m))
       );
       setActiveProgress(res.progress);
       toast.success('Progress updated.');

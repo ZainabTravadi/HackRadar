@@ -9,6 +9,7 @@ import {
 } from '../db/schema';
 import type {
   GeneratedRoadmap,
+  LearningResource,
   MilestoneStatus,
   RoadmapStatus,
   SkillCategory,
@@ -16,6 +17,25 @@ import type {
   SkillGapResult,
   SkillProficiency,
 } from './types';
+
+export function parseMilestoneResources(raw: string | null | undefined): LearningResource[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Normalizes persisted milestone rows into the API DTO shape (parsed `resources` array). */
+export function formatRoadmapMilestone(m: RoadmapMilestone) {
+  return {
+    ...m,
+    resources: parseMilestoneResources(m.resources),
+  };
+}
 
 export async function listUserSkills(userId: string) {
   return db
@@ -165,10 +185,7 @@ export async function getOwnedRoadmapDetail(userId: string, roadmapId: string) {
 
   return {
     roadmap,
-    milestones: milestones.map((m: RoadmapMilestone) => ({
-      ...m,
-      resources: JSON.parse(m.resources || '[]'),
-    })),
+    milestones: milestones.map(formatRoadmapMilestone),
     progress: calculateRoadmapProgress(milestones),
   };
 }
@@ -210,7 +227,11 @@ export async function updateMilestoneProgress(
       .set({ status: nextRoadmapStatus, updatedAt: new Date() })
       .where(eq(learningRoadmaps.id, roadmapId));
 
-    return { milestone: updated, progress, roadmapStatus: nextRoadmapStatus };
+    return {
+      milestone: formatRoadmapMilestone(updated),
+      progress,
+      roadmapStatus: nextRoadmapStatus,
+    };
   });
 }
 
