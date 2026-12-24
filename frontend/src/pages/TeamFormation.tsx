@@ -75,9 +75,11 @@ export default function TeamFormation() {
   const [selectedTeamMembers, setSelectedTeamMembers] = useState<Array<{ role: string; profile: DeveloperProfileDTO }>>([]);
 
   const [newTeamName, setNewTeamName] = useState('');
-  const selectedTeam = event
-    ? teams.find((team) => team.hackathonId === event.id)
-    : teams.find((team) => team.id === selectedTeamId);
+  const selectedTeam = selectedTeamId
+    ? teams.find((team) => team.id === selectedTeamId)
+    : event
+      ? teams.find((team) => team.hackathonId === event.id)
+      : teams.find((team) => team.id === selectedTeamId);
   const [newTeamSize, setNewTeamSize] = useState(4);
   const [newTeamRoles, setNewTeamRoles] = useState('');
   const [matchRequiredSkills, setMatchRequiredSkills] = useState('');
