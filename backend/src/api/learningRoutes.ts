@@ -82,9 +82,20 @@ export async function handleLearningRoute(
       const category = VALID_CATEGORIES.includes(body.category as SkillCategory)
         ? (body.category as SkillCategory)
         : 'other';
-      const proficiencyLevel = VALID_PROFICIENCIES.includes(body.proficiencyLevel as SkillProficiency)
+      // Check for case-insensitive duplicate before inserting. = VALID_PROFICIENCIES.includes(body.proficiencyLevel as SkillProficiency)
         ? (body.proficiencyLevel as SkillProficiency)
         : 'beginner';
+      // Normalize to lowercase for case-insensitive uniqueness.
+      const normalizedSkillName = skillName.toLowerCase();
+      const category = VALID_CATEGORIES.includes(body.category as SkillCategory)
+        ? (body.category as SkillCategory)
+        : 'other';
+      // Check for case-insensitive duplicate before inserting.
+      const existing = await listUserSkills(auth.userId);
+      if (existing.some((s) => s.skillName.toLowerCase() === normalizedSkillName)) {
+        sendJson(res, 409, { error: 'A skill with that name (case-insensitive) already exists.' }, origin);
+        return true;
+      }
       const skill = await addUserSkill({
         userId: auth.userId,
         skillName,
