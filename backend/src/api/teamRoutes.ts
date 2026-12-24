@@ -251,7 +251,11 @@ export async function handleTeamRoute(
       sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
       return true;
     }
-    await confirmEligibility(auth.userId, event.id);
+    const rowsUpdated = await confirmEligibility(auth.userId, event.id);
+    if (rowsUpdated === 0) {
+      sendJson(res, 400, { error: 'Developer profile required to confirm eligibility.' }, origin);
+      return true;
+    }
     sendJson(res, 200, { confirmed: true }, origin);
     return true;
   }
