@@ -12,6 +12,47 @@ export type Platform = string;
 export type Mode = "Online" | "In-person" | "Hybrid" | "Unknown";
 export type Status = "Open" | "Closing Soon" | "Ended" | "Upcoming";
 
+const PLATFORM_LABEL_TO_SOURCE: Record<string, string> = {
+  devpost: "devpost",
+  mlh: "mlh",
+  devfolio: "devfolio",
+  unstop: "unstop",
+  dorahacks: "dorahacks",
+  taikai: "taikai",
+  hackerearth: "hackerearth",
+  hack2skill: "hack2skill",
+  reskilll: "reskilll",
+  "lablab.ai": "lablab",
+  lablab: "lablab",
+  ethglobal: "ethglobal",
+  angelhack: "angelhack",
+  "hack club": "hackclub",
+  hackclub: "hackclub",
+  university: "university",
+  eventbrite: "eventbrite",
+  luma: "luma",
+  meetup: "meetup",
+  "github events": "github",
+  github: "github",
+  reddit: "reddit",
+  discord: "discord",
+  telegram: "telegram",
+  linkedin: "linkedin",
+  x: "twitter",
+  twitter: "twitter",
+  facebook: "facebook",
+  "google events": "google",
+  google: "google",
+  manual: "manual",
+};
+
+export function toPlatformSourceId(platform: string): string {
+  const normalized = platform.trim().toLowerCase();
+  return Object.hasOwn(PLATFORM_LABEL_TO_SOURCE, normalized)
+    ? PLATFORM_LABEL_TO_SOURCE[normalized]
+    : normalized;
+}
+
 export type Eligibility = "open" | "student_only" | "invite_only" | "regional" | "unknown";
 
 export function formatEligibility(value: unknown): string {
@@ -167,7 +208,7 @@ export function filterHackathons(hackathons: Hackathon[], filters: HackathonFilt
     if (filters.mode !== "all" && h.mode !== filters.mode) return false;
     if (filters.theme !== "all" && !h.tags.some((tag) => tag.toLowerCase() === filters.theme.toLowerCase())) return false;
     if (filters.country !== "all" && h.country !== filters.country) return false;
-    if (filters.platform && filters.platform !== "all" && h.platform.toLowerCase() !== filters.platform.toLowerCase()) return false;
+    if (filters.platform && filters.platform !== "all" && toPlatformSourceId(h.platform) !== toPlatformSourceId(filters.platform)) return false;
     if (filters.status !== "all" && getStatus(h) !== filters.status) return false;
 
     return true;
@@ -224,7 +265,7 @@ export async function fetchHackathons(filters?: Partial<HackathonFilters>): Prom
     if (filters.theme && filters.theme !== "all") qs.set("theme", filters.theme);
     if (filters.status && filters.status !== "all") qs.set("status", filters.status);
     if (filters.country && filters.country !== "all") qs.set("country", filters.country);
-    if (filters.platform && filters.platform !== "all") qs.set("platform", filters.platform.toLowerCase());
+    if (filters.platform && filters.platform !== "all") qs.set("platform", toPlatformSourceId(filters.platform));
     if (filters.sort) qs.set("sort", filters.sort);
     if (typeof filters.limit === "number") qs.set("limit", String(filters.limit));
     if (typeof filters.offset === "number") qs.set("offset", String(filters.offset));

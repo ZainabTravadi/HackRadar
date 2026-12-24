@@ -62,16 +62,32 @@ function toApiHackathon(
   };
 }
 
+const PLATFORM_LABELS: Record<DbHackathon['source'], string> = {
+  devpost: 'Devpost', mlh: 'MLH', devfolio: 'Devfolio', unstop: 'Unstop', dorahacks: 'DoraHacks',
+  taikai: 'TAIKAI', hackerearth: 'HackerEarth', hack2skill: 'Hack2Skill', reskilll: 'Reskilll',
+  lablab: 'lablab.ai', ethglobal: 'ETHGlobal', angelhack: 'AngelHack', hackclub: 'Hack Club',
+  university: 'University', eventbrite: 'Eventbrite', luma: 'Luma', meetup: 'Meetup',
+  github: 'GitHub Events', reddit: 'Reddit', discord: 'Discord', telegram: 'Telegram',
+  linkedin: 'LinkedIn', twitter: 'X', facebook: 'Facebook', google: 'Google Events', manual: 'Manual',
+};
+
+const PLATFORM_LOOKUP = new Map<string, DbHackathon['source']>(
+  (Object.entries(PLATFORM_LABELS) as Array<[DbHackathon['source'], string]>).flatMap(
+    ([source, label]) => [
+      [source.toLowerCase(), source],
+      [label.toLowerCase(), source],
+    ],
+  ),
+);
+
+export function resolvePlatformSource(platform: string): DbHackathon['source'] | null {
+  const normalized = platform.trim().toLowerCase();
+  if (!normalized) return null;
+  return PLATFORM_LOOKUP.get(normalized) ?? null;
+}
+
 function toPlatformLabel(source: DbHackathon['source']): string {
-  const labels: Record<DbHackathon['source'], string> = {
-    devpost: 'Devpost', mlh: 'MLH', devfolio: 'Devfolio', unstop: 'Unstop', dorahacks: 'DoraHacks',
-    taikai: 'TAIKAI', hackerearth: 'HackerEarth', hack2skill: 'Hack2Skill', reskilll: 'Reskilll',
-    lablab: 'lablab.ai', ethglobal: 'ETHGlobal', angelhack: 'AngelHack', hackclub: 'Hack Club',
-    university: 'University', eventbrite: 'Eventbrite', luma: 'Luma', meetup: 'Meetup',
-    github: 'GitHub Events', reddit: 'Reddit', discord: 'Discord', telegram: 'Telegram',
-    linkedin: 'LinkedIn', twitter: 'X', facebook: 'Facebook', google: 'Google Events', manual: 'Manual',
-  };
-  return labels[source] ?? source;
+  return PLATFORM_LABELS[source] ?? source;
 }
 
 function toModeLabel(mode: DbHackathon['mode']): string {
@@ -136,11 +152,8 @@ function buildWhereClause(params: URLSearchParams) {
   }
 
   if (platform) {
-    const p = platform.toLowerCase();
-    const allowed = [
-      'devpost', 'mlh', 'devfolio', 'unstop', 'dorahacks', 'taikai', 'hackerearth', 'hack2skill', 'reskilll', 'lablab', 'ethglobal', 'angelhack', 'hackclub', 'university', 'eventbrite', 'luma', 'meetup', 'github', 'reddit', 'discord', 'telegram', 'linkedin', 'twitter', 'facebook', 'google', 'manual'
-    ];
-    if (!allowed.includes(p)) throw new Error(`Invalid source/platform parameter: ${platform}`);
+    const p = resolvePlatformSource(platform);
+    if (!p) throw new Error(`Invalid source/platform parameter: ${platform}`);
     clauses.push(sql`${hackathons.source} = ${p}`);
   }
 
