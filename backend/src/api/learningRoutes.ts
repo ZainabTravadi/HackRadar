@@ -155,7 +155,11 @@ export async function handleLearningRoute(
       let targetLabel = sanitizeString(body.targetLabel, 150) ?? 'Custom Learning Goal';
       let hackathonThemes: string[] = [];
 
-      if (targetType === 'hackathon' && targetId) {
+      if (targetType === 'hackathon') {
+        if (!targetId) {
+          sendJson(res, 400, { error: 'Hackathon target ID is required.' }, origin);
+          return true;
+        }
         const hackathon = await getHackathonByIdOrSlug(targetId);
         if (!hackathon) {
           sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
@@ -230,7 +234,11 @@ export async function handleLearningRoute(
       let targetLabel = sanitizeString(body.targetLabel, 150) ?? 'Custom Learning Goal';
       let hackathonThemes: string[] = [];
 
-      if (targetType === 'hackathon' && targetId) {
+      if (targetType === 'hackathon') {
+        if (!targetId) {
+          sendJson(res, 400, { error: 'Hackathon target ID is required.' }, origin);
+          return true;
+        }
         const hackathon = await getHackathonByIdOrSlug(targetId);
         if (!hackathon) {
           sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
