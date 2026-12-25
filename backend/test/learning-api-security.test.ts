@@ -18,6 +18,10 @@ async function run(): Promise<void> {
   const auth = await import('../src/teams/auth');
   const service = await import('../src/learning/service');
   const captured: { input: Record<string, unknown> | null } = { input: null };
+  Object.defineProperty(service, 'listUserSkills', {
+    configurable: true,
+    value: async () => [],
+  });
   Object.defineProperty(service, 'addUserSkill', {
     configurable: true,
     value: async (input: Record<string, unknown>) => {
