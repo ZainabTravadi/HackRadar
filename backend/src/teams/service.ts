@@ -154,11 +154,15 @@ export async function assertRequesterEligibleForEvent(userId: string, event: Eve
 }
 
 export async function confirmEligibility(userId: string, eventId: string) {
-  const [updated] = await db.update(developerProfiles)
+  const [profile] = await db.select({ userId: developerProfiles.userId })
+    .from(developerProfiles)
+    .where(eq(developerProfiles.userId, userId));
+  if (!profile) return 0;
+  await db.update(developerProfiles)
     .set({ eligibleHackathons: sql`array_append(${developerProfiles.eligibleHackathons}, ${eventId}::uuid)` })
     .where(and(eq(developerProfiles.userId, userId),
       sql`NOT (${eventId}::uuid = ANY(${developerProfiles.eligibleHackathons}))`));
-  return updated ?? 0;
+  return 1;
 }
 
 export async function listEligibleCandidates(requesterUserId: string, event?: EventInfo | null) {
