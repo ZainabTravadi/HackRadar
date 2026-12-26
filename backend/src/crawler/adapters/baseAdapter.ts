@@ -545,22 +545,19 @@ export abstract class BaseAdapter implements SourceAdapter {
   }
 
   async normalize(signal?: AbortSignal): Promise<NewHackathon[]> {
-    this.normalizedItems = [];
+    const candidates: NewHackathon[] = [];
     for (const item of this.parsedItems) {
       signal?.throwIfAborted();
-      const isDuplicate = await this.deduplicator.isDuplicate(this.id, item.sourceId, item.sourceUrl);
-      if (isDuplicate) {
-        continue;
-      }
-
       const validationIssues = this.validator.validate(item);
       if (validationIssues.length > 0) {
         continue;
       }
 
-      this.normalizedItems.push(normalize(item));
+      candidates.push(normalize(item));
     }
 
+    const duplicates = await this.deduplicator.findDuplicates(candidates);
+    this.normalizedItems = candidates.filter((_candidate, index) => !duplicates[index]);
     return this.normalizedItems;
   }
 
