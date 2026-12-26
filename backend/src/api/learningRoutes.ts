@@ -162,7 +162,7 @@ export async function handleLearningRoute(
         }
         const hackathon = await getHackathonByIdOrSlug(targetId);
         if (!hackathon) {
-          sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
+          sendJson(res, 400, { error: 'A valid hackathon target ID or slug is required.' }, origin);
           return true;
         }
         targetId = hackathon.id;
@@ -241,7 +241,7 @@ export async function handleLearningRoute(
         }
         const hackathon = await getHackathonByIdOrSlug(targetId);
         if (!hackathon) {
-          sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
+          sendJson(res, 400, { error: 'A valid hackathon target ID or slug is required.' }, origin);
           return true;
         }
         targetId = hackathon.id;

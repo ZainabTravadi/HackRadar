@@ -78,4 +78,5 @@ import './team-detail-invitations-api.test';
 import './invitation-accept-guards.test';
 import './personal-analytics.test';
 import './learning-roadmap-progress-api.test';
+import './learning-hackathon-target-api.test';
 import './hackathon-platform-filter-api.test';
