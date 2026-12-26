@@ -12,6 +12,7 @@ import {
   getStatus,
   resolveHackathonImageUrl,
   sortHackathons,
+  toPlatformSourceId,
   type Hackathon,
 } from "../data/hackathons";
 import { apiFetchJson } from "@/lib/api";
@@ -399,5 +400,38 @@ describe("sortHackathons", () => {
     });
 
     expect(result.map((item) => item.slug)).toEqual(["zeta"]);
+  });
+
+  it("maps platform display labels to canonical source IDs for API queries and filtering", async () => {
+    expect(toPlatformSourceId("lablab.ai")).toBe("lablab");
+    expect(toPlatformSourceId("X")).toBe("twitter");
+    expect(toPlatformSourceId("GitHub Events")).toBe("github");
+    expect(toPlatformSourceId("Google Events")).toBe("google");
+    expect(toPlatformSourceId("Hack Club")).toBe("hackclub");
+
+    vi.mocked(apiFetchJson).mockResolvedValueOnce([]);
+    await fetchHackathons({ platform: "lablab.ai" });
+    expect(vi.mocked(apiFetchJson)).toHaveBeenLastCalledWith("/api/hackathons?platform=lablab");
+
+    vi.mocked(apiFetchJson).mockResolvedValueOnce([]);
+    await fetchHackathons({ platform: "X" });
+    expect(vi.mocked(apiFetchJson)).toHaveBeenLastCalledWith("/api/hackathons?platform=twitter");
+
+    const xHackathon: Hackathon = {
+      ...sampleHackathons[0],
+      slug: "x-jam",
+      platform: "X",
+    };
+    expect(
+      filterHackathons([sampleHackathons[0], xHackathon], {
+        query: "",
+        mode: "all",
+        theme: "all",
+        status: "all",
+        country: "all",
+        platform: "twitter",
+        sort: "closing",
+      }).map((item) => item.slug),
+    ).toEqual(["x-jam"]);
   });
 });

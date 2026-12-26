@@ -132,4 +132,28 @@ describe("discovery filter options", () => {
     });
     expect((await screen.findAllByRole("link", { name: /view alpha hackathon/i })).length).toBeGreaterThan(0);
   }, 15000);
+
+  it("maps label-mismatched platform options to canonical source IDs on selection", async () => {
+    const labelRows = [
+      { ...rows[0], slug: "lablab-1", title: "LabLab Agents", platform: "lablab.ai" },
+      { ...rows[1], slug: "x-1", title: "X Builder Jam", platform: "X" },
+    ];
+    const labelToId: Record<string, string> = { "lablab.ai": "lablab", x: "twitter" };
+    api.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://example.com");
+      if (url.pathname === "/api/hackathons/options") {
+        return { themes: ["AI"], countries: ["India"], platforms: ["lablab.ai", "X"] };
+      }
+      const p = url.searchParams.get("platform");
+      return labelRows.filter((r) => !p || labelToId[r.platform.toLowerCase()] === p);
+    });
+
+    renderPage();
+    await screen.findByRole("link", { name: /view lablab agents/i });
+
+    await selectOption("Platform", "lablab.ai");
+    await waitFor(() => expect(screen.queryByRole("link", { name: /view x builder jam/i })).not.toBeInTheDocument());
+    expect(screen.getByRole("link", { name: /view lablab agents/i })).toBeInTheDocument();
+    expect(api.mock.calls.some(([path]) => new URL(path, "https://example.com").searchParams.get("platform") === "lablab")).toBe(true);
+  }, 15000);
 });
