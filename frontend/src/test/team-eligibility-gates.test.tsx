@@ -111,6 +111,45 @@ describe('restricted hackathon team actions', () => {
     expect(mocks.getRecommendations).not.toHaveBeenCalled();
   });
 
+  it('preserves match results and surfaces server eligibility errors for create and suggest', async () => {
+    const eligibilityMessage = 'Confirm your eligibility for this hackathon before continuing.';
+    mocks.getRecommendations.mockResolvedValue({
+      hackathon: {
+        id: 'event-1', slug: 'restricted-event', title: 'Restricted Event', themes: [],
+        mode: 'online', eligibility: 'student_only', needsConfirmation: true,
+      },
+      recommendations: [{
+        candidate: {
+          userId: 'candidate-1', displayName: 'Match Candidate', experienceLevel: 'intermediate',
+          availability: 'flexible', participationMode: 'online', bio: 'A match', preferredRoles: [],
+        },
+        score: 85, explanation: [], sharedSkills: [], complementarySkills: [],
+      }],
+    });
+    mocks.createTeam.mockRejectedValue(new Error(eligibilityMessage));
+    mocks.suggestTeams.mockRejectedValue(new Error(eligibilityMessage));
+
+    render(<MemoryRouter initialEntries={['/teams?hackathon=restricted-event']}><TeamFormation /></MemoryRouter>);
+    await screen.findByPlaceholderText('Team name');
+    fireEvent.click(screen.getByRole('button', { name: 'Find Compatible Teammates' }));
+    expect(await screen.findByText(/Restricted Event/)).toBeInTheDocument();
+    expect(await screen.findByText('Match Candidate')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('Team name'), { target: { value: 'Test Team' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Team' }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(eligibilityMessage));
+    expect(mocks.getRecommendations).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Restricted Event/)).toBeInTheDocument();
+    expect(screen.getByText('Match Candidate')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Balanced Team Suggestions' }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(2));
+    expect(mocks.toastError).toHaveBeenLastCalledWith(eligibilityMessage);
+    expect(mocks.getRecommendations).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Restricted Event/)).toBeInTheDocument();
+    expect(screen.getByText('Match Candidate')).toBeInTheDocument();
+  });
+
   it('keeps match and team required skills independent in their API payloads', async () => {
     mocks.createTeam.mockResolvedValue({ team: { id: 'team-1' } });
     mocks.getRecommendations.mockResolvedValue({
