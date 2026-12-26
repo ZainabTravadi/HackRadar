@@ -253,12 +253,13 @@ export default function TeamFormation() {
   const ensureHackathonEligibility = async () => {
     if (!teamHackathonQuery.trim()) return true;
     try {
-      const res = await teamApi.getRecommendations({ hackathon: teamHackathonQuery });
-      setEvent(res.hackathon);
-      if (res.hackathon?.needsConfirmation) {
-        toast.error('Confirm your eligibility in Find Teammates before creating or suggesting a team.');
+      const me = await teamApi.me();
+      if (!me.profile) {
+        toast.error('Complete your developer profile first.');
         return false;
       }
+      // Lightweight check: profile exists; full eligibility validation
+      // is handled by the create/suggest endpoints themselves.
       return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not verify hackathon eligibility.');
