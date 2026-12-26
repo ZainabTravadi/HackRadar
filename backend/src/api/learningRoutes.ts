@@ -85,6 +85,15 @@ export async function handleLearningRoute(
       const proficiencyLevel = VALID_PROFICIENCIES.includes(body.proficiencyLevel as SkillProficiency)
         ? (body.proficiencyLevel as SkillProficiency)
         : 'beginner';
+      // Reject case-insensitive duplicates (analyzer compares lowercase names).
+      // Original casing is preserved for display; exact duplicates still hit
+      // the unique index and are mapped to 409 by the catch below.
+      const normalizedSkillName = skillName.toLowerCase();
+      const existing = await listUserSkills(auth.userId);
+      if (existing.some((s) => s.skillName.toLowerCase() === normalizedSkillName)) {
+        sendJson(res, 409, { error: 'A skill with that name (case-insensitive) already exists.' }, origin);
+        return true;
+      }
       const skill = await addUserSkill({
         userId: auth.userId,
         skillName,

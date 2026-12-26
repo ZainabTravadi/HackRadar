@@ -98,8 +98,17 @@ export function analyzeSkillGaps(
   });
 
   const userSkillMap = new Map<string, UserSkillInput>();
+  const proficiencyRank: Record<SkillProficiency, number> = {
+    beginner: 1,
+    intermediate: 2,
+    advanced: 3,
+  };
   for (const s of userSkills) {
-    userSkillMap.set(normalize(s.skillName), s);
+    const key = normalize(s.skillName);
+    const existing = userSkillMap.get(key);
+    if (!existing || proficiencyRank[s.proficiencyLevel] > proficiencyRank[existing.proficiencyLevel]) {
+      userSkillMap.set(key, s);
+    }
   }
 
   const matchedSkills: string[] = [];

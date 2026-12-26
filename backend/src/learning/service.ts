@@ -4,6 +4,7 @@ import {
   learningRoadmaps,
   roadmapMilestones,
   skillGapAnalyses,
+  users,
   userSkills,
   type RoadmapMilestone,
 } from '../db/schema';
@@ -52,8 +53,19 @@ export async function addUserSkill(input: {
   proficiencyLevel: SkillProficiency;
   evidenceSource: SkillEvidenceSource;
 }) {
-  const [created] = await db.insert(userSkills).values(input).returning();
-  return created;
+  return db.transaction(async (tx) => {
+    // Serialize additions per user so simultaneous case variants cannot both pass
+    // the normalized-name check before either insert commits.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).for('update');
+    const existingSkills = await tx.select({ skillName: userSkills.skillName }).from(userSkills)
+      .where(eq(userSkills.userId, input.userId));
+    if (existingSkills.some((skill) => skill.skillName.trim().toLowerCase() === input.skillName.trim().toLowerCase())) {
+      throw new Error('Skill name must be unique regardless of letter case.');
+    }
+
+    const [created] = await tx.insert(userSkills).values(input).returning();
+    return created;
+  });
 }
 
 export async function updateUserSkill(
