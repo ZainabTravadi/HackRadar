@@ -29,6 +29,14 @@ export class Deduplicator {
   async isDuplicate(source: string, sourceId: string, sourceUrl: string): Promise<boolean>;
   async isDuplicate(input: DuplicateCandidate | string, sourceId = '', sourceUrl = ''): Promise<boolean> {
     const candidate = typeof input === 'string' ? { source: input, sourceId, sourceUrl } : input;
+    return (await this.findDuplicates([candidate]))[0] ?? false;
+  }
+
+  async findDuplicates(candidates: DuplicateCandidate[]): Promise<boolean[]> {
+    if (candidates.length === 0) return [];
+
+    // Load the comparison snapshot once for the whole adapter normalization pass,
+    // rather than issuing an all-record query for every candidate.
     // Canonical URL and text comparisons must include records from every source.
     const existing = await db.select({
       source: hackathons.source,
@@ -41,7 +49,7 @@ export class Deduplicator {
       endDate: hackathons.endDate,
       registrationDeadline: hackathons.registrationDeadline,
     }).from(hackathons);
-    return existing.some(row => this.matches(candidate, row));
+    return candidates.map(candidate => existing.some(row => this.matches(candidate, row)));
   }
 
   private matches(candidate: DuplicateCandidate, row: DuplicateCandidate): boolean {

@@ -545,7 +545,7 @@ export abstract class BaseAdapter implements SourceAdapter {
   }
 
   async normalize(signal?: AbortSignal): Promise<NewHackathon[]> {
-    this.normalizedItems = [];
+    const candidates: NewHackathon[] = [];
     for (const item of this.parsedItems) {
       signal?.throwIfAborted();
       const validationIssues = this.validator.validate(item);
@@ -553,14 +553,11 @@ export abstract class BaseAdapter implements SourceAdapter {
         continue;
       }
 
-      const normalized = normalize(item);
-      if (await this.deduplicator.isDuplicate(normalized)) {
-        continue;
-      }
-
-      this.normalizedItems.push(normalized);
+      candidates.push(normalize(item));
     }
 
+    const duplicates = await this.deduplicator.findDuplicates(candidates);
+    this.normalizedItems = candidates.filter((_candidate, index) => !duplicates[index]);
     return this.normalizedItems;
   }
 

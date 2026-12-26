@@ -13,8 +13,9 @@ if (!process.env.HACKRADAR_DEDUP_TEST_CHILD) {
 async function run() {
   const database = await import('../src/db');
   let rows: DuplicateCandidate[] = [];
+  let lookupCount = 0;
   Object.defineProperty(database, 'db', {
-    value: { select: () => ({ from: async () => rows }) }, configurable: true,
+    value: { select: () => ({ from: async () => { lookupCount += 1; return rows; } }) }, configurable: true,
   });
   const { Deduplicator } = await import('../src/crawler/core/deduplicator');
   const dedup = new Deduplicator();
@@ -42,4 +43,13 @@ async function run() {
   }));
   rows.push(stored);
   assert.equal(await dedup.isDuplicate(candidate), true);
+
+  rows = [stored];
+  lookupCount = 0;
+  assert.deepEqual(await dedup.findDuplicates([
+    candidate,
+    { ...candidate, title: 'Different event' },
+    { ...candidate, startDate: new Date('2027-02-10') },
+  ]), [true, false, false]);
+  assert.equal(lookupCount, 1, 'batch lookup loads existing records once for all candidates');
 }
