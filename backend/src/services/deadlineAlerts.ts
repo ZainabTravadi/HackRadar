@@ -29,6 +29,28 @@ export function renderAlertLifecycleStatus(now: Date, firstParam: number): { sql
 }
 
 export type DeadlineAlertFilters = { query?: string; mode?: string; theme?: string; country?: string; status?: string };
+
+export const ALERT_STATUS_MAP: Record<string, string | null> = {
+  all: null,
+  Open: 'open',
+  'Closing Soon': 'closing_soon',
+  Ended: 'ended',
+  Upcoming: 'upcoming',
+};
+
+export function mapAlertStatusToDbStatus(status: unknown): string | null {
+  if (typeof status !== 'string') return null;
+  return Object.hasOwn(ALERT_STATUS_MAP, status) ? ALERT_STATUS_MAP[status] : null;
+}
+
+function validateStatus(status: unknown): string {
+  if (status === undefined || status === null || status === '') return 'all';
+  if (typeof status === 'string') {
+    const trimmed = status.trim();
+    if (Object.hasOwn(ALERT_STATUS_MAP, trimmed)) return trimmed;
+  }
+  throw new NotificationRequestError('Choose a valid status filter (all, Open, Closing Soon, Ended, or Upcoming).');
+}
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export class NotificationRequestError extends Error {
   constructor(message: string, public readonly statusCode = 400) {
@@ -92,15 +114,15 @@ async function subscribeWithDependencies(
   if (typeof daysBefore !== 'number' || ![1, 3, 7].includes(daysBefore)) {
     throw new NotificationRequestError('Choose an alert window of 1, 3, or 7 days.');
   }
-  dependencies.validateTokenSecret();
-  const apiBase = dependencies.getApiPublicBase();
   const safeFilters: DeadlineAlertFilters = {
     query: typeof filters.query === 'string' ? filters.query.trim().slice(0, 120) : '',
     mode: ['all', 'Online', 'In-person', 'Hybrid'].includes(String(filters.mode)) ? String(filters.mode) : 'all',
     theme: typeof filters.theme === 'string' ? filters.theme.slice(0, 80) : 'all',
     country: typeof filters.country === 'string' ? filters.country.slice(0, 80) : 'all',
-    status: ['all', 'Open', 'Closing Soon', 'Ended'].includes(String(filters.status)) ? String(filters.status) : 'all',
+    status: validateStatus(filters.status),
   };
+  dependencies.validateTokenSecret();
+  const apiBase = dependencies.getApiPublicBase();
   const token = randomBytes(32).toString('hex');
   const tokenHash = hash(token);
   const saved = await dependencies.savePendingSubscription(email, safeFilters, daysBefore, tokenHash);
@@ -265,7 +287,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
     for (const sub of subscriptions.rows) {
       const f = sub.filters || {};
       const mode = f.mode === 'Online' ? 'online' : f.mode === 'In-person' ? 'in_person' : f.mode === 'Hybrid' ? 'hybrid' : null;
-      const statusFilter = f.status === 'Open' ? 'open' : f.status === 'Closing Soon' ? 'closing_soon' : f.status === 'Ended' ? 'ended' : null;
+      const statusFilter = mapAlertStatusToDbStatus(f.status);
       const lifecycle = renderAlertLifecycleStatus(now, 12);
       // Deliveries are unique per subscription, hackathon and timestamp.
       // Keep distinct times independent and name every milestone sharing a time.

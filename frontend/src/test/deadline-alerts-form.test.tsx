@@ -38,4 +38,30 @@ describe("deadline alert subscription form", () => {
     });
     expect(await screen.findByRole("status")).toHaveTextContent("If confirmation is needed");
   });
+
+  it("forwards Upcoming status filter unchanged when subscribing", async () => {
+    api.mockResolvedValue({ message: "If confirmation is needed, check your inbox for instructions." });
+    const filters = {
+      query: "",
+      mode: "all",
+      theme: "all",
+      country: "all",
+      status: "Upcoming",
+    };
+    render(<DeadlineAlertsForm filters={filters} />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Email address for deadline alerts" }), {
+      target: { value: "upcoming@example.com" },
+    });
+    const form = screen.getByRole("button", { name: "Enable alerts" }).closest("form");
+    if (!form) throw new Error("Expected the subscription button to belong to a form.");
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+    expect(api).toHaveBeenCalledWith("/api/notifications/subscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "upcoming@example.com", daysBefore: 3, filters }),
+    });
+  });
 });
