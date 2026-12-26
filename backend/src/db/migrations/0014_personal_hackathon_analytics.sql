@@ -10,8 +10,8 @@ END $$;
 
 CREATE TABLE IF NOT EXISTS "hackathon_participations" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-  "user_id" uuid NOT NULL REFERENCES "users"("id") ON DELETE cascade,
-  "hackathon_id" uuid NOT NULL REFERENCES "hackathons"("id") ON DELETE cascade,
+  "user_id" uuid NOT NULL,
+  "hackathon_id" uuid NOT NULL,
   "status" "participation_status_enum" DEFAULT 'registered' NOT NULL,
   "registered_at" timestamp with time zone DEFAULT now() NOT NULL,
   "participated_at" timestamp with time zone,
@@ -26,8 +26,8 @@ CREATE INDEX IF NOT EXISTS "hackathon_participations_registered_at_idx" ON "hack
 
 CREATE TABLE IF NOT EXISTS "project_submissions" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-  "user_id" uuid NOT NULL REFERENCES "users"("id") ON DELETE cascade,
-  "hackathon_id" uuid NOT NULL REFERENCES "hackathons"("id") ON DELETE cascade,
+  "user_id" uuid NOT NULL,
+  "hackathon_id" uuid NOT NULL,
   "title" text NOT NULL,
   "description" text,
   "status" "submission_status_enum" DEFAULT 'submitted' NOT NULL,
@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS "project_submissions" (
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
   "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
+
+ALTER TABLE "hackathon_participations" ADD CONSTRAINT "hackathon_participations_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE cascade;
+ALTER TABLE "hackathon_participations" ADD CONSTRAINT "hackathon_participations_hackathon_id_hackathons_id_fk" FOREIGN KEY ("hackathon_id") REFERENCES "hackathons"("id") ON DELETE cascade;
+ALTER TABLE "project_submissions" ADD CONSTRAINT "project_submissions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE cascade;
+ALTER TABLE "project_submissions" ADD CONSTRAINT "project_submissions_hackathon_id_hackathons_id_fk" FOREIGN KEY ("hackathon_id") REFERENCES "hackathons"("id") ON DELETE cascade;
 
 CREATE INDEX IF NOT EXISTS "project_submissions_user_id_idx" ON "project_submissions" ("user_id");
 CREATE INDEX IF NOT EXISTS "project_submissions_hackathon_id_idx" ON "project_submissions" ("hackathon_id");

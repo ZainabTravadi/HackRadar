@@ -4,6 +4,7 @@ import { getStoredAuthToken } from './teamApi';
 export type AnalyticsPeriod = 'monthly' | 'yearly' | 'all';
 
 export interface PersonalAnalyticsDTO {
+  availableYears: number[];
   overview: {
     registered: number;
     participated: number;

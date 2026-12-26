@@ -54,4 +54,15 @@ export function runPersonalAnalyticsTests() {
   const unverifiedIds = unverified.map((a) => a.id);
   assert.ok(!unverifiedIds.includes('finalist'));
   assert.ok(!unverifiedIds.includes('winner'));
+
+  // Draft projects are not submissions and must not earn submission achievements.
+  assert.deepEqual(calculateAchievements([], [{
+    status: 'draft',
+    submittedAt: new Date('2026-03-01T00:00:00Z'),
+    isFinalist: false,
+    awardTitle: null,
+    isVerified: false,
+  }]), []);
 }
+
+runPersonalAnalyticsTests();

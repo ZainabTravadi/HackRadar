@@ -41,6 +41,7 @@ export function calculateAchievements(
     .sort((a, b) => (a.participatedAt ?? a.registeredAt).getTime() - (b.participatedAt ?? b.registeredAt).getTime());
 
   const sortedSubmissions = submissions
+    .filter((submission) => submission.status !== 'draft')
     .slice()
     .sort((a, b) => a.submittedAt.getTime() - b.submittedAt.getTime());
 

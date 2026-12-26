@@ -30,6 +30,7 @@ export interface DistributionItem {
 }
 
 export interface PersonalAnalyticsResponse {
+  availableYears: number[];
   overview: {
     registered: number;
     participated: number;

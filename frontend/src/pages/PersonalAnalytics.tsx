@@ -10,8 +10,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import Navbar from '@/components/Navbar';
-import Footer from '@/components/Footer';
+import { Navbar } from '@/components/Navbar';
+import { Footer } from '@/components/Footer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -68,6 +68,7 @@ export default function PersonalAnalytics() {
         { label: 'Completed', value: data.overview.completed, icon: Award, desc: `${data.overview.ongoing} ongoing` },
       ]
     : [];
+  const availableYears = [...new Set([year, ...(data?.availableYears ?? [])])].sort((a, b) => b - a);
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -121,7 +122,7 @@ export default function PersonalAnalytics() {
                     value={year}
                     onChange={(e) => setYear(Number(e.target.value))}
                   >
-                    {[2024, 2025, 2026].map((y) => (
+                    {availableYears.map((y) => (
                       <option key={y} value={y}>{y}</option>
                     ))}
                   </select>

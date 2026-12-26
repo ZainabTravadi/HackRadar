@@ -79,20 +79,40 @@ export async function getPersonalAnalytics(
       .orderBy(desc(projectSubmissions.submittedAt)),
   ]);
 
+  const filteredRegistrations = participationRows.filter((p) =>
+    matchesDateFilter(p.registeredAt, filter)
+  );
   const filteredParticipations = participationRows.filter((p) =>
     matchesDateFilter(p.participatedAt ?? p.registeredAt, filter)
   );
-  const filteredSubmissions = submissionRows.filter((s) =>
+  const filteredSubmissionRows = submissionRows.filter((s) =>
     matchesDateFilter(s.submittedAt, filter)
   );
+  const filteredSubmissions = filteredSubmissionRows.filter((s) => s.status !== 'draft');
+  const availableYears = new Set<number>([new Date().getUTCFullYear()]);
+  for (const p of participationRows) {
+    availableYears.add(p.registeredAt.getUTCFullYear());
+    if (p.participatedAt) availableYears.add(p.participatedAt.getUTCFullYear());
+  }
+  for (const s of submissionRows) availableYears.add(s.submittedAt.getUTCFullYear());
 
-  const registered = filteredParticipations.length;
+  const registered = filteredRegistrations.length;
   const participated = filteredParticipations.filter(
     (p) => p.status === 'participating' || p.status === 'completed'
   ).length;
   const completed = filteredParticipations.filter((p) => p.status === 'completed').length;
   const ongoing = filteredParticipations.filter((p) => p.status === 'participating').length;
   const submissions = filteredSubmissions.length;
+  const participatedHackathonIds = new Set(
+    filteredParticipations
+      .filter((p) => p.status === 'participating' || p.status === 'completed')
+      .map((p) => p.hackathonId)
+  );
+  const submittedHackathonIds = new Set(
+    filteredSubmissions
+      .map((s) => s.hackathonId)
+      .filter((hackathonId) => participatedHackathonIds.has(hackathonId))
+  );
   const awards = filteredSubmissions.filter(
     (s) => s.isVerified && (Boolean(s.awardTitle) || s.status === 'winner')
   ).length;
@@ -104,7 +124,9 @@ export async function getPersonalAnalytics(
   const yearlyMap = new Map<string, number>();
   const allThemes: string[] = [];
 
-  for (const p of filteredParticipations) {
+  for (const p of filteredParticipations.filter(
+    (item) => item.status === 'participating' || item.status === 'completed'
+  )) {
     const dt = p.participatedAt ?? p.registeredAt;
     const monthKey = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
     const yearKey = String(dt.getUTCFullYear());
@@ -116,7 +138,7 @@ export async function getPersonalAnalytics(
   }
 
   const timeline: TimelineEvent[] = [];
-  for (const p of filteredParticipations) {
+  for (const p of filteredRegistrations) {
     const title = p.hackathonTitle ?? 'Deleted Hackathon';
     timeline.push({
       id: `reg-${p.id}`,
@@ -126,7 +148,10 @@ export async function getPersonalAnalytics(
       date: p.registeredAt.toISOString(),
       verified: false,
     });
-    if (p.participatedAt) {
+  }
+  for (const p of filteredParticipations) {
+    if (p.participatedAt && (p.status === 'participating' || p.status === 'completed')) {
+      const title = p.hackathonTitle ?? 'Deleted Hackathon';
       timeline.push({
         id: `part-${p.id}`,
         type: 'participation',
@@ -180,6 +205,7 @@ export async function getPersonalAnalytics(
   const achievements = calculateAchievements(participationRows, submissionRows);
 
   return {
+    availableYears: [...availableYears].sort((a, b) => b - a),
     overview: {
       registered,
       participated,
@@ -188,8 +214,8 @@ export async function getPersonalAnalytics(
       submissions,
       awards,
       finalistPositions,
-      participationRate: safePercent(participated, registered),
-      submissionRate: safePercent(submissions, participated),
+      participationRate: safePercent(participated, filteredParticipations.length),
+      submissionRate: safePercent(submittedHackathonIds.size, participatedHackathonIds.size),
     },
     participation: {
       monthly: [...monthlyMap.entries()]
@@ -201,11 +227,12 @@ export async function getPersonalAnalytics(
       statusDistribution: [
         { name: 'Completed', count: completed },
         { name: 'Ongoing', count: ongoing },
-        { name: 'Registered', count: Math.max(0, registered - participated) },
+        { name: 'Registered', count: filteredParticipations.filter((p) => p.status === 'registered').length },
+        { name: 'Withdrawn', count: filteredParticipations.filter((p) => p.status === 'withdrawn').length },
       ].filter((item) => item.count > 0),
       timeline,
     },
-    projects: filteredSubmissions.map((s) => ({
+    projects: filteredSubmissionRows.map((s) => ({
       id: s.id,
       title: s.title,
       hackathonId: s.hackathonId,
