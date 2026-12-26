@@ -76,6 +76,7 @@ import './team-compatibility.test';
 import './team-eligibility-gates-api.test';
 import './team-detail-invitations-api.test';
 import './invitation-accept-guards.test';
+import './confirm-eligibility-service.test';
 import './personal-analytics.test';
 import './learning-roadmap-progress-api.test';
 import './learning-skill-uniqueness.test';

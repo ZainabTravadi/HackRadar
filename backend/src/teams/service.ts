@@ -154,15 +154,24 @@ export async function assertRequesterEligibleForEvent(userId: string, event: Eve
 }
 
 export async function confirmEligibility(userId: string, eventId: string) {
-  const [profile] = await db.select({ userId: developerProfiles.userId })
-    .from(developerProfiles)
-    .where(eq(developerProfiles.userId, userId));
-  if (!profile) return 0;
-  await db.update(developerProfiles)
-    .set({ eligibleHackathons: sql`array_append(${developerProfiles.eligibleHackathons}, ${eventId}::uuid)` })
-    .where(and(eq(developerProfiles.userId, userId),
-      sql`NOT (${eventId}::uuid = ANY(${developerProfiles.eligibleHackathons}))`));
-  return 1;
+  return db.transaction(async (tx) => {
+    const [profile] = await tx.select({
+      userId: developerProfiles.userId,
+      eligibleHackathons: developerProfiles.eligibleHackathons,
+    })
+      .from(developerProfiles)
+      .where(eq(developerProfiles.userId, userId))
+      .limit(1)
+      .for('update');
+    if (!profile) return 0;
+    if (profile.eligibleHackathons.includes(eventId)) return 1;
+
+    const updated = await tx.update(developerProfiles)
+      .set({ eligibleHackathons: sql`array_append(${developerProfiles.eligibleHackathons}, ${eventId}::uuid)` })
+      .where(eq(developerProfiles.userId, userId))
+      .returning({ userId: developerProfiles.userId });
+    return updated.length;
+  });
 }
 
 export async function listEligibleCandidates(requesterUserId: string, event?: EventInfo | null) {

@@ -46,6 +46,7 @@ function dependencies(eligible = false): TeamRouteDependencies {
   return {
     getProfileByUserId: async () => ({ ...profile, eligibleHackathons: eligible ? [restrictedEvent.id] : [] }) as never,
     getHackathonByIdOrSlug: async (ref) => ref === 'open-event' ? openEvent : restrictedEvent,
+    confirmEligibility: async () => 1,
     assertRequesterEligibleForEvent: async (_userId, event) => {
       if (!isRequesterEligibleForEvent(event, eligible ? [restrictedEvent.id] : [])) {
         throw Object.assign(new Error('Confirm your eligibility for this hackathon before continuing.'), { statusCode: 403 });
@@ -135,6 +136,21 @@ async function run() {
   });
   assert.equal(confirmedRecommendations.status, 200);
   assert.equal(confirmedRecommendationCandidateReads, 1);
+
+  let confirmCalls = 0;
+  const missingProfileConfirmation = await request('/api/matching/eligibility?hackathon=restricted-event', 'POST', undefined, {
+    ...dependencies(false),
+    confirmEligibility: async () => { confirmCalls += 1; return 0; },
+  });
+  assert.equal(missingProfileConfirmation.status, 400);
+  assert.deepEqual(missingProfileConfirmation.body, { error: 'Developer profile required to confirm eligibility.' });
+  const existingProfileConfirmation = await request('/api/matching/eligibility?hackathon=restricted-event', 'POST', undefined, {
+    ...dependencies(false),
+    confirmEligibility: async () => { confirmCalls += 1; return 1; },
+  });
+  assert.equal(existingProfileConfirmation.status, 200);
+  assert.deepEqual(existingProfileConfirmation.body, { confirmed: true });
+  assert.equal(confirmCalls, 2);
 
   const invitationForbidden = await request('/api/invitations', 'POST', {
     teamId: '44444444-4444-4444-8444-444444444444', recipientId: '55555555-5555-4555-8555-555555555555',
