@@ -107,6 +107,10 @@ export default function LearningRoadmap() {
   };
 
   const handleAnalyze = async () => {
+    if (targetType === 'hackathon' && !hackathonRef?.trim()) {
+      toast.error('Hackathon slug or ID is required when target type is Hackathon.');
+      return;
+    }
     try {
       const res = await learningApi.analyzeGap({
         targetType,
@@ -122,6 +126,10 @@ export default function LearningRoadmap() {
   };
 
   const handleGenerateRoadmap = async () => {
+    if (targetType === 'hackathon' && !hackathonRef?.trim()) {
+      toast.error('Hackathon slug or ID is required when target type is Hackathon.');
+      return;
+    }
     try {
       const res = await learningApi.generateRoadmap({
         targetType,
