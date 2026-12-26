@@ -79,7 +79,7 @@ async function run() {
   retryRows = [{ id: 'r-2', crawlQueueId: 'job-1', nextRetryAt: new Date('2026-01-01T00:00:00Z') }];
   await crawlQueueService.processRetries();
   assert.equal(crawlStatus, 'completed');
-  assert.match(updateWhereSql, /"status"\s*=\s*\$3/i);
+  assert.match(updateWhereSql, /"status"\s*=\s*\$2/i);
 
   console.log('Queue retry state guard tests passed');
 }
