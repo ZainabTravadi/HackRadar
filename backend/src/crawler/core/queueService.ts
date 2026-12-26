@@ -89,8 +89,7 @@ export class CrawlQueueService {
       )
       UPDATE ${crawlQueue}
       SET status = 'processing',
-          started_at = ${now},
-          attempts = ${crawlQueue.attempts} + 1
+          started_at = ${now}
       FROM next_job
       WHERE ${crawlQueue.id} = next_job.id
       RETURNING ${crawlQueue}.*
@@ -121,14 +120,17 @@ export class CrawlQueueService {
 
   async markProcessing(id: string): Promise<void> {
     await db.update(crawlQueue)
-      .set({ status: 'processing', startedAt: new Date(), attempts: sql`${crawlQueue.attempts} + 1` })
-      .where(eq(crawlQueue.id, id));
+      .set({ status: 'processing', startedAt: new Date() })
+      .where(and(eq(crawlQueue.id, id), eq(crawlQueue.status, 'queued')));
   }
 
   async markCompleted(id: string): Promise<void> {
-    await db.update(crawlQueue)
-      .set({ status: 'completed', completedAt: new Date() })
-      .where(eq(crawlQueue.id, id));
+    await db.transaction(async (tx) => {
+      await tx.update(crawlQueue)
+        .set({ status: 'completed', completedAt: new Date() })
+        .where(and(eq(crawlQueue.id, id), eq(crawlQueue.status, 'processing')));
+      await tx.delete(retryQueue).where(eq(retryQueue.crawlQueueId, id));
+    });
   }
 
   async markFailed(id: string, error: string): Promise<void> {
@@ -213,7 +215,7 @@ export class CrawlQueueService {
       for (const retry of rows) {
         await tx.update(crawlQueue)
           .set({ status: 'queued', scheduledAt: retry.nextRetryAt })
-          .where(eq(crawlQueue.id, retry.crawlQueueId));
+          .where(and(eq(crawlQueue.id, retry.crawlQueueId), eq(crawlQueue.status, 'queued')));
       }
       return rows.length;
     });
