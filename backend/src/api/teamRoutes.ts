@@ -27,6 +27,7 @@ import { sanitizeString, sanitizeStringArray, validateEmail, validateProfileInpu
 export interface TeamRouteDependencies {
   getProfileByUserId: typeof getProfileByUserId;
   getHackathonByIdOrSlug: typeof getHackathonByIdOrSlug;
+  confirmEligibility: typeof confirmEligibility;
   assertRequesterEligibleForEvent: typeof assertRequesterEligibleForEvent;
   createTeamWithOwner: typeof createTeamWithOwner;
   listEligibleCandidates: typeof listEligibleCandidates;
@@ -36,6 +37,7 @@ export interface TeamRouteDependencies {
 const defaultTeamRouteDependencies: TeamRouteDependencies = {
   getProfileByUserId,
   getHackathonByIdOrSlug,
+  confirmEligibility,
   assertRequesterEligibleForEvent,
   createTeamWithOwner,
   listEligibleCandidates,
@@ -246,12 +248,16 @@ export async function handleTeamRoute(
       sendJson(res, 401, { error: 'Authentication required.' }, origin);
       return true;
     }
-    const event = await getHackathonByIdOrSlug(url.searchParams.get('hackathon')?.trim() ?? '');
+    const event = await dependencies.getHackathonByIdOrSlug(url.searchParams.get('hackathon')?.trim() ?? '');
     if (!event) {
       sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
       return true;
     }
-    await confirmEligibility(auth.userId, event.id);
+    const rowsUpdated = await dependencies.confirmEligibility(auth.userId, event.id);
+    if (rowsUpdated === 0) {
+      sendJson(res, 400, { error: 'Developer profile required to confirm eligibility.' }, origin);
+      return true;
+    }
     sendJson(res, 200, { confirmed: true }, origin);
     return true;
   }
