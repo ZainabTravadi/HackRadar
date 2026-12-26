@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getMyTeams: vi.fn(),
   getTeamDetail: vi.fn(),
   getInvitations: vi.fn(),
+  sendInvitation: vi.fn(),
   toastError: vi.fn(),
 }));
 
@@ -19,6 +20,7 @@ vi.mock('../lib/teamApi', () => ({
     getMyTeams: mocks.getMyTeams,
     getTeamDetail: mocks.getTeamDetail,
     getInvitations: mocks.getInvitations,
+    sendInvitation: mocks.sendInvitation,
     getRecommendations: mocks.getRecommendations,
     createTeam: mocks.createTeam,
     suggestTeams: mocks.suggestTeams,
@@ -60,6 +62,7 @@ describe('TeamFormation invite target (issue #297)', () => {
     mocks.getMyTeams.mockResolvedValue({ teams: [teamB, teamA] });
     mocks.getTeamDetail.mockResolvedValue({ skillGap: null, members: [] });
     mocks.getInvitations.mockResolvedValue({ received: [], sent: [] });
+    mocks.sendInvitation.mockResolvedValue({ invitation: { id: 'invite-1' } });
     mocks.getRecommendations.mockResolvedValue({
       hackathon: {
         id: 'event-1', slug: 'event-one', title: 'Event One', themes: [],
@@ -88,10 +91,25 @@ describe('TeamFormation invite target (issue #297)', () => {
     await waitFor(() => expect(mocks.getMyTeams).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByText('Team B')).toBeInTheDocument());
 
+    fireEvent.change(screen.getByDisplayValue('Team B'), { target: { value: 'team-a' } });
+    fireEvent.change(screen.getByDisplayValue('Team A'), { target: { value: 'team-b' } });
+    fireEvent.change(screen.getAllByPlaceholderText('Hackathon slug or ID (optional)')[0]!, {
+      target: { value: 'event-one' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Find Compatible Teammates' }));
-    await waitFor(() => expect(mocks.getRecommendations).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.getRecommendations).toHaveBeenCalledWith(expect.objectContaining({
+      hackathon: 'event-one',
+    })));
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Invite to Team B' })).toBeInTheDocument());
+    expect(await screen.findByText(/Event One/)).toBeInTheDocument();
+    expect(await screen.findByText('Teammate Two')).toBeInTheDocument();
+    const inviteButton = await screen.findByRole('button', { name: 'Invite to Team B' });
+    expect(inviteButton).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Invite to Team A' })).not.toBeInTheDocument();
+    fireEvent.click(inviteButton);
+    await waitFor(() => expect(mocks.sendInvitation).toHaveBeenCalledWith({
+      teamId: 'team-b',
+      recipientId: 'user-2',
+    }));
   });
 });
