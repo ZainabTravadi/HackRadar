@@ -587,3 +587,60 @@ export type UserSkill = typeof userSkills.$inferSelect;
 export type SkillGapAnalysisRecord = typeof skillGapAnalyses.$inferSelect;
 export type LearningRoadmap = typeof learningRoadmaps.$inferSelect;
 export type RoadmapMilestone = typeof roadmapMilestones.$inferSelect;
+
+// Personal Hackathon Performance Analytics Dashboard (Issue #269)
+export const participationStatusEnum = pgEnum('participation_status_enum', [
+  'registered',
+  'participating',
+  'completed',
+  'withdrawn',
+]);
+export const submissionStatusEnum = pgEnum('submission_status_enum', [
+  'draft',
+  'submitted',
+  'finalist',
+  'winner',
+]);
+
+export const hackathonParticipations = pgTable('hackathon_participations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  hackathonId: uuid('hackathon_id').notNull().references(() => hackathons.id, { onDelete: 'cascade' }),
+  status: participationStatusEnum('status').notNull().default('registered'),
+  registeredAt: timestamp('registered_at', { withTimezone: true }).notNull().defaultNow(),
+  participatedAt: timestamp('participated_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userHackathonUniqueIdx: uniqueIndex('hackathon_participations_user_hackathon_unique_idx').on(t.userId, t.hackathonId),
+  userIdx: index('hackathon_participations_user_id_idx').on(t.userId),
+  registeredAtIdx: index('hackathon_participations_registered_at_idx').on(t.registeredAt),
+}));
+
+export const projectSubmissions = pgTable('project_submissions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  hackathonId: uuid('hackathon_id').notNull().references(() => hackathons.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  description: text('description'),
+  status: submissionStatusEnum('status').notNull().default('submitted'),
+  technologies: text('technologies').array().notNull().default(sql`'{}'::text[]`),
+  languages: text('languages').array().notNull().default(sql`'{}'::text[]`),
+  frameworks: text('frameworks').array().notNull().default(sql`'{}'::text[]`),
+  repoUrl: text('repo_url'),
+  liveUrl: text('live_url'),
+  awardTitle: text('award_title'),
+  isFinalist: boolean('is_finalist').notNull().default(false),
+  isVerified: boolean('is_verified').notNull().default(false),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userIdx: index('project_submissions_user_id_idx').on(t.userId),
+  hackathonIdx: index('project_submissions_hackathon_id_idx').on(t.hackathonId),
+  submittedAtIdx: index('project_submissions_submitted_at_idx').on(t.submittedAt),
+}));
+
+export type HackathonParticipation = typeof hackathonParticipations.$inferSelect;
+export type ProjectSubmission = typeof projectSubmissions.$inferSelect;
