@@ -18,9 +18,16 @@ async function run(): Promise<void> {
   const auth = await import('../src/teams/auth');
   const service = await import('../src/learning/service');
   const captured: { input: Record<string, unknown> | null } = { input: null };
+  let existingSkills: Array<{ skillName: string }> = [];
+  let requestBody: Record<string, unknown> = {
+    skillName: 'TypeScript',
+    category: 'language',
+    proficiencyLevel: 'advanced',
+    evidenceSource: 'project_verified',
+  };
   Object.defineProperty(service, 'listUserSkills', {
     configurable: true,
-    value: async () => [],
+    value: async () => existingSkills,
   });
   Object.defineProperty(service, 'addUserSkill', {
     configurable: true,
@@ -36,12 +43,7 @@ async function run(): Promise<void> {
     response.status = statusCode;
     response.body = body;
   };
-  const parseBody = async () => ({
-    skillName: 'TypeScript',
-    category: 'language',
-    proficiencyLevel: 'advanced',
-    evidenceSource: 'project_verified',
-  });
+  const parseBody = async () => requestBody;
   const url = new URL('http://localhost/api/v1/skills');
 
   await handleLearningRoute(
@@ -66,5 +68,19 @@ async function run(): Promise<void> {
 
   assert.equal(response.status, 201);
   assert.equal(captured.input?.evidenceSource, 'declared', 'clients cannot self-assert verified evidence');
+
+  existingSkills = [{ skillName: 'React' }];
+  requestBody = { skillName: 'react', category: 'framework', proficiencyLevel: 'beginner' };
+  await handleLearningRoute(
+    { method: 'POST', headers: { authorization: `Bearer ${token}` } } as IncomingMessage,
+    {} as ServerResponse,
+    url,
+    undefined,
+    sendJson,
+    parseBody,
+  );
+  assert.equal(response.status, 409, 'case-insensitive duplicates return conflict');
+  assert.match((response.body as { error: string }).error, /case-insensitive/i);
+  assert.equal(captured.input?.skillName, 'TypeScript', 'duplicate requests do not insert a second skill');
   console.log('Learning API evidence and auth tests passed');
 }
