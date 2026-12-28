@@ -15,6 +15,7 @@ const RECIPIENT_B_ID = '77777777-7777-4777-8777-777777777777';
 const OUTSIDER_ID = '88888888-8888-4888-8888-888888888888';
 const INVITE_A_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const INVITE_B_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const INVITE_DECLINED_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 function makeProfile(userId: string, displayName: string, skills: string[]): DeveloperProfile {
   const now = new Date('2026-01-15T00:00:00.000Z');
@@ -97,6 +98,7 @@ async function run(): Promise<void> {
     [OTHER_MEMBER_ID, makeProfile(OTHER_MEMBER_ID, 'Member Cleo', ['Python'])],
     [RECIPIENT_A_ID, makeProfile(RECIPIENT_A_ID, 'Invitee Dana', ['Go'])],
     [RECIPIENT_B_ID, makeProfile(RECIPIENT_B_ID, 'Invitee Evan', ['Rust'])],
+    [OUTSIDER_ID, makeProfile(OUTSIDER_ID, 'Outsider', ['Rust'])],
   ]);
 
   const invitations = [
@@ -122,6 +124,18 @@ async function run(): Promise<void> {
       createdAt: new Date('2026-03-02T12:00:00.000Z'),
       recipientName: 'Invitee Evan',
     },
+    {
+      // Evan previously declined an invitation from this same team (owner-sent).
+      id: INVITE_DECLINED_ID,
+      teamId: TEAM_ID,
+      senderId: OWNER_ID,
+      recipientId: OUTSIDER_ID,
+      message: 'Owner invite outsider declined',
+      status: 'declined' as const,
+      expiresAt,
+      createdAt,
+      recipientName: 'Outsider',
+    },
   ];
 
   const hackathon = {
@@ -144,6 +158,11 @@ async function run(): Promise<void> {
   });
 
   const fakeDb = {
+    update: () => ({
+      set: () => ({
+        where: async () => [],
+      }),
+    }),
     select: (projection?: Record<string, unknown>) => {
       let table: unknown;
       const builder: {
@@ -185,7 +204,14 @@ async function run(): Promise<void> {
   };
 
   function execute(table: unknown, projection: Record<string, unknown> | undefined, params: unknown[]): unknown[] {
+    if (table === schema.developerProfiles) {
+      const profile = profiles.get(String(params[0] ?? ''));
+      return profile ? [profile] : [];
+    }
     if (table === schema.teamMembers) {
+      if (projection && 'count' in projection) {
+        return [{ count: memberships.filter((row) => row.teamId === String(params[0] ?? '')).length }];
+      }
       if (projection && 'profile' in projection) {
         return memberships
           .filter((row) => row.teamId === TEAM_ID)
@@ -206,8 +232,18 @@ async function run(): Promise<void> {
       return String(params[0] ?? '') === TEAM_ID ? [team] : [];
     }
     if (table === schema.teamInvitations) {
-      return invitations
-        .filter((row) => row.teamId === TEAM_ID && row.status === 'pending')
+      if (params.includes('declined')) {
+        const [teamId, recipientId] = [String(params[0] ?? ''), String(params[1] ?? '')];
+        return invitations
+          .filter((row) => row.teamId === teamId && row.recipientId === recipientId && row.status === 'declined')
+          .map((row) => ({ id: row.id }));
+      }
+      // Pending-guard queries pass (teamId, recipientId, 'pending'); the
+      // team-detail query passes (teamId, 'pending', expiresAt) and filters in JS.
+      const pendingRows = params.length >= 3 && params[2] === 'pending'
+        ? invitations.filter((row) => row.teamId === TEAM_ID && row.status === 'pending' && row.recipientId === String(params[1]))
+        : invitations.filter((row) => row.teamId === TEAM_ID && row.status === 'pending');
+      return pendingRows
         .map((row) => ({
           id: row.id,
           senderId: row.senderId,
@@ -242,6 +278,22 @@ async function run(): Promise<void> {
       'statusCode' in error && error.statusCode === 409,
   );
   team.isOpen = true;
+
+  // #317: a declined invitation is team-sticky — neither the original sender
+  // nor another member of the same team can re-invite the developer.
+  team.targetSize = 10;
+  for (const senderId of [OWNER_ID, MEMBER_ID]) {
+    await assert.rejects(
+      sendTeamInvitation({
+        teamId: TEAM_ID,
+        senderId,
+        recipientId: OUTSIDER_ID,
+        message: 'Please join our team',
+      }),
+      (error: unknown) => error instanceof Error && error.message === 'This developer already declined an invitation from this team.' &&
+        'statusCode' in error && error.statusCode === 409,
+    );
+  }
 
   const ownerDetails = await getTeamDetails(TEAM_ID, OWNER_ID);
   assert.ok(ownerDetails);

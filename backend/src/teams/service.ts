@@ -212,13 +212,21 @@ export async function listEligibleCandidates(requesterUserId: string, event?: Ev
       excludedIds.add(m.userId);
     }
 
-    const declinedInvites = await db
+    // Declines are team-sticky (#317): exclude developers who declined any
+    // team the requester belongs to for this hackathon, not just invites
+    // the requester personally sent.
+    const requesterTeams = await db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .where(and(eq(teamMembers.userId, requesterUserId), eq(teamMembers.hackathonId, hackathonId)));
+    const requesterTeamIds = requesterTeams.map((row) => row.teamId);
+    const declinedInvites = requesterTeamIds.length === 0 ? [] : await db
       .select({ recipientId: teamInvitations.recipientId })
       .from(teamInvitations)
       .where(
         and(
           eq(teamInvitations.hackathonId, hackathonId),
-          eq(teamInvitations.senderId, requesterUserId),
+          inArray(teamInvitations.teamId, requesterTeamIds),
           eq(teamInvitations.status, 'declined')
         )
       );
@@ -453,6 +461,24 @@ export async function sendTeamInvitation(input: {
 
   if (existingPending) {
     throw Object.assign(new Error('A pending invitation already exists for this developer.'), { statusCode: 409 });
+  }
+
+  // Declines are team-sticky (#317): no member of this team may re-invite a
+  // developer who already declined this team, regardless of who sent before.
+  const [existingDeclined] = await db
+    .select({ id: teamInvitations.id })
+    .from(teamInvitations)
+    .where(
+      and(
+        eq(teamInvitations.teamId, input.teamId),
+        eq(teamInvitations.recipientId, input.recipientId),
+        eq(teamInvitations.status, 'declined')
+      )
+    )
+    .limit(1);
+
+  if (existingDeclined) {
+    throw Object.assign(new Error('This developer already declined an invitation from this team.'), { statusCode: 409 });
   }
 
   const [invitation] = await db
