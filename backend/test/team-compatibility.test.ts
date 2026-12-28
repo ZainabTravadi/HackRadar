@@ -113,3 +113,23 @@ test('profile validation, compatibility and balanced formation', () => {
   const pair = suggestBalancedTeams(alice, [bob, carol], { targetSize: 2, requiredSkills: ['Figma', 'Python'] });
   assert.equal(pair[0].alternatives.length, 1);
 });
+
+test('hackathon interest matches whole words only', () => {
+  const interest = (domain: string, theme = 'ai') => scoreCompatibility(
+    makeProfile({ domains: [domain] }),
+    makeProfile({ userId: 'u-2', domains: [domain] }),
+    { hackathonThemes: [theme] },
+  ).factors.find((factor) => factor.key === 'hackathonInterest')!.rawScore;
+
+  for (const domain of ['AI', 'AI tools', 'AI/ML', 'Generative-AI']) {
+    assert.equal(interest(domain), 100, domain);
+  }
+  for (const domain of ['Blockchain', 'Retail', 'Email tools', 'Supply Chain', 'Learning']) {
+    assert.equal(interest(domain), 0, domain);
+  }
+
+  // Related words from the theme classifier still count.
+  for (const [domain, theme] of [['GenAI', 'ai'], ['Healthcare', 'health'], ['Cybersecurity', 'security'], ['Blockchain', 'web3']]) {
+    assert.equal(interest(domain, theme), 100, `${domain} / ${theme}`);
+  }
+});

@@ -9,6 +9,7 @@ import type {
 } from './types';
 import { DEFAULT_SCORING_WEIGHTS } from './types';
 import { normalizeWeights } from './validation';
+import { THEME_KEYWORDS } from '../pipeline/normalizer';
 
 const EXPERIENCE_RANK: Record<ExperienceLevel, number> = {
   beginner: 1,
@@ -19,6 +20,19 @@ const EXPERIENCE_RANK: Record<ExperienceLevel, number> = {
 
 function toLowerSet(items: string[]): Set<string> {
   return new Set(items.map((item) => item.trim().toLowerCase()).filter(Boolean));
+}
+
+/** True when `phrase` appears in `text` as whole words, so "ai" is not found in "blockchain". */
+function containsWords(text: string, phrase: string): boolean {
+  const pad = (value: string) => ` ${value.split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `;
+  return pad(text).includes(pad(phrase));
+}
+
+/** A domain matches a theme by its name, or by one of the classifier's keywords for it. */
+function domainMatchesTheme(domain: string, theme: string): boolean {
+  if (containsWords(domain, theme) || containsWords(theme, domain)) return true;
+  const keywords: string[] = Object.entries(THEME_KEYWORDS).find(([name]) => name === theme)?.[1] ?? [];
+  return keywords.some((keyword) => containsWords(domain, keyword));
 }
 
 function getAllSkills(profile: PublicDeveloperProfile): string[] {
@@ -112,10 +126,10 @@ export function scoreCompatibility(
   let interestRaw = 50;
   if (hackThemes.size > 0) {
     const candThemeMatches = [...candDomains].filter((d) =>
-      [...hackThemes].some((t) => d.includes(t) || t.includes(d))
+      [...hackThemes].some((t) => domainMatchesTheme(d, t))
     ).length;
     const reqThemeMatches = [...reqDomains].filter((d) =>
-      [...hackThemes].some((t) => d.includes(t) || t.includes(d))
+      [...hackThemes].some((t) => domainMatchesTheme(d, t))
     ).length;
     interestRaw = Math.min(
       100,
