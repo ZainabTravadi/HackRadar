@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { URL } from 'node:url';
 import { getAuthUser } from '../teams/auth';
-import { getHackathonByIdOrSlug } from '../teams/service';
+import { getHackathonAuditSource, getHackathonByIdOrSlug } from '../teams/service';
 import { sanitizeString, sanitizeUrl } from '../teams/validation';
 import { auditGitHubRepository } from '../auditor/githubAuditor';
 import {
@@ -113,7 +113,7 @@ export async function handleAuditorRoute(
 
   // GET /api/submission-audits/:id
   if (!rest && method === 'GET') {
-    const hackathon = await getHackathonByIdOrSlug(audit.hackathonId);
+    const hackathon = await getHackathonAuditSource(audit.hackathonId);
     const checklist = await getAuditChecklist(audit.id);
     sendJson(res, 200, { audit, hackathon, ...checklist }, origin);
     return true;
@@ -137,7 +137,7 @@ export async function handleAuditorRoute(
       }, origin);
       return true;
     }
-    const hackathon = await getHackathonByIdOrSlug(audit.hackathonId);
+    const hackathon = await getHackathonAuditSource(audit.hackathonId);
     const sourceUrl = hackathon?.sourceUrl ?? null;
     if (!hackathon?.description?.trim()) {
       sendJson(res, 200, {
@@ -147,26 +147,29 @@ export async function handleAuditorRoute(
       }, origin);
       return true;
     }
-    const baseline = [
-      {
-        title: 'Public GitHub Repository',
-        description: 'Ensure your source code is hosted in an accessible repository with a clear structure.',
-        category: 'repository' as RequirementCategory,
-        isMandatory: true,
-        sourceUrl,
-        sourceExcerpt: hackathon.description.slice(0, 400),
-        extractionStatus: 'extracted' as const,
-      },
-      {
-        title: 'README & Setup Documentation',
-        description: 'Provide a README explaining the problem, solution, and setup instructions.',
-        category: 'documentation' as RequirementCategory,
-        isMandatory: true,
-        sourceUrl,
-        sourceExcerpt: hackathon.description.slice(0, 400),
-        extractionStatus: 'extracted' as const,
-      },
+    const sentences = hackathon.description.split(/(?<=[.!?])\s+/).map((sentence) => sentence.trim()).filter(Boolean);
+    const candidates = [
+      { pattern: /github|repository|repo/i, title: 'GitHub Repository', category: 'repository' as const },
+      { pattern: /readme|documentation|setup instructions/i, title: 'README & Setup Documentation', category: 'documentation' as const },
+      { pattern: /demo video|video demonstration/i, title: 'Demo Video', category: 'demo_video' as const },
+      { pattern: /pitch deck|presentation|slides/i, title: 'Presentation / Pitch Deck', category: 'pitch_deck' as const },
+      { pattern: /deploy|live link|hosted/i, title: 'Live Deployment', category: 'deployment' as const },
+      { pattern: /technical description|implementation details|technologies/i, title: 'Technical Implementation Details', category: 'technical' as const },
+      { pattern: /team members|team information/i, title: 'Team Information', category: 'team' as const },
     ];
+    const baseline = candidates.flatMap((candidate) => {
+      const excerpt = sentences.find((sentence) => candidate.pattern.test(sentence));
+      if (!excerpt) return [];
+      return [{
+        title: candidate.title,
+        description: excerpt,
+        category: candidate.category,
+        isMandatory: /required|must|mandatory|submit/i.test(excerpt),
+        sourceUrl,
+        sourceExcerpt: excerpt.slice(0, 400),
+        extractionStatus: 'extracted' as const,
+      }];
+    });
 
     const created = [];
     for (const reqItem of baseline) {
@@ -175,7 +178,9 @@ export async function handleAuditorRoute(
     const summary = await recalculateAndPersistAuditScore(audit.id);
     sendJson(res, 200, {
       extracted: created,
-      note: 'Review and confirm extracted requirements against the official hackathon page. Add custom requirements for any event-specific deliverables.',
+      note: baseline.length > 0
+        ? 'Requirements were extracted from the hackathon description and linked to its source URL. Review and edit them against the official rules.'
+        : 'No supported requirements were found in the stored hackathon description. Add the official requirements manually and include their source URLs.',
       ...summary,
     }, origin);
     return true;
@@ -297,7 +302,7 @@ export async function handleAuditorRoute(
 
   // GET /api/submission-audits/:id/report
   if (rest === 'report' && method === 'GET') {
-    const hackathon = await getHackathonByIdOrSlug(audit.hackathonId);
+    const hackathon = await getHackathonAuditSource(audit.hackathonId);
     const checklist = await getAuditChecklist(audit.id);
     const recommendations: string[] = [];
     if (checklist.readiness.failedCount > 0) {

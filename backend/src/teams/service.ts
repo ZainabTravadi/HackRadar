@@ -113,17 +113,30 @@ export async function getHackathonByIdOrSlug(idOrSlug: string) {
       id: hackathons.id,
       slug: hackathons.slug,
       title: hackathons.title,
-      description: hackathons.description,
       themes: hackathons.themes,
       mode: hackathons.mode,
       status: hackathons.status,
       eligibility: hackathons.eligibility,
       registrationDeadline: hackathons.registrationDeadline,
-      submissionDeadline: hackathons.submissionDeadline,
       sourceUrl: hackathons.sourceUrl,
     })
     .from(hackathons)
     .where(isUuid ? eq(hackathons.id, idOrSlug) : eq(hackathons.slug, idOrSlug))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function getHackathonAuditSource(id: string) {
+  const [row] = await db
+    .select({
+      id: hackathons.id,
+      title: hackathons.title,
+      description: hackathons.description,
+      submissionDeadline: hackathons.submissionDeadline,
+      sourceUrl: hackathons.sourceUrl,
+    })
+    .from(hackathons)
+    .where(eq(hackathons.id, id))
     .limit(1);
   return row ?? null;
 }

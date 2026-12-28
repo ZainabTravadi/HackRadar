@@ -15,6 +15,7 @@ import {
   type GitHubAuditCheckDTO,
   type ReadinessDTO,
   type SubmissionAuditDTO,
+  type AuditReportDTO,
 } from '@/lib/auditorApi';
 import { toast } from 'sonner';
 
@@ -28,6 +29,11 @@ export default function SubmissionAuditor() {
   const [items, setItems] = useState<ChecklistItemDTO[]>([]);
   const [readiness, setReadiness] = useState<ReadinessDTO | null>(null);
   const [repoChecks, setRepoChecks] = useState<GitHubAuditCheckDTO[]>([]);
+  const [report, setReport] = useState<AuditReportDTO | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [evidenceUrls, setEvidenceUrls] = useState<Record<string, string>>({});
 
   const [hackathonSlug, setHackathonSlug] = useState(searchParams.get('hackathon') ?? '');
   const [projectName, setProjectName] = useState('');
@@ -103,9 +109,50 @@ export default function SubmissionAuditor() {
       const res = await auditorApi.verifyRepository(selectedId);
       setRepoChecks(res.githubAudit.checks);
       setReadiness(res.readiness);
+      await loadAuditDetail(selectedId);
       toast.success('GitHub repository check completed.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Repository check failed');
+    }
+  };
+
+  const handleReport = async () => {
+    if (!selectedId) return;
+    try {
+      setReport(await auditorApi.getReport(selectedId));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not load report');
+    }
+  };
+
+  const handleSaveEdit = async (item: ChecklistItemDTO) => {
+    if (!selectedId || !editTitle.trim()) return;
+    try {
+      await auditorApi.updateChecklistItem(selectedId, item.checklistItemId, {
+        title: editTitle.trim(),
+        description: editDescription.trim(),
+      });
+      setEditingId(null);
+      await loadAuditDetail(selectedId);
+      toast.success('Requirement updated.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update requirement');
+    }
+  };
+
+  const handleAddEvidence = async (item: ChecklistItemDTO) => {
+    if (!selectedId || !evidenceUrls[item.checklistItemId]?.trim()) return;
+    try {
+      await auditorApi.addEvidence(selectedId, {
+        checklistItemId: item.checklistItemId,
+        evidenceType: 'link',
+        evidenceUrl: evidenceUrls[item.checklistItemId].trim(),
+      });
+      setEvidenceUrls((prev) => ({ ...prev, [item.checklistItemId]: '' }));
+      await loadAuditDetail(selectedId);
+      toast.success('Evidence link added.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not add evidence');
     }
   };
 
@@ -130,7 +177,7 @@ export default function SubmissionAuditor() {
     if (!selectedId) return;
     const nextStatus = item.status === 'completed' ? 'pending' : 'completed';
     try {
-      const res = await auditorApi.updateChecklistItem(selectedId, item.checklistItemId, nextStatus);
+      const res = await auditorApi.updateChecklistItem(selectedId, item.checklistItemId, { status: nextStatus });
       setReadiness(res.readiness);
       setItems((prev) =>
         prev.map((i) => (i.checklistItemId === item.checklistItemId ? { ...i, status: nextStatus } : i))
@@ -187,7 +234,28 @@ export default function SubmissionAuditor() {
                 {activeAudit?.repositoryUrl && (
                   <Button variant="secondary" onClick={handleVerifyRepo}>Verify GitHub Repo</Button>
                 )}
+                <Button variant="outline" onClick={handleReport}>View Readiness Report</Button>
               </div>
+            )}
+
+            {report && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Submission Readiness Report</CardTitle>
+                  <CardDescription>
+                    {report.hackathon?.submissionDeadline
+                      ? `Submission deadline: ${new Date(report.hackathon.submissionDeadline).toLocaleString()}`
+                      : 'No submission deadline is available for this hackathon.'}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {report.recommendations.length > 0 ? (
+                    <ul className="list-disc space-y-1 pl-5 text-sm">
+                      {report.recommendations.map((recommendation) => <li key={recommendation}>{recommendation}</li>)}
+                    </ul>
+                  ) : <p className="text-sm text-muted-foreground">No outstanding recommendations.</p>}
+                </CardContent>
+              </Card>
             )}
 
             {readiness && (
@@ -254,18 +322,36 @@ export default function SubmissionAuditor() {
                     {items.map((item) => (
                       <div key={item.checklistItemId} className="border rounded-md p-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                         <div>
-                          <div className="flex items-center gap-2">
+                          {editingId === item.checklistItemId ? (
+                            <div className="space-y-2">
+                              <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} aria-label="Requirement title" />
+                              <Input value={editDescription} onChange={(e) => setEditDescription(e.target.value)} aria-label="Requirement description" />
+                              <div className="flex gap-2">
+                                <Button size="sm" onClick={() => void handleSaveEdit(item)}>Save</Button>
+                                <Button size="sm" variant="outline" onClick={() => setEditingId(null)}>Cancel</Button>
+                              </div>
+                            </div>
+                          ) : <div className="flex items-center gap-2">
                             <span className="font-medium">{item.title}</span>
                             <Badge variant={item.isMandatory ? 'default' : 'secondary'}>
                               {item.isMandatory ? 'Mandatory' : 'Optional'}
                             </Badge>
                             <Badge variant="outline">{item.verificationStatus}</Badge>
-                          </div>
+                          </div>}
                           {item.description && <p className="text-xs text-muted-foreground mt-1">{item.description}</p>}
+                          {item.sourceUrl && <a className="text-xs text-primary underline" href={item.sourceUrl} target="_blank" rel="noreferrer">View source</a>}
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {item.evidence.map((evidence) => <a key={evidence.id} className="text-xs text-muted-foreground underline" href={evidence.evidenceUrl} target="_blank" rel="noreferrer">Evidence link</a>)}
+                            <Input className="h-8 w-64" placeholder="Add evidence URL" value={evidenceUrls[item.checklistItemId] ?? ''} onChange={(e) => setEvidenceUrls((prev) => ({ ...prev, [item.checklistItemId]: e.target.value }))} />
+                            <Button size="sm" variant="outline" onClick={() => void handleAddEvidence(item)}>Add Evidence</Button>
+                          </div>
                         </div>
-                        <Button size="sm" variant={item.status === 'completed' ? 'secondary' : 'outline'} onClick={() => handleToggleItem(item)}>
-                          {item.status === 'completed' ? 'Mark Pending' : 'Mark Complete'}
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button size="sm" variant="ghost" onClick={() => { setEditingId(item.checklistItemId); setEditTitle(item.title); setEditDescription(item.description ?? ''); }}>Edit</Button>
+                          <Button size="sm" variant={item.status === 'completed' ? 'secondary' : 'outline'} onClick={() => handleToggleItem(item)}>
+                            {item.status === 'completed' ? 'Mark Pending' : 'Mark Complete'}
+                          </Button>
+                        </div>
                       </div>
                     ))}
                     {items.length === 0 && (

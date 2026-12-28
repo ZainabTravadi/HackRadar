@@ -68,6 +68,15 @@ export interface GitHubAuditCheckDTO {
   details: string;
 }
 
+export interface AuditReportDTO {
+  audit: SubmissionAuditDTO;
+  hackathon: { title: string; submissionDeadline?: string | null; sourceUrl?: string | null } | null;
+  readiness: ReadinessDTO;
+  checklist: ChecklistItemDTO[];
+  recommendations: string[];
+  generatedAt: string;
+}
+
 export const auditorApi = {
   listAudits: () => auditorRequest<{ audits: SubmissionAuditDTO[] }>('/api/submission-audits'),
   createAudit: (payload: { hackathonSlug: string; projectName: string; repositoryUrl?: string }) =>
@@ -90,13 +99,13 @@ export const auditorApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  updateChecklistItem: (auditId: string, itemId: string, status: 'pending' | 'completed') =>
+  updateChecklistItem: (auditId: string, itemId: string, payload: { status?: 'pending' | 'completed'; verificationStatus?: 'unverified' | 'passed' | 'failed'; title?: string; description?: string; isMandatory?: boolean; sourceUrl?: string | null }) =>
     auditorRequest<{ readiness: ReadinessDTO }>(`/api/submission-audits/${auditId}/checklist/${itemId}`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(payload),
     }),
   addEvidence: (auditId: string, payload: { checklistItemId: string; evidenceType: string; evidenceUrl: string }) =>
-    auditorRequest(`/api/submission-audits/${auditId}/evidence`, {
+    auditorRequest<{ evidence: ChecklistItemDTO['evidence'][number] }>(`/api/submission-audits/${auditId}/evidence`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -105,6 +114,7 @@ export const auditorApi = {
       githubAudit: { accessible: boolean; checks: GitHubAuditCheckDTO[] };
       readiness: ReadinessDTO;
     }>(`/api/submission-audits/${auditId}/verify`, { method: 'POST' }),
+  getReport: (auditId: string) => auditorRequest<AuditReportDTO>(`/api/submission-audits/${auditId}/report`),
   deleteAudit: (auditId: string) =>
     auditorRequest<{ deletedId: string }>(`/api/submission-audits/${auditId}`, { method: 'DELETE' }),
 };
