@@ -162,6 +162,65 @@ export async function updateChecklistItemStatus(
   return { item: updated, ...summary };
 }
 
+export async function applyGitHubChecksToChecklist(
+  auditId: string,
+  checks: Array<{ check: string; status: VerificationStatus }>
+) {
+  const checklist = await getAuditChecklist(auditId);
+  for (const check of checks) {
+    const normalizedCheck = check.check.toLowerCase();
+    const item = checklist.items.find((candidate) => {
+      const title = candidate.title.toLowerCase();
+      return normalizedCheck.includes('readme')
+        ? title.includes('readme')
+        : normalizedCheck.includes('description')
+          ? title.includes('description')
+          : normalizedCheck.includes('license')
+            ? title.includes('license')
+            : normalizedCheck.includes('accessibility')
+              ? title.includes('github') || title.includes('repository')
+              : false;
+    });
+    if (!item) continue;
+    await db
+      .update(submissionChecklistItems)
+      .set({
+        status: check.status === 'passed' ? 'completed' : 'pending',
+        verificationStatus: check.status,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(submissionChecklistItems.id, item.checklistItemId), eq(submissionChecklistItems.auditId, auditId)));
+  }
+}
+
+export async function checklistItemBelongsToAudit(auditId: string, checklistItemId: string) {
+  const [item] = await db
+    .select({ id: submissionChecklistItems.id })
+    .from(submissionChecklistItems)
+    .where(and(eq(submissionChecklistItems.id, checklistItemId), eq(submissionChecklistItems.auditId, auditId)))
+    .limit(1);
+  return Boolean(item);
+}
+
+export async function updateRequirementForAudit(
+  auditId: string,
+  checklistItemId: string,
+  patch: Partial<Pick<typeof submissionRequirements.$inferInsert, 'title' | 'description' | 'isMandatory' | 'sourceUrl' | 'sourceExcerpt'>>
+) {
+  const [item] = await db
+    .select({ requirementId: submissionChecklistItems.requirementId })
+    .from(submissionChecklistItems)
+    .where(and(eq(submissionChecklistItems.id, checklistItemId), eq(submissionChecklistItems.auditId, auditId)))
+    .limit(1);
+  if (!item) return null;
+  const [updated] = await db
+    .update(submissionRequirements)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(and(eq(submissionRequirements.id, item.requirementId), eq(submissionRequirements.auditId, auditId)))
+    .returning();
+  return updated ?? null;
+}
+
 export async function addEvidenceRecord(input: {
   auditId: string;
   checklistItemId: string;

@@ -6,6 +6,8 @@ import { sanitizeString, sanitizeUrl } from '../teams/validation';
 import { auditGitHubRepository } from '../auditor/githubAuditor';
 import {
   addEvidenceRecord,
+  applyGitHubChecksToChecklist,
+  checklistItemBelongsToAudit,
   addRequirementWithChecklistItem,
   createSubmissionAudit,
   deleteOwnedAudit,
@@ -13,6 +15,7 @@ import {
   getOwnedAudit,
   listUserAudits,
   recalculateAndPersistAuditScore,
+  updateRequirementForAudit,
   updateChecklistItemStatus,
 } from '../auditor/service';
 import type { ChecklistStatus, RequirementCategory } from '../auditor/types';
@@ -125,8 +128,25 @@ export async function handleAuditorRoute(
 
   // POST /api/submission-audits/:id/analyze
   if (rest === 'analyze' && method === 'POST') {
+    const existingChecklist = await getAuditChecklist(audit.id);
+    if (existingChecklist.items.length > 0) {
+      sendJson(res, 200, {
+        extracted: [],
+        note: 'Requirements already extracted for this audit. Review or edit the existing checklist instead of extracting duplicates.',
+        readiness: existingChecklist.readiness,
+      }, origin);
+      return true;
+    }
     const hackathon = await getHackathonByIdOrSlug(audit.hackathonId);
     const sourceUrl = hackathon?.sourceUrl ?? null;
+    if (!hackathon?.description?.trim()) {
+      sendJson(res, 200, {
+        extracted: [],
+        note: 'No supported requirements were found in the stored hackathon description. Add the official requirements manually and include their source URLs.',
+        ...(await recalculateAndPersistAuditScore(audit.id)),
+      }, origin);
+      return true;
+    }
     const baseline = [
       {
         title: 'Public GitHub Repository',
@@ -211,12 +231,23 @@ export async function handleAuditorRoute(
       const status = body.status === 'completed' || body.status === 'pending'
         ? (body.status as ChecklistStatus)
         : undefined;
-      const updated = await updateChecklistItemStatus(audit.id, itemId, { status });
+      const verificationStatus = body.verificationStatus === 'passed' || body.verificationStatus === 'failed' || body.verificationStatus === 'unverified'
+        ? body.verificationStatus
+        : undefined;
+      const updatedRequirement = await updateRequirementForAudit(audit.id, itemId, {
+        ...(typeof body.title === 'string' ? { title: sanitizeString(body.title, 150) ?? undefined } : {}),
+        ...(typeof body.description === 'string' ? { description: sanitizeString(body.description, 500) } : {}),
+        ...(typeof body.isMandatory === 'boolean' ? { isMandatory: body.isMandatory } : {}),
+        ...(body.sourceUrl === null || typeof body.sourceUrl === 'string'
+          ? { sourceUrl: body.sourceUrl ? sanitizeUrl(body.sourceUrl) : null }
+          : {}),
+      });
+      const updated = await updateChecklistItemStatus(audit.id, itemId, { status, verificationStatus });
       if (!updated) {
         sendJson(res, 404, { error: 'Checklist item not found.' }, origin);
         return true;
       }
-      sendJson(res, 200, updated, origin);
+      sendJson(res, 200, { ...updated, requirement: updatedRequirement }, origin);
     } catch (error) {
       sendJson(res, 400, { error: error instanceof Error ? error.message : 'Invalid payload.' }, origin);
     }
@@ -232,6 +263,10 @@ export async function handleAuditorRoute(
       const evidenceType = sanitizeString(body.evidenceType, 40) ?? 'link';
       if (!checklistItemId || !isUuid(checklistItemId) || !evidenceUrl) {
         sendJson(res, 400, { error: 'Valid checklistItemId and evidenceUrl (http/https) are required.' }, origin);
+        return true;
+      }
+      if (!(await checklistItemBelongsToAudit(audit.id, checklistItemId))) {
+        sendJson(res, 404, { error: 'Checklist item not found for this audit.' }, origin);
         return true;
       }
       const evidence = await addEvidenceRecord({
@@ -254,6 +289,7 @@ export async function handleAuditorRoute(
       return true;
     }
     const repoAudit = await auditGitHubRepository(audit.repositoryUrl);
+    await applyGitHubChecksToChecklist(audit.id, repoAudit.checks);
     const summary = await recalculateAndPersistAuditScore(audit.id);
     sendJson(res, 200, { githubAudit: repoAudit, ...summary }, origin);
     return true;

@@ -113,11 +113,13 @@ export async function getHackathonByIdOrSlug(idOrSlug: string) {
       id: hackathons.id,
       slug: hackathons.slug,
       title: hackathons.title,
+      description: hackathons.description,
       themes: hackathons.themes,
       mode: hackathons.mode,
       status: hackathons.status,
       eligibility: hackathons.eligibility,
       registrationDeadline: hackathons.registrationDeadline,
+      submissionDeadline: hackathons.submissionDeadline,
       sourceUrl: hackathons.sourceUrl,
     })
     .from(hackathons)
