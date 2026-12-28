@@ -4,6 +4,7 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import { getPool } from '../db';
 import { hackathonStatusSql } from '../pipeline/status';
 import { escapeLikePattern } from '../utils/escapeLikePattern';
+import { resolvePlatformSource } from '../utils/platformSource';
 import { sendSmtpMail } from './smtp';
 
 const pgDialect = new PgDialect();
@@ -28,7 +29,7 @@ export function renderAlertLifecycleStatus(now: Date, firstParam: number): { sql
   };
 }
 
-export type DeadlineAlertFilters = { query?: string; mode?: string; theme?: string; country?: string; status?: string };
+export type DeadlineAlertFilters = { query?: string; mode?: string; theme?: string; country?: string; status?: string; platform?: string };
 
 export const ALERT_STATUS_MAP: Record<string, string | null> = {
   all: null,
@@ -41,6 +42,20 @@ export const ALERT_STATUS_MAP: Record<string, string | null> = {
 export function mapAlertStatusToDbStatus(status: unknown): string | null {
   if (typeof status !== 'string') return null;
   return Object.hasOwn(ALERT_STATUS_MAP, status) ? ALERT_STATUS_MAP[status] : null;
+}
+
+function validatePlatform(platform: unknown): string {
+  if (platform === undefined || platform === null || platform === '') return 'all';
+  if (typeof platform !== 'string') {
+    throw new NotificationRequestError('Choose a valid platform filter.');
+  }
+  const trimmed = platform.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'all') return 'all';
+  const source = resolvePlatformSource(trimmed);
+  if (!source) {
+    throw new NotificationRequestError('Choose a valid platform filter.');
+  }
+  return source;
 }
 
 function validateStatus(status: unknown): string {
@@ -120,6 +135,7 @@ async function subscribeWithDependencies(
     theme: typeof filters.theme === 'string' ? filters.theme.slice(0, 80) : 'all',
     country: typeof filters.country === 'string' ? filters.country.slice(0, 80) : 'all',
     status: validateStatus(filters.status),
+    platform: validatePlatform(filters.platform),
   };
   dependencies.validateTokenSecret();
   const apiBase = dependencies.getApiPublicBase();
@@ -288,7 +304,10 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
       const f = sub.filters || {};
       const mode = f.mode === 'Online' ? 'online' : f.mode === 'In-person' ? 'in_person' : f.mode === 'Hybrid' ? 'hybrid' : null;
       const statusFilter = mapAlertStatusToDbStatus(f.status);
-      const lifecycle = renderAlertLifecycleStatus(now, 12);
+      const platformSource = typeof f.platform === 'string' && f.platform.trim().toLowerCase() !== 'all'
+        ? resolvePlatformSource(f.platform)
+        : null;
+      const lifecycle = renderAlertLifecycleStatus(now, 13);
       // Deliveries are unique per subscription, hackathon and timestamp.
       // Keep distinct times independent and name every milestone sharing a time.
       await processDeadlineAlertMatches(async (cursor, limit) => {
@@ -313,6 +332,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
              AND ($5::text = 'all' OR $5::text = '' OR array_to_string(h.themes, ' ') ILIKE '%' || $5 || '%' ESCAPE '\\')
              AND ($6::text = 'all' OR $6::text = '' OR h.country_code ILIKE '%' || $6 || '%' ESCAPE '\\' OR h.location ILIKE '%' || $6 || '%' ESCAPE '\\')
              AND ($7::text IS NULL OR (${lifecycle.sql}) = $7)
+             AND ($12::text IS NULL OR h.source::text = $12)
              AND (
                $8::timestamptz IS NULL
                OR d.deadline_at > $8::timestamptz
@@ -332,6 +352,7 @@ export async function runDeadlineAlertBatch(now = new Date()): Promise<{ sent: n
             cursor?.id ?? null,
             cursor?.deadline_kind ?? null,
             limit,
+            platformSource,
             ...lifecycle.params,
           ],
         );

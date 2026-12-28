@@ -9,7 +9,7 @@ const now = new Date('2030-06-15T12:00:00.000Z');
 const daysFromNow = (days: number) => new Date(now.getTime() + days * 86_400_000);
 
 test('deadline alert status SQL uses dates and follows the pagination parameter offset', () => {
-  const lifecycle = renderAlertLifecycleStatus(now, 12);
+  const lifecycle = renderAlertLifecycleStatus(now, 13);
   const placeholders = [...new Set(
     [...lifecycle.sql.matchAll(/\$(\d+)/g)].map(([, value]) => Number(value)),
   )].sort((a, b) => a - b);
@@ -21,14 +21,15 @@ test('deadline alert status SQL uses dates and follows the pagination parameter 
   assert.match(lifecycle.sql, /then 'upcoming'/);
   assert.deepEqual(
     placeholders,
-    Array.from({ length: lifecycle.params.length }, (_, index) => index + 12),
+    Array.from({ length: lifecycle.params.length }, (_, index) => index + 13),
   );
   assert.ok(lifecycle.params.includes(now.toISOString()));
 
   const source = readFileSync(resolve(__dirname, '../src/services/deadlineAlerts.ts'), 'utf8');
-  assert.match(source, /renderAlertLifecycleStatus\(now, 12\)/);
+  assert.match(source, /renderAlertLifecycleStatus\(now, 13\)/);
   assert.match(source, /\(\$7::text IS NULL OR \(\$\{lifecycle\.sql\}\) = \$7\)/);
-  assert.match(source, /cursor\?\.deadline_kind \?\? null,\s*limit,\s*\.\.\.lifecycle\.params/);
+  assert.match(source, /\(\$12::text IS NULL OR h\.source::text = \$12\)/);
+  assert.match(source, /cursor\?\.deadline_kind \?\? null,\s*limit,\s*platformSource,\s*\.\.\.lifecycle\.params/);
   assert.doesNotMatch(source, /h\.status::text\s*=\s*\$7/);
   const deliveryClaim = source.match(/`INSERT INTO notification_deliveries[\s\S]*?RETURNING id`/);
   assert.ok(deliveryClaim);

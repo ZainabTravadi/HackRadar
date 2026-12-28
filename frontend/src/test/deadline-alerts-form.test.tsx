@@ -17,6 +17,7 @@ describe("deadline alert subscription form", () => {
       theme: "AI",
       country: "Canada",
       status: "Closing Soon",
+      platform: "Devpost",
     };
     render(<DeadlineAlertsForm filters={filters} />);
 
@@ -47,6 +48,7 @@ describe("deadline alert subscription form", () => {
       theme: "all",
       country: "all",
       status: "Upcoming",
+      platform: "all",
     };
     render(<DeadlineAlertsForm filters={filters} />);
 
