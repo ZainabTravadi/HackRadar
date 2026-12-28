@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { parseDevpostPayload } from './parser';
 import { DevpostAdapter } from './adapter';
+import { normalize } from '../../../pipeline/normalizer';
 
 const validHackathon = {
   id: 123,
@@ -151,6 +152,30 @@ test('Devpost parser leaves absent or invalid listing thumbnails unset', () => {
 
   assert.equal(parsed.length, 5);
   assert.ok(parsed.every((item) => item.imageUrl === undefined));
+});
+
+test('Devpost parser maps declared themes into themeText and normalization classifies them (#319)', () => {
+  const [item] = parseDevpostPayload({
+    hackathons: [{
+      ...validHackathon,
+      tagline: 'Build something great',
+      themes: [
+        { name: 'Blockchain' },
+        { name: ' ', title: 'Machine Learning' },
+        'Web3',
+        { name: 42, slug: 'ai' },
+        { name: 42 },
+        '  ',
+        null,
+      ],
+    }],
+  });
+
+  assert.equal(item?.themeText, 'Blockchain, Machine Learning, Web3, ai');
+  assert.ok(item);
+  const normalized = normalize(item);
+  assert.ok(normalized.themes?.includes('web3'), `expected web3 theme, got ${normalized.themes}`);
+  assert.ok(normalized.themes?.includes('ai'));
 });
 
 test('Devpost adapter supplies the fetched response URL when parsing listing thumbnails', () => {

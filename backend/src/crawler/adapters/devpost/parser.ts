@@ -14,6 +14,42 @@ interface DevpostApiHackathon {
   thumbnail_url?: unknown;
 }
 
+function normalizeThemes(value: unknown[] | null | undefined): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const themes: string[] = [];
+
+  for (const entry of value) {
+    if (typeof entry === 'string') {
+      const normalized = entry.trim();
+      if (normalized.length > 0) {
+        themes.push(normalized);
+      }
+      continue;
+    }
+
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      continue;
+    }
+
+    const record = entry as Record<string, unknown>;
+    const labelCandidate = [record.name, record.title, record.slug]
+      .find((value): value is string => typeof value === 'string' && value.trim().length > 0);
+    if (labelCandidate === undefined) {
+      continue;
+    }
+
+    const normalized = labelCandidate.trim();
+    if (normalized.length > 0) {
+      themes.push(normalized);
+    }
+  }
+
+  return themes;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -93,6 +129,7 @@ export function parseDevpostPayload(payload: unknown, responseUrl?: string): Raw
       startDate,
       prizeText: item.prize_amount != null ? String(item.prize_amount).trim() : undefined,
       locationText: item.location?.trim() || undefined,
+      themeText: normalizeThemes(item.themes).join(', ') || undefined,
       participantCount,
       ...(imageUrl ? { imageUrl } : {}),
       rawData: {
