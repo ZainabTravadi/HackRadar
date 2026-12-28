@@ -215,6 +215,7 @@ export interface RawHackathon {
   endDate?: Date;
   prizeText?: string;
   locationText?: string;
+  country?: string | null;
   themeText?: string;
   participantCount?: number;
   mode?: 'online' | 'in_person' | 'hybrid' | 'unknown';
@@ -525,7 +526,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     // Source payloads are used above for in-memory parsing/quality checks only.
     // Avoid retaining copied HTML/JSON or source response bodies in listings.
     rawData: null,
-    countryCode: null,
+    countryCode: raw.country?.trim() ? raw.country.trim() : null,
     eligibility: normalizeEligibility(raw.eligibility),
     status,
   } satisfies NewHackathon;

@@ -184,6 +184,7 @@ function toRawHackathon(
     startDate: getDate(event.starts_at),
     endDate: getDate(event.ends_at),
     locationText: location || undefined,
+    country: country || undefined,
     participantCount: typeof event.participants_count === 'number'
       ? event.participants_count
       : undefined,

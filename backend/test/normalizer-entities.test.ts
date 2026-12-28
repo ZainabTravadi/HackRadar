@@ -34,4 +34,27 @@ assert.equal(normalized.prizeDescription, '$10,000 & Swag');
 assert.equal(normalized.prizePool, 10000);
 assert.ok(normalized.themes?.includes('ai'));
 
+// 5. Country survives normalization instead of being dropped (#316)
+const withCountry = normalize({
+  source: 'devfolio',
+  sourceId: 'country-test-1',
+  title: 'Country Test Hackathon',
+  description: 'Build cool tools for developers.',
+  sourceUrl: 'https://example.com/country-test',
+  locationText: 'Bengaluru, India',
+  country: ' India ',
+  rawData: {},
+});
+assert.equal(withCountry.countryCode, 'India');
+
+const withoutCountry = normalize({
+  source: 'devpost',
+  sourceId: 'country-test-2',
+  title: 'Country Test Hackathon',
+  description: 'Build cool tools for developers.',
+  sourceUrl: 'https://example.com/country-test-2',
+  rawData: {},
+});
+assert.equal(withoutCountry.countryCode, null);
+
 console.log('Normalizer HTML entity decoding tests passed');
