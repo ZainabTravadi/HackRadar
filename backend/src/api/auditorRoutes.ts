@@ -154,7 +154,7 @@ export async function handleAuditorRoute(
         category: 'repository' as RequirementCategory,
         isMandatory: true,
         sourceUrl,
-        sourceExcerpt: 'Standard hackathon deliverable — review and adjust to match official event rules.',
+        sourceExcerpt: hackathon.description.slice(0, 400),
         extractionStatus: 'extracted' as const,
       },
       {
@@ -163,7 +163,7 @@ export async function handleAuditorRoute(
         category: 'documentation' as RequirementCategory,
         isMandatory: true,
         sourceUrl,
-        sourceExcerpt: 'Standard hackathon deliverable — review and adjust to match official event rules.',
+        sourceExcerpt: hackathon.description.slice(0, 400),
         extractionStatus: 'extracted' as const,
       },
     ];
