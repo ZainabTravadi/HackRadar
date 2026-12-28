@@ -126,6 +126,21 @@ export async function getHackathonByIdOrSlug(idOrSlug: string) {
   return row ?? null;
 }
 
+export async function getHackathonAuditSource(id: string) {
+  const [row] = await db
+    .select({
+      id: hackathons.id,
+      title: hackathons.title,
+      description: hackathons.description,
+      submissionDeadline: hackathons.submissionDeadline,
+      sourceUrl: hackathons.sourceUrl,
+    })
+    .from(hackathons)
+    .where(eq(hackathons.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
 export type HackathonEventInfo = NonNullable<Awaited<ReturnType<typeof getHackathonByIdOrSlug>>>;
 type EventInfo = HackathonEventInfo;
 

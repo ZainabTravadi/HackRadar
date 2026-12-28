@@ -644,3 +644,82 @@ export const projectSubmissions = pgTable('project_submissions', {
 
 export type HackathonParticipation = typeof hackathonParticipations.$inferSelect;
 export type ProjectSubmission = typeof projectSubmissions.$inferSelect;
+
+// Hackathon Submission Auditor
+export const auditStatusEnum = pgEnum('audit_status_enum', ['draft', 'in_progress', 'ready', 'incomplete']);
+export const requirementCategoryEnum = pgEnum('requirement_category_enum', [
+  'documentation',
+  'repository',
+  'demo_video',
+  'pitch_deck',
+  'deployment',
+  'technical',
+  'team',
+  'additional',
+]);
+export const checklistStatusEnum = pgEnum('checklist_status_enum', ['pending', 'completed']);
+export const verificationStatusEnum = pgEnum('verification_status_enum', ['unverified', 'passed', 'failed']);
+
+export const submissionAudits = pgTable('submission_audits', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  hackathonId: uuid('hackathon_id').notNull().references(() => hackathons.id, { onDelete: 'cascade' }),
+  projectName: text('project_name').notNull(),
+  repositoryUrl: text('repository_url'),
+  status: auditStatusEnum('status').notNull().default('draft'),
+  readinessScore: integer('readiness_score').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userIdx: index('submission_audits_user_id_idx').on(t.userId),
+  hackathonIdx: index('submission_audits_hackathon_id_idx').on(t.hackathonId),
+}));
+
+export const submissionRequirements = pgTable('submission_requirements', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  auditId: uuid('audit_id').notNull().references(() => submissionAudits.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  description: text('description'),
+  category: requirementCategoryEnum('category').notNull().default('additional'),
+  isMandatory: boolean('is_mandatory').notNull().default(true),
+  sourceUrl: text('source_url'),
+  sourceExcerpt: text('source_excerpt'),
+  extractionStatus: text('extraction_status').notNull().default('manual'), // 'extracted' | 'manual'
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  auditIdx: index('submission_requirements_audit_id_idx').on(t.auditId),
+}));
+
+export const submissionChecklistItems = pgTable('submission_checklist_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  auditId: uuid('audit_id').notNull().references(() => submissionAudits.id, { onDelete: 'cascade' }),
+  requirementId: uuid('requirement_id').notNull().references(() => submissionRequirements.id, { onDelete: 'cascade' }),
+  status: checklistStatusEnum('status').notNull().default('pending'),
+  verificationStatus: verificationStatusEnum('verification_status').notNull().default('unverified'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  auditIdx: index('submission_checklist_items_audit_id_idx').on(t.auditId),
+  reqUniqueIdx: uniqueIndex('submission_checklist_items_req_unique_idx').on(t.requirementId),
+}));
+
+export const submissionEvidence = pgTable('submission_evidence', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  auditId: uuid('audit_id').notNull().references(() => submissionAudits.id, { onDelete: 'cascade' }),
+  checklistItemId: uuid('checklist_item_id').notNull().references(() => submissionChecklistItems.id, { onDelete: 'cascade' }),
+  evidenceType: text('evidence_type').notNull(), // 'github_repo' | 'demo_video' | 'deployment' | 'document' | 'link'
+  evidenceUrl: text('evidence_url').notNull(),
+  verificationStatus: verificationStatusEnum('verification_status').notNull().default('unverified'),
+  verificationDetails: text('verification_details'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  auditIdx: index('submission_evidence_audit_id_idx').on(t.auditId),
+  itemIdx: index('submission_evidence_item_id_idx').on(t.checklistItemId),
+}));
+
+export type SubmissionAudit = typeof submissionAudits.$inferSelect;
+export type SubmissionRequirement = typeof submissionRequirements.$inferSelect;
+export type SubmissionChecklistItem = typeof submissionChecklistItems.$inferSelect;
+export type SubmissionEvidence = typeof submissionEvidence.$inferSelect;
