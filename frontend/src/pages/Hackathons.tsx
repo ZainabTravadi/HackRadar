@@ -10,7 +10,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetClose, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   DISCOVERY_PAGE_SIZE,
-  sortHackathons,
   useHackathons,
   useHackathonFilterOptions,
   type Hackathon,
@@ -174,6 +173,9 @@ const Hackathons = ({
     updateSavedSearches(savedSearches.filter((item) => item.id !== id));
   };
 
+  // Backend owns ordering (#315): send the selected sort so pagination walks
+  // the globally sorted result set. Unknown URL values fall back to closing.
+  const apiSort = ["closing", "newest", "deadline-latest", "name-asc", "name-desc"].includes(sort) ? sort : "closing";
   const baseApiFilters = {
     query: searchParams.get("q")?.trim() ? searchParams.get("q")! : "",
     mode: searchParams.get("mode") ?? presetMode,
@@ -181,7 +183,7 @@ const Hackathons = ({
     status: searchParams.get("status") ?? presetStatus,
     country: searchParams.get("country") ?? presetCountry,
     platform: searchParams.get("platform") ?? searchParams.get("source") ?? presetPlatform,
-    sort: "closing",
+    sort: apiSort,
   };
 
   const currentFilterKey = JSON.stringify([
@@ -255,7 +257,7 @@ const Hackathons = ({
   const { data: filterOptions = { themes: [], countries: [], platforms: [] } } =
     useHackathonFilterOptions(filterOptionsFilters);
 
-  const displayedHackathons = useMemo(() => sortHackathons(hackathons, sort), [hackathons, sort]);
+  const displayedHackathons = hackathons;
   const filtersMatchQuery = query === (searchParams.get("q") ?? "") &&
     mode === baseApiFilters.mode && theme === baseApiFilters.theme &&
     status === baseApiFilters.status && country === baseApiFilters.country &&

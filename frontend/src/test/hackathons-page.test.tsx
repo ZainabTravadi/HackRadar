@@ -14,8 +14,9 @@ vi.mock("../data/hackathons", async (importOriginal) => {
     useHackathonFilterOptions: () => ({
       data: { themes: ["AI"], countries: ["India"], platforms: ["Devpost"] },
     }),
-    useHackathons: (filters: { query: string }) => (mockState.query = filters.query, {
-      data: mockState.isLoading || mockState.noData || (mockState.error && !mockState.retainData) ? undefined : mockState.empty ? [] : [
+    useHackathons: (filters: { query: string; sort?: string }) => {
+      mockState.query = filters.query;
+      const rows = [
         {
           slug: "alpha",
           title: "Alpha Hackathon",
@@ -48,12 +49,20 @@ vi.mock("../data/hackathons", async (importOriginal) => {
           url: "https://example.com/beta",
           updatedHoursAgo: 12,
         }] : []),
-      ],
-      isLoading: mockState.isLoading,
-      isFetching: mockState.isFetching,
-      error: mockState.error,
-      refetch: mockState.refetch,
-    }),
+      ];
+      // Honor the sort param like the real backend (#315): the page no
+      // longer re-sorts client-side, it displays backend order.
+      const sorted = filters.sort === "newest"
+        ? [...rows].sort((a, b) => a.updatedHoursAgo - b.updatedHoursAgo)
+        : [...rows].sort((a, b) => a.registrationDeadline.localeCompare(b.registrationDeadline));
+      return {
+        data: mockState.isLoading || mockState.noData || (mockState.error && !mockState.retainData) ? undefined : mockState.empty ? [] : sorted,
+        isLoading: mockState.isLoading,
+        isFetching: mockState.isFetching,
+        error: mockState.error,
+        refetch: mockState.refetch,
+      };
+    },
   };
 });
 
