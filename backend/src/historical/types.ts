@@ -74,3 +74,38 @@ export interface HistoricalIntelligenceReport {
   }>;
   disclaimer: string;
 }
+
+export interface HistoricalOutcomeInput {
+  projectTitle: string;
+  projectDescription?: string | null;
+  outcomeType: OutcomeSummary['outcomeType'];
+  awardCategory?: string | null;
+  teamName?: string | null;
+  technologies?: string[];
+  repoUrl?: string | null;
+  announcementUrl?: string | null;
+  isVerified?: boolean;
+}
+
+export interface HistoricalSponsorInput {
+  sponsorName: string;
+  sponsorCategory?: string | null;
+  challengeTrack?: string | null;
+  sourceUrl?: string | null;
+}
+
+export interface HistoricalEditionInput {
+  editionName: string;
+  year: number;
+  startDate?: string | null;
+  endDate?: string | null;
+  location?: string | null;
+  format?: EditionSummary['format'];
+  themes?: string[];
+  prizeAmount?: number | null;
+  prizeCurrency?: string | null;
+  sourceUrl?: string | null;
+  isVerified?: boolean;
+  outcomes?: HistoricalOutcomeInput[];
+  sponsors?: HistoricalSponsorInput[];
+}

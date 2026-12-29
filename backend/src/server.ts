@@ -192,7 +192,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   if (await handleRiskAnalyzerRoute(req, res, url, origin, sendJson, parseBody)) return;
 
-  if (await handleHistoricalRoute(req, res, url, origin, sendJson)) return;
+  if (await handleHistoricalRoute(req, res, url, origin, sendJson, checkInternalAuth, parseBody)) return;
 
   // Allow POST for the initiative application endpoint; otherwise only GET is permitted
   if (

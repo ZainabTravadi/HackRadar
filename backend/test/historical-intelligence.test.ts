@@ -4,6 +4,7 @@ import {
   analyzeSponsorEvolution,
   analyzeThemeEvolution,
 } from '../src/historical/analyzer';
+import { normalizeHistoricalIngestionPayload } from '../src/historical/ingestion';
 
 export function runHistoricalIntelligenceTests() {
   const editions = [
@@ -85,4 +86,23 @@ export function runHistoricalIntelligenceTests() {
   assert.equal(techTrends[0].technology, 'Python');
   assert.equal(techTrends[0].count, 2);
   assert.equal(techTrends[0].verificationStatus, 'verified');
+
+  const normalized = normalizeHistoricalIngestionPayload({
+    editions: [{
+      editionName: '  HackTest 2026  ',
+      year: 2026,
+      format: 'online',
+      sourceUrl: 'https://example.com/results',
+      themes: [' AI ', '', 'Web3'],
+      outcomes: [{ projectTitle: 'Winner', outcomeType: 'winner', repoUrl: 'javascript:alert(1)', technologies: ['TypeScript'] }],
+      sponsors: [{ sponsorName: 'Acme', sourceUrl: 'https://example.com/acme' }],
+    }, {
+      editionName: 'Invalid year',
+      year: 1800,
+    }],
+  });
+  assert.equal(normalized.editions.length, 1);
+  assert.equal(normalized.editions[0].editionName, 'HackTest 2026');
+  assert.equal(normalized.editions[0].outcomes?.[0].repoUrl, null);
+  assert.equal(normalized.editions[0].sponsors?.[0].sourceUrl, 'https://example.com/acme');
 }
