@@ -781,6 +781,69 @@ export type HackathonEdition = typeof hackathonEditions.$inferSelect;
 export type HistoricalOutcome = typeof historicalOutcomes.$inferSelect;
 export type HistoricalSponsor = typeof historicalSponsors.$inferSelect;
 
+// Hackathon Rule Change & Policy Intelligence Monitor
+export const policySeverityEnum = pgEnum('policy_severity_enum', ['critical', 'high', 'medium', 'low']);
+export const policyChangeTypeEnum = pgEnum('policy_change_type_enum', ['added', 'removed', 'modified']);
+export const policyCategoryEnum = pgEnum('policy_category_enum', [
+  'registration_deadline',
+  'submission_deadline',
+  'eligibility',
+  'team_size',
+  'deliverables',
+  'judging_criteria',
+  'prize_distribution',
+  'schedule',
+  'participation_rules',
+  'general',
+]);
+
+export const policySnapshots = pgTable('policy_snapshots', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  hackathonId: uuid('hackathon_id').notNull().references(() => hackathons.id, { onDelete: 'cascade' }),
+  sourceUrl: text('source_url').notNull(),
+  contentHash: text('content_hash').notNull(),
+  normalizedFields: text('normalized_fields').notNull().default('{}'),
+  isVerified: boolean('is_verified').notNull().default(true),
+  capturedAt: timestamp('captured_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  hackathonIdx: index('policy_snapshots_hackathon_id_idx').on(t.hackathonId),
+  uniqueSnapshotIdx: uniqueIndex('policy_snapshots_hackathon_hash_unique_idx').on(t.hackathonId, t.contentHash),
+}));
+
+export const policyChanges = pgTable('policy_changes', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  hackathonId: uuid('hackathon_id').notNull().references(() => hackathons.id, { onDelete: 'cascade' }),
+  snapshotId: uuid('snapshot_id').notNull().references(() => policySnapshots.id, { onDelete: 'cascade' }),
+  category: policyCategoryEnum('category').notNull().default('general'),
+  changeType: policyChangeTypeEnum('change_type').notNull(),
+  severity: policySeverityEnum('severity').notNull().default('low'),
+  fieldKey: text('field_key').notNull(),
+  previousValue: text('previous_value'),
+  updatedValue: text('updated_value'),
+  sourceUrl: text('source_url').notNull(),
+  detectedAt: timestamp('detected_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  hackathonIdx: index('policy_changes_hackathon_id_idx').on(t.hackathonId),
+  severityIdx: index('policy_changes_severity_idx').on(t.severity),
+  detectedAtIdx: index('policy_changes_detected_at_idx').on(t.detectedAt),
+}));
+
+export const policySubscriptions = pgTable('policy_subscriptions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  hackathonId: uuid('hackathon_id').notNull().references(() => hackathons.id, { onDelete: 'cascade' }),
+  minSeverity: policySeverityEnum('min_severity').notNull().default('medium'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userHackathonUniqueIdx: uniqueIndex('policy_subscriptions_user_hackathon_unique_idx').on(t.userId, t.hackathonId),
+  userIdx: index('policy_subscriptions_user_id_idx').on(t.userId),
+}));
+
+export type PolicySnapshot = typeof policySnapshots.$inferSelect;
+export type PolicyChange = typeof policyChanges.$inferSelect;
+export type PolicySubscription = typeof policySubscriptions.$inferSelect;
+
 // My Radar: Personal Hackathon Tracker & Deadline Conflict Planner (Issue #333)
 export const trackedStageEnum = pgEnum('tracked_stage_enum', [
   'saved',
