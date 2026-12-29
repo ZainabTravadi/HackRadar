@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { HackathonImage } from "@/components/HackathonImage";
+import { TrackButton } from "@/components/tracker/TrackButton";
 
 const platformStyles: Record<string, string> = {
   Devpost: "bg-[hsl(var(--accent-cyan)/0.12)] text-[hsl(var(--accent-cyan))] border-[hsl(var(--accent-cyan)/0.2)]",
@@ -43,9 +44,12 @@ export const HackathonCard = ({ h }: { h: Hackathon }) => {
           </span>
           <div className="max-w-[9rem] truncate text-xs text-muted-foreground">{h.organizer}</div>
         </div>
-        <StatusBadge variant={status === "Closing Soon" ? "closing" : status === "Open" ? "open" : status === "Ended" ? "ended" : "default"}>
-          {statusLabel}
-        </StatusBadge>
+        <div className="flex items-center gap-2">
+          <StatusBadge variant={status === "Closing Soon" ? "closing" : status === "Open" ? "open" : status === "Ended" ? "ended" : "default"}>
+            {statusLabel}
+          </StatusBadge>
+          <TrackButton slug={h.slug} title={h.title} variant="card" />
+        </div>
       </div>
 
       <div className="mb-4 overflow-hidden rounded-[1.25rem]">

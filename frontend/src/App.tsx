@@ -27,6 +27,7 @@ const PersonalAnalytics = lazy(() => import("./pages/PersonalAnalytics.tsx"));
 const SubmissionAuditor = lazy(() => import("./pages/SubmissionAuditor.tsx"));
 const RiskAnalyzer = lazy(() => import("./pages/RiskAnalyzer.tsx"));
 const HistoricalIntelligence = lazy(() => import("./pages/HistoricalIntelligence.tsx"));
+const MyRadar = lazy(() => import("./pages/MyRadar.tsx"));
 import RouteMetadata from "./components/RouteMetadata.tsx";
 
 const queryClient = new QueryClient();
@@ -62,6 +63,7 @@ const App = () => (
           <Route path="/auditor" element={<SubmissionAuditor />} />
           <Route path="/risk-analyzer" element={<RiskAnalyzer />} />
           <Route path="/historical" element={<HistoricalIntelligence />} />
+          <Route path="/my-radar" element={<MyRadar />} />
           <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

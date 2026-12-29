@@ -57,6 +57,9 @@ export const Navbar = () => {
             <NavLink to="/hackathons" className={({ isActive }) => linkClass(isActive || location.pathname.startsWith("/hackathons"))}>
               Discover
             </NavLink>
+            <NavLink to="/my-radar" className={({ isActive }) => linkClass(isActive)}>
+              My Radar
+            </NavLink>
             <NavLink to="/join" className={({ isActive }) => contributeClass(isActive)}>
               Contribute
             </NavLink>
@@ -136,6 +139,9 @@ export const Navbar = () => {
                 <nav className="mt-6 grid gap-2">
                   <NavLink to="/hackathons" onClick={() => setOpen(false)} className={({ isActive }) => linkClass(isActive || location.pathname.startsWith("/hackathons"))}>
                     Discover
+                  </NavLink>
+                  <NavLink to="/my-radar" onClick={() => setOpen(false)} className={({ isActive }) => linkClass(isActive)}>
+                    My Radar
                   </NavLink>
                   <NavLink to="/join" onClick={() => setOpen(false)} className={({ isActive }) => contributeClass(isActive)}>
                     Contribute
