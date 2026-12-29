@@ -173,6 +173,7 @@ test('extracts the official cover image from event microsite metadata', () => {
   );
   assert.equal(items[0]?.sourceId, 'https://devfolio.co/hackathons/hacknorth');
   assert.equal(items[0]?.locationText, 'Chennai, India');
+  assert.equal(items[0]?.country, 'India');
   assert.equal(items[0]?.rawData.devfolioUuid, event.uuid);
 });
 

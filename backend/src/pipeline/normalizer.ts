@@ -223,6 +223,31 @@ export interface RawHackathon {
   rawData: Record<string, unknown>;
 }
 
+// Devfolio provides country names, while the stored country field is ISO alpha-2.
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+const countryCodesByName = new Map<string, string>();
+
+for (let first = 65; first <= 90; first += 1) {
+  for (let second = 65; second <= 90; second += 1) {
+    const code = String.fromCharCode(first, second);
+    const name = regionNames.of(code);
+    if (name && name !== code && name !== 'Unknown Region') {
+      const normalizedName = name.toLocaleLowerCase('en');
+      if (!countryCodesByName.has(normalizedName)) countryCodesByName.set(normalizedName, code);
+    }
+  }
+}
+
+function normalizeCountryCode(value: string | null | undefined): string | null {
+  const country = value?.trim();
+  if (!country) return null;
+
+  const name = /^[a-z]{2}$/i.test(country)
+    ? regionNames.of(country.toUpperCase())
+    : country;
+  return name ? countryCodesByName.get(name.toLocaleLowerCase('en')) ?? null : null;
+}
+
 // Returns all matching themes from text; falls back to 'open' when no match is found.
 export function classifyThemes(text: string): string[] {
   const normalizedText = text.toLowerCase();
@@ -526,7 +551,7 @@ export function normalize(raw: RawHackathon): NewHackathon {
     // Source payloads are used above for in-memory parsing/quality checks only.
     // Avoid retaining copied HTML/JSON or source response bodies in listings.
     rawData: null,
-    countryCode: raw.country?.trim() ? raw.country.trim() : null,
+    countryCode: normalizeCountryCode(raw.country),
     eligibility: normalizeEligibility(raw.eligibility),
     status,
   } satisfies NewHackathon;
