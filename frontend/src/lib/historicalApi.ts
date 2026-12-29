@@ -16,6 +16,14 @@ export interface HistoricalReportDTO {
     sourceUrl: string | null;
     isVerified: boolean;
   }>;
+  sponsors: Array<{
+    id: string;
+    editionId: string;
+    sponsorName: string;
+    sponsorCategory: string | null;
+    challengeTrack: string | null;
+    sourceUrl: string | null;
+  }>;
   outcomes: Array<{
     id: string;
     editionId: string;
@@ -43,6 +51,13 @@ export interface HistoricalReportDTO {
     technology: string;
     count: number;
     verificationStatus: 'verified' | 'inferred';
+  }>;
+  prizeHistory: Array<{
+    editionId: string;
+    editionName: string;
+    year: number;
+    amount: number | null;
+    currency: string | null;
   }>;
   disclaimer: string;
 }

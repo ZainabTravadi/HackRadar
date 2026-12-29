@@ -234,6 +234,11 @@ const HackathonDetail = () => {
                       Check Ownership &amp; Licenses
                     </Link>
                   </Button>
+                  <Button asChild variant="outline" size="lg">
+                    <Link to={`/historical?hackathon=${encodeURIComponent(h.slug)}`}>
+                      Historical Intelligence
+                    </Link>
+                  </Button>
                   <Button type="button" variant="outline" size="lg" onClick={handleCopyLink} aria-describedby="copy-link-status">
                     {copyState === "success" ? "Link Copied" : copyState === "error" ? "Copy Failed" : "Copy Link"}
                     {copyState === "success" ? <Check className="ml-1.5 h-4 w-4" /> : <Copy className="ml-1.5 h-4 w-4" />}

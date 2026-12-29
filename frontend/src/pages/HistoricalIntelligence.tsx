@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import Navbar from '@/components/Navbar';
-import Footer from '@/components/Footer';
+import { Navbar } from '@/components/Navbar';
+import { Footer } from '@/components/Footer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,20 +15,33 @@ export default function HistoricalIntelligence() {
   const [loading, setLoading] = useState(false);
   const [title, setTitle] = useState<string | null>(null);
   const [report, setReport] = useState<HistoricalReportDTO | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleLoad = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!query.trim()) return;
+  const loadHistorical = useCallback(async (value: string) => {
+    if (!value.trim()) return;
     setLoading(true);
+    setErrorMessage(null);
     try {
-      const res = await fetchHistoricalIntelligence(query.trim());
+      const res = await fetchHistoricalIntelligence(value.trim());
       setTitle(res.hackathon.title);
       setReport(res.report);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load historical data');
+      const message = err instanceof Error ? err.message : 'Failed to load historical data';
+      setErrorMessage(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    const initialQuery = searchParams.get('hackathon')?.trim();
+    if (initialQuery) void loadHistorical(initialQuery);
+  }, [loadHistorical, searchParams]);
+
+  const handleLoad = (e: React.FormEvent) => {
+    e.preventDefault();
+    void loadHistorical(query);
   };
 
   return (
@@ -41,6 +54,12 @@ export default function HistoricalIntelligence() {
             Explore previous editions, documented winners, theme evolution, sponsor changes, and technology trends.
           </p>
         </div>
+
+        {errorMessage && (
+          <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {errorMessage}
+          </div>
+        )}
 
         <Card>
           <CardContent className="pt-6">
@@ -95,6 +114,11 @@ export default function HistoricalIntelligence() {
                       <div className="flex flex-wrap gap-1.5">
                         {ed.themes.map((t) => <Badge key={t} variant="secondary">{t}</Badge>)}
                       </div>
+                      {ed.sourceUrl && (
+                        <a href={ed.sourceUrl} target="_blank" rel="noreferrer" className="text-xs underline text-primary">
+                          Historical source
+                        </a>
+                      )}
                     </div>
                   ))
                 ) : (
@@ -102,6 +126,38 @@ export default function HistoricalIntelligence() {
                 )}
               </CardContent>
             </Card>
+
+            <div className="grid gap-6 md:grid-cols-2">
+              <Card>
+                <CardHeader><CardTitle>Prize History</CardTitle></CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  {report.prizeHistory.length > 0 ? report.prizeHistory.map((prize) => (
+                    <div key={prize.editionId} className="flex items-center justify-between border-b pb-2 last:border-0">
+                      <span>{prize.editionName} ({prize.year})</span>
+                      <span className="font-medium">
+                        {prize.amount !== null && prize.currency ? `${prize.amount.toLocaleString()} ${prize.currency}` : 'Unavailable'}
+                      </span>
+                    </div>
+                  )) : <p className="text-muted-foreground">No documented prize history recorded yet.</p>}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader><CardTitle>Sponsor Evolution</CardTitle></CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  {report.sponsorEvolution.recurringSponsors.length > 0 && (
+                    <p><strong>Recurring:</strong> {report.sponsorEvolution.recurringSponsors.join(', ')}</p>
+                  )}
+                  {report.sponsorEvolution.newSponsors.length > 0 && (
+                    <p><strong>New:</strong> {report.sponsorEvolution.newSponsors.join(', ')}</p>
+                  )}
+                  {report.sponsorEvolution.discontinuedSponsors.length > 0 && (
+                    <p><strong>Discontinued:</strong> {report.sponsorEvolution.discontinuedSponsors.join(', ')}</p>
+                  )}
+                  {report.sponsors.length === 0 && <p className="text-muted-foreground">No documented sponsors recorded yet.</p>}
+                </CardContent>
+              </Card>
+            </div>
 
             <div className="grid gap-6 md:grid-cols-2">
               <Card>

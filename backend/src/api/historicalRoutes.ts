@@ -17,7 +17,13 @@ export async function handleHistoricalRoute(
   const match = url.pathname.match(/^\/api\/hackathons\/([^/]+)\/historical$/);
   if (!match) return false;
 
-  const idOrSlug = decodeURIComponent(match[1]);
+  let idOrSlug: string;
+  try {
+    idOrSlug = decodeURIComponent(match[1]);
+  } catch {
+    sendJson(res, 400, { error: 'Invalid hackathon identifier.' }, origin);
+    return true;
+  }
   const hackathon = await getHackathonByIdOrSlug(idOrSlug);
   if (!hackathon) {
     sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
