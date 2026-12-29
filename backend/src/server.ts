@@ -11,6 +11,7 @@ import { handleTeamRoute } from './api/teamRoutes';
 import { handleLearningRoute } from './api/learningRoutes';
 import { handleAnalyticsRoute } from './api/analyticsRoutes';
 import { handleAuditorRoute } from './api/auditorRoutes';
+import { handleRiskAnalyzerRoute } from './api/riskAnalyzerRoutes';
 
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
 import { URL } from 'node:url';
@@ -187,6 +188,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   if (await handleAnalyticsRoute(req, res, url, origin, sendJson)) return;
 
   if (await handleAuditorRoute(req, res, url, origin, sendJson, parseBody)) return;
+
+  if (await handleRiskAnalyzerRoute(req, res, url, origin, sendJson, parseBody)) return;
 
   // Allow POST for the initiative application endpoint; otherwise only GET is permitted
   if (
