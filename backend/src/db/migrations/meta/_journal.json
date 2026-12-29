@@ -113,6 +113,13 @@
       "when": 1797232710056,
       "tag": "0015_hackathon_submission_auditor",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797232710057,
+      "tag": "0016_hackathon_historical_intelligence",
+      "breakpoints": true
     }
   ]
 }

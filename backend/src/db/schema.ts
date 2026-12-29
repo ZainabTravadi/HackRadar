@@ -723,3 +723,60 @@ export type SubmissionAudit = typeof submissionAudits.$inferSelect;
 export type SubmissionRequirement = typeof submissionRequirements.$inferSelect;
 export type SubmissionChecklistItem = typeof submissionChecklistItems.$inferSelect;
 export type SubmissionEvidence = typeof submissionEvidence.$inferSelect;
+
+// Hackathon Historical Trends & Outcome Intelligence (Issue #326)
+export const outcomeTypeEnum = pgEnum('outcome_type_enum', ['winner', 'finalist', 'honorable_mention', 'track_winner']);
+
+export const hackathonEditions = pgTable('hackathon_editions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  parentHackathonId: uuid('parent_hackathon_id').notNull().references(() => hackathons.id, { onDelete: 'cascade' }),
+  editionName: text('edition_name').notNull(),
+  year: integer('year').notNull(),
+  startDate: timestamp('start_date', { withTimezone: true }),
+  endDate: timestamp('end_date', { withTimezone: true }),
+  location: text('location'),
+  format: modeEnum('format').notNull().default('unknown'),
+  themes: text('themes').array().notNull().default(sql`'{}'::text[]`),
+  prizeAmount: real('prize_amount'),
+  prizeCurrency: text('prize_currency'),
+  sourceUrl: text('source_url'),
+  isVerified: boolean('is_verified').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  parentIdx: index('hackathon_editions_parent_id_idx').on(t.parentHackathonId),
+  parentYearUniqueIdx: uniqueIndex('hackathon_editions_parent_year_name_unique_idx').on(t.parentHackathonId, t.year, t.editionName),
+}));
+
+export const historicalOutcomes = pgTable('historical_outcomes', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  editionId: uuid('edition_id').notNull().references(() => hackathonEditions.id, { onDelete: 'cascade' }),
+  projectTitle: text('project_title').notNull(),
+  projectDescription: text('project_description'),
+  outcomeType: outcomeTypeEnum('outcome_type').notNull().default('finalist'),
+  awardCategory: text('award_category'),
+  teamName: text('team_name'),
+  technologies: text('technologies').array().notNull().default(sql`'{}'::text[]`),
+  repoUrl: text('repo_url'),
+  announcementUrl: text('announcement_url'),
+  isVerified: boolean('is_verified').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  editionIdx: index('historical_outcomes_edition_id_idx').on(t.editionId),
+}));
+
+export const historicalSponsors = pgTable('historical_sponsors', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  editionId: uuid('edition_id').notNull().references(() => hackathonEditions.id, { onDelete: 'cascade' }),
+  sponsorName: text('sponsor_name').notNull(),
+  sponsorCategory: text('sponsor_category'),
+  challengeTrack: text('challenge_track'),
+  sourceUrl: text('source_url'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  editionIdx: index('historical_sponsors_edition_id_idx').on(t.editionId),
+}));
+
+export type HackathonEdition = typeof hackathonEditions.$inferSelect;
+export type HistoricalOutcome = typeof historicalOutcomes.$inferSelect;
+export type HistoricalSponsor = typeof historicalSponsors.$inferSelect;
