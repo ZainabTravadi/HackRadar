@@ -158,6 +158,8 @@ test('Devpost parser maps declared themes into themeText and normalization class
   const [item] = parseDevpostPayload({
     hackathons: [{
       ...validHackathon,
+      title: 'Buildathon',
+      url: 'https://devpost.com/hackathons/buildathon',
       tagline: 'Build something great',
       themes: [
         { name: 'Blockchain' },
@@ -176,6 +178,7 @@ test('Devpost parser maps declared themes into themeText and normalization class
   const normalized = normalize(item);
   assert.ok(normalized.themes?.includes('web3'), `expected web3 theme, got ${normalized.themes}`);
   assert.ok(normalized.themes?.includes('ai'));
+  assert.ok(!normalized.themes?.includes('open'), `unexpected open fallback, got ${normalized.themes}`);
 });
 
 test('Devpost adapter supplies the fetched response URL when parsing listing thumbnails', () => {
