@@ -227,6 +227,15 @@ test('preserves Upcoming status in subscriptions, rejects unknown status, and ma
     );
   }
 
+  await assert.rejects(
+    subscribeToDeadlineAlertsForTest({
+      email: 'upcoming@example.com',
+      daysBefore: 3,
+      filters: { platform: 'not-a-platform' },
+    }, dependencies),
+    (error: unknown) => error instanceof NotificationRequestError && error.statusCode === 400,
+  );
+
   const invalidBeforeConfig = createDependencies(async () => true);
   invalidBeforeConfig.validateTokenSecret = () => {
     throw new Error('Configuration should not be checked for invalid input.');
