@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import Navbar from '@/components/Navbar';
-import Footer from '@/components/Footer';
+import { useSearchParams } from 'react-router-dom';
+import { Navbar } from '@/components/Navbar';
+import { Footer } from '@/components/Footer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -39,16 +40,20 @@ function parseDeps(raw: string): Array<{ name: string; license?: string }> {
 }
 
 export default function RiskAnalyzer() {
+  const [searchParams] = useSearchParams();
+  const hackathonSlug = searchParams.get('hackathon');
   const [termsText, setTermsText] = useState('');
-  const [sourceUrl, setSourceUrl] = useState('');
+  const [sourceUrl, setSourceUrl] = useState(() => searchParams.get('sourceUrl') ?? '');
   const [projectLicense, setProjectLicense] = useState('MIT');
   const [depsInput, setDepsInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<RiskReportDTO | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleAnalyze = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setErrorMessage(null);
     try {
       const result = await analyzeOwnershipAndLicense({
         termsText: termsText || undefined,
@@ -59,7 +64,9 @@ export default function RiskAnalyzer() {
       setReport(result);
       toast.success('Risk report generated.');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Analysis failed');
+      const message = err instanceof Error ? err.message : 'Analysis failed';
+      setErrorMessage(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -74,7 +81,18 @@ export default function RiskAnalyzer() {
           <p className="text-muted-foreground mt-1">
             Identify IP ownership restrictions, commercial usage clauses, and dependency license risks before submitting.
           </p>
+          {hackathonSlug && (
+            <p className="text-sm text-muted-foreground mt-2">
+              Analyzing submission context for <span className="font-medium text-foreground">{hackathonSlug}</span>. Paste the relevant rules text below for review.
+            </p>
+          )}
         </div>
+
+        {errorMessage && (
+          <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {errorMessage}
+          </div>
+        )}
 
         <Card>
           <CardHeader>

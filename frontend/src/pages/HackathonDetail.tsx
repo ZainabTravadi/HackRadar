@@ -227,6 +227,13 @@ const HackathonDetail = () => {
                   <Button asChild variant="outline" size="lg">
                     <Link to={`/auditor?hackathon=${encodeURIComponent(h.slug)}`}>Audit My Submission</Link>
                   </Button>
+                  <Button asChild variant="outline" size="lg">
+                    <Link
+                      to={`/risk-analyzer?hackathon=${encodeURIComponent(h.slug)}&sourceUrl=${encodeURIComponent(h.url)}`}
+                    >
+                      Check Ownership &amp; Licenses
+                    </Link>
+                  </Button>
                   <Button type="button" variant="outline" size="lg" onClick={handleCopyLink} aria-describedby="copy-link-status">
                     {copyState === "success" ? "Link Copied" : copyState === "error" ? "Copy Failed" : "Copy Link"}
                     {copyState === "success" ? <Check className="ml-1.5 h-4 w-4" /> : <Copy className="ml-1.5 h-4 w-4" />}
