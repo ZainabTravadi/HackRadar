@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Calendar, Download, ExternalLink, Save, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -37,8 +37,15 @@ function PipelineCard({ item, hasConflict }: PipelineCardProps) {
   const { toast } = useToast();
   const updateMutation = useUpdateTrackedMutation();
   const untrackMutation = useUntrackMutation();
+  const statusId = useId();
+  const priorityId = useId();
+  const notesId = useId();
   const [draftNotes, setDraftNotes] = useState(item.notes ?? '');
   const notesDirty = draftNotes !== (item.notes ?? '');
+
+  useEffect(() => {
+    setDraftNotes(item.notes ?? '');
+  }, [item.notes]);
 
   const handleStageChange = (stage: TrackedStage) => {
     updateMutation.mutate(
@@ -187,7 +194,7 @@ function PipelineCard({ item, hasConflict }: PipelineCardProps) {
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+          <label htmlFor={statusId} className="mb-1 block text-xs font-medium text-muted-foreground">
             Participation Status
           </label>
           <Select
@@ -195,7 +202,7 @@ function PipelineCard({ item, hasConflict }: PipelineCardProps) {
             onValueChange={(value) => handleStageChange(value as TrackedStage)}
             disabled={updateMutation.isPending}
           >
-            <SelectTrigger aria-label={`Status for ${h.title}`} className="rounded-full">
+            <SelectTrigger id={statusId} aria-label={`Status for ${h.title}`} className="rounded-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -209,7 +216,7 @@ function PipelineCard({ item, hasConflict }: PipelineCardProps) {
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+          <label htmlFor={priorityId} className="mb-1 block text-xs font-medium text-muted-foreground">
             Priority
           </label>
           <Select
@@ -217,7 +224,7 @@ function PipelineCard({ item, hasConflict }: PipelineCardProps) {
             onValueChange={(value) => handlePriorityChange(value as TrackedPriority)}
             disabled={updateMutation.isPending}
           >
-            <SelectTrigger aria-label={`Priority for ${h.title}`} className="rounded-full">
+            <SelectTrigger id={priorityId} aria-label={`Priority for ${h.title}`} className="rounded-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -232,10 +239,11 @@ function PipelineCard({ item, hasConflict }: PipelineCardProps) {
       </div>
 
       <div className="mt-4">
-        <label className="mb-1 block text-xs font-medium text-muted-foreground">
+        <label htmlFor={notesId} className="mb-1 block text-xs font-medium text-muted-foreground">
           Personal notes
         </label>
         <Textarea
+          id={notesId}
           value={draftNotes}
           onChange={(e) => setDraftNotes(e.target.value)}
           placeholder="Team ideas, pitch angles, or reminders..."
@@ -311,11 +319,12 @@ export function TrackerPipeline({ items, conflictHackathonIds }: TrackerPipeline
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter by participation stage">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by participation stage">
         <Button
           type="button"
           variant={stageFilter === 'all' ? 'default' : 'outline'}
           size="sm"
+          aria-pressed={stageFilter === 'all'}
           onClick={() => setStageFilter('all')}
           className="rounded-full"
         >
@@ -327,6 +336,7 @@ export function TrackerPipeline({ items, conflictHackathonIds }: TrackerPipeline
             type="button"
             variant={stageFilter === stage ? 'default' : 'outline'}
             size="sm"
+            aria-pressed={stageFilter === stage}
             onClick={() => setStageFilter(stage)}
             className="rounded-full"
           >

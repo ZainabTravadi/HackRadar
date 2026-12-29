@@ -172,19 +172,27 @@ function toConflictInputs(items: TrackedHackathonItem[]) {
 }
 
 export type AnalyticsSyncStage = Exclude<TrackedStage, 'saved'>;
+export type ParticipationSyncMode = 'none' | 'update_only' | 'upsert';
 
 /**
- * Computes the analytics participation record write for a tracker stage transition.
+ * Determines how a tracker stage change interacts with `hackathon_participations`.
  * Pure helper exported for unit testing.
  *
  * Important business rules:
- * - `saved` MUST NEVER create or delete `hackathon_participations` records.
- * - Changing an event from `registered`/`participating`/`completed` back to `saved`
- *   leaves historical participation and project submission records completely intact.
- * - Existing timestamps (`registeredAt`, `participatedAt`, `completedAt`) are preserved.
+ * - `saved` MUST NEVER create, update, or delete `hackathon_participations` records.
+ * - `withdrawn` only updates an EXISTING participation row (never inserts a new row),
+ *   so withdrawing a bookmarked-only event never inflates analytics `registered` counts.
+ * - `registered`, `participating`, and `completed` upsert while preserving existing
+ *   historical timestamps (`registeredAt`, `participatedAt`, `completedAt`).
  */
+export function getParticipationSyncMode(stage: TrackedStage): ParticipationSyncMode {
+  if (stage === 'saved') return 'none';
+  if (stage === 'withdrawn') return 'update_only';
+  return 'upsert';
+}
+
 export function shouldSyncParticipationForStage(stage: TrackedStage): stage is AnalyticsSyncStage {
-  return stage !== 'saved';
+  return getParticipationSyncMode(stage) !== 'none';
 }
 
 type TransactionExecutor = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -196,7 +204,23 @@ async function syncParticipationRecord(
   stage: TrackedStage,
   now: Date
 ): Promise<void> {
-  if (!shouldSyncParticipationForStage(stage)) {
+  if (stage === 'saved') {
+    return;
+  }
+
+  if (stage === 'withdrawn') {
+    await tx
+      .update(hackathonParticipations)
+      .set({
+        status: 'withdrawn',
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(hackathonParticipations.userId, userId),
+          eq(hackathonParticipations.hackathonId, hackathonId)
+        )
+      );
     return;
   }
 
@@ -335,6 +359,9 @@ export async function trackHackathon(
       (error as { cause?: { code?: string } })?.cause?.code;
     if (pgCode === '23505') {
       throw new TrackerRequestError('This hackathon is already in your My Radar tracker.', 409);
+    }
+    if (pgCode === '23503') {
+      throw new TrackerRequestError('Hackathon not found.', 404);
     }
     throw error;
   }

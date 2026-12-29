@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import test from 'node:test';
 import { URL } from 'node:url';
 import { handleTrackerRoute, type TrackerRouteDependencies } from '../src/api/trackerRoutes';
-import { shouldSyncParticipationForStage } from '../src/tracker/service';
+import { getParticipationSyncMode, shouldSyncParticipationForStage } from '../src/tracker/service';
 import type { TrackedHackathonItem, TrackerListResponse } from '../src/tracker/types';
 import { TrackerRequestError } from '../src/tracker/validation';
 
@@ -94,12 +94,43 @@ async function withServer(
   }
 }
 
-test('shouldSyncParticipationForStage enforces saved != registered business rule', () => {
+test('shouldSyncParticipationForStage and getParticipationSyncMode prevent withdrawn from creating new registrations', () => {
+  assert.equal(getParticipationSyncMode('saved'), 'none');
+  assert.equal(getParticipationSyncMode('withdrawn'), 'update_only');
+  assert.equal(getParticipationSyncMode('registered'), 'upsert');
+  assert.equal(getParticipationSyncMode('participating'), 'upsert');
+  assert.equal(getParticipationSyncMode('completed'), 'upsert');
+
   assert.equal(shouldSyncParticipationForStage('saved'), false);
   assert.equal(shouldSyncParticipationForStage('registered'), true);
   assert.equal(shouldSyncParticipationForStage('participating'), true);
   assert.equal(shouldSyncParticipationForStage('completed'), true);
   assert.equal(shouldSyncParticipationForStage('withdrawn'), true);
+});
+
+test('trackHackathon maps PostgreSQL 23503 foreign-key race to 404 Hackathon not found', async () => {
+  const deps: TrackerRouteDependencies = {
+    getAuthUser: () => ({ userId: USER_A, email: 'builder@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }),
+    listTrackedHackathons: async () => { throw new Error('unused'); },
+    getTrackedConflicts: async () => { throw new Error('unused'); },
+    trackHackathon: async () => {
+      throw new TrackerRequestError('Hackathon not found.', 404);
+    },
+    updateTrackedHackathon: async () => { throw new Error('unused'); },
+    untrackHackathon: async () => { throw new Error('unused'); },
+    getHackathonForIcs: async () => null,
+  };
+
+  await withServer(deps, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/tracker`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug: 'deleted-during-save', stage: 'withdrawn' }),
+    });
+    assert.equal(res.status, 404);
+    const body = (await res.json()) as { error: string };
+    assert.equal(body.error, 'Hackathon not found.');
+  });
 });
 
 test('tracker API enforces 401 auth, 503 missing prod secret, validation, duplicate 409, and public .ics export', async () => {

@@ -111,6 +111,50 @@ export interface TrackerListResponseDTO {
 
 export const TRACKER_QUERY_KEY = ['tracker'] as const;
 
+function fnv1aHex(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Derives a non-secret account/session key for React Query caching without ever
+ * exposing the raw authentication token in query keys or logs.
+ * - For HackRadar HMAC tokens (`base64url(payload).sig`), extracts `payload.userId`.
+ * - For opaque/non-standard tokens, uses a deterministic FNV-1a hex fingerprint.
+ */
+export function getTrackerAccountKey(token: string | null): string {
+  if (!token) return 'anonymous';
+
+  const parts = token.split('.');
+  if (parts.length === 2 && parts[0]) {
+    try {
+      const base64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+      const decoded = atob(padded);
+      const payload = JSON.parse(decoded) as { userId?: unknown };
+      if (typeof payload.userId === 'string' && payload.userId.trim().length > 0) {
+        return `user:${payload.userId.trim()}`;
+      }
+    } catch {
+      // Fall through to deterministic session fingerprint.
+    }
+  }
+
+  return `session:${fnv1aHex(token)}`;
+}
+
+export function getTrackerAccountPrefix(accountKey: string) {
+  return [...TRACKER_QUERY_KEY, accountKey] as const;
+}
+
+export function getTrackerQueryKey(accountKey: string, windowHours: number) {
+  return [...TRACKER_QUERY_KEY, accountKey, windowHours] as const;
+}
+
 export class TrackerApiError extends Error {
   constructor(
     message: string,
@@ -190,8 +234,9 @@ export async function untrackHackathonApi(hackathonId: string): Promise<{ succes
 
 export function useTrackedHackathons(windowHours = 48) {
   const token = getStoredAuthToken();
+  const accountKey = getTrackerAccountKey(token);
   return useQuery({
-    queryKey: [...TRACKER_QUERY_KEY, windowHours],
+    queryKey: getTrackerQueryKey(accountKey, windowHours),
     queryFn: ({ signal }) => fetchTrackedHackathons({ windowHours }, signal),
     enabled: Boolean(token),
     staleTime: 30_000,
@@ -229,12 +274,14 @@ export function useTrackMutation() {
   return useMutation({
     mutationFn: trackHackathonApi,
     onMutate: async (variables) => {
-      await queryClient.cancelQueries({ queryKey: TRACKER_QUERY_KEY });
-      const previous = queryClient.getQueriesData<TrackerListResponseDTO>({ queryKey: TRACKER_QUERY_KEY });
+      const accountKey = getTrackerAccountKey(getStoredAuthToken());
+      const queryPrefix = getTrackerAccountPrefix(accountKey);
+      await queryClient.cancelQueries({ queryKey: queryPrefix });
+      const previous = queryClient.getQueriesData<TrackerListResponseDTO>({ queryKey: queryPrefix });
       const optimisticId = `optimistic-${variables.slug ?? variables.hackathonId ?? 'item'}`;
       const nowIso = new Date().toISOString();
 
-      queryClient.setQueriesData<TrackerListResponseDTO>({ queryKey: TRACKER_QUERY_KEY }, (old) => {
+      queryClient.setQueriesData<TrackerListResponseDTO>({ queryKey: queryPrefix }, (old) => {
         if (!old) return old;
         const exists = old.items.some(
           (i) =>
@@ -285,7 +332,7 @@ export function useTrackMutation() {
         };
       });
 
-      return { previous };
+      return { previous, queryPrefix };
     },
     onError: (_error, _variables, context) => {
       if (context?.previous) {
@@ -294,8 +341,10 @@ export function useTrackMutation() {
         }
       }
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: TRACKER_QUERY_KEY });
+    onSettled: (_data, _error, _variables, context) => {
+      if (context?.queryPrefix) {
+        void queryClient.invalidateQueries({ queryKey: context.queryPrefix });
+      }
     },
   });
 }
@@ -311,10 +360,12 @@ export function useUpdateTrackedMutation() {
       patch: { stage?: TrackedStage; priority?: TrackedPriority; notes?: string | null };
     }) => updateTrackedHackathonApi(hackathonId, patch),
     onMutate: async ({ hackathonId, patch }) => {
-      await queryClient.cancelQueries({ queryKey: TRACKER_QUERY_KEY });
-      const previous = queryClient.getQueriesData<TrackerListResponseDTO>({ queryKey: TRACKER_QUERY_KEY });
+      const accountKey = getTrackerAccountKey(getStoredAuthToken());
+      const queryPrefix = getTrackerAccountPrefix(accountKey);
+      await queryClient.cancelQueries({ queryKey: queryPrefix });
+      const previous = queryClient.getQueriesData<TrackerListResponseDTO>({ queryKey: queryPrefix });
 
-      queryClient.setQueriesData<TrackerListResponseDTO>({ queryKey: TRACKER_QUERY_KEY }, (old) => {
+      queryClient.setQueriesData<TrackerListResponseDTO>({ queryKey: queryPrefix }, (old) => {
         if (!old) return old;
         const items = old.items.map((item) =>
           item.hackathonId === hackathonId
@@ -337,7 +388,7 @@ export function useUpdateTrackedMutation() {
         };
       });
 
-      return { previous };
+      return { previous, queryPrefix };
     },
     onError: (_error, _variables, context) => {
       if (context?.previous) {
@@ -346,8 +397,10 @@ export function useUpdateTrackedMutation() {
         }
       }
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: TRACKER_QUERY_KEY });
+    onSettled: (_data, _error, _variables, context) => {
+      if (context?.queryPrefix) {
+        void queryClient.invalidateQueries({ queryKey: context.queryPrefix });
+      }
     },
   });
 }
@@ -357,10 +410,12 @@ export function useUntrackMutation() {
   return useMutation({
     mutationFn: (hackathonId: string) => untrackHackathonApi(hackathonId),
     onMutate: async (hackathonId) => {
-      await queryClient.cancelQueries({ queryKey: TRACKER_QUERY_KEY });
-      const previous = queryClient.getQueriesData<TrackerListResponseDTO>({ queryKey: TRACKER_QUERY_KEY });
+      const accountKey = getTrackerAccountKey(getStoredAuthToken());
+      const queryPrefix = getTrackerAccountPrefix(accountKey);
+      await queryClient.cancelQueries({ queryKey: queryPrefix });
+      const previous = queryClient.getQueriesData<TrackerListResponseDTO>({ queryKey: queryPrefix });
 
-      queryClient.setQueriesData<TrackerListResponseDTO>({ queryKey: TRACKER_QUERY_KEY }, (old) => {
+      queryClient.setQueriesData<TrackerListResponseDTO>({ queryKey: queryPrefix }, (old) => {
         if (!old) return old;
         const items = old.items.filter((item) => item.hackathonId !== hackathonId);
         return {
@@ -374,7 +429,7 @@ export function useUntrackMutation() {
         };
       });
 
-      return { previous };
+      return { previous, queryPrefix };
     },
     onError: (_error, _variables, context) => {
       if (context?.previous) {
@@ -383,8 +438,10 @@ export function useUntrackMutation() {
         }
       }
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: TRACKER_QUERY_KEY });
+    onSettled: (_data, _error, _variables, context) => {
+      if (context?.queryPrefix) {
+        void queryClient.invalidateQueries({ queryKey: context.queryPrefix });
+      }
     },
   });
 }

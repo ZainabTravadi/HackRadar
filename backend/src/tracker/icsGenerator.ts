@@ -16,6 +16,25 @@ export function escapeIcsText(value: string): string {
     .replace(/\n/g, '\\n');
 }
 
+/**
+ * Formats an RFC 5545 Section 3.2 property parameter value (e.g., CN=...).
+ * Strips control characters (including CR/LF) and double quotes (QSAFE-CHAR rules),
+ * and wraps the value in double quotes whenever it contains `;`, `:`, or `,`.
+ * Does NOT apply text-value backslash escaping.
+ */
+export function formatIcsParamValue(value: string): string {
+  const sanitized = value
+    .replace(/[\u0000-\u001F\u007F"]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!sanitized) return '';
+  if (/[,;:]/.test(sanitized)) {
+    return `"${sanitized}"`;
+  }
+  return sanitized;
+}
+
 /** Strips unsafe control characters for URI properties. */
 function sanitizeIcsUrl(url: string): string | null {
   try {
@@ -129,7 +148,12 @@ function pushMilestoneEvent(
     lines.push(`URL:${params.url}`);
   }
   if (params.organizer) {
-    lines.push(`ORGANIZER;CN=${escapeIcsText(params.organizer)}:mailto:noreply@hackradar.local`);
+    const formattedCn = formatIcsParamValue(params.organizer);
+    if (formattedCn) {
+      lines.push(`ORGANIZER;CN=${formattedCn}:mailto:noreply@hackradar.local`);
+    } else {
+      lines.push('ORGANIZER:mailto:noreply@hackradar.local');
+    }
   }
   for (const alarm of params.alarms) {
     pushAlarm(lines, alarm.trigger, alarm.description);

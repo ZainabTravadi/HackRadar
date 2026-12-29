@@ -66,6 +66,14 @@ export function TrackerCalendar({ milestones }: TrackerCalendarProps) {
     return list;
   }, [viewMonth]);
 
+  const weeks = useMemo(() => {
+    const grouped: Array<typeof cells> = [];
+    for (let i = 0; i < cells.length; i += 7) {
+      grouped.push(cells.slice(i, i + 7));
+    }
+    return grouped;
+  }, [cells]);
+
   const todayKey = toLocalDateKey(today);
   const selectedMilestones = milestonesByDay.get(selectedDayKey) ?? [];
 
@@ -131,94 +139,101 @@ export function TrackerCalendar({ milestones }: TrackerCalendarProps) {
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted-foreground">
-          {WEEKDAYS.map((day) => (
-            <div key={day} className="py-1">
-              {day}
-            </div>
-          ))}
-        </div>
+        <div className="mt-4" role="grid" aria-label={`Calendar for ${monthLabel}`}>
+          <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-muted-foreground" role="row">
+            {WEEKDAYS.map((day) => (
+              <div key={day} role="columnheader" className="py-1">
+                {day}
+              </div>
+            ))}
+          </div>
 
-        <div className="mt-1 grid grid-cols-7 gap-1" role="grid" aria-label={`Calendar for ${monthLabel}`}>
-          {cells.map((cell) => {
-            const dayMilestones = milestonesByDay.get(cell.key) ?? [];
-            const isSelected = cell.key === selectedDayKey;
-            const isToday = cell.key === todayKey;
-            const hasConflict = dayMilestones.some((m) => m.hasConflict);
-            const dateLabel = new Intl.DateTimeFormat(undefined, {
-              month: 'long',
-              day: 'numeric',
-              year: 'numeric',
-            }).format(cell.date);
+          <div className="mt-1 space-y-1">
+            {weeks.map((week) => (
+              <div key={week[0].key} role="row" className="grid grid-cols-7 gap-1">
+                {week.map((cell) => {
+                  const dayMilestones = milestonesByDay.get(cell.key) ?? [];
+                  const isSelected = cell.key === selectedDayKey;
+                  const isToday = cell.key === todayKey;
+                  const hasConflict = dayMilestones.some((m) => m.hasConflict);
+                  const dateLabel = new Intl.DateTimeFormat(undefined, {
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric',
+                  }).format(cell.date);
 
-            return (
-              <button
-                key={cell.key}
-                type="button"
-                onClick={() => setSelectedDayKey(cell.key)}
-                aria-label={`${dateLabel}${dayMilestones.length ? `, ${dayMilestones.length} ${dayMilestones.length === 1 ? 'milestone' : 'milestones'}` : ''}${hasConflict ? ', includes conflict' : ''}`}
-                aria-pressed={isSelected}
-                className={cn(
-                  'flex min-h-[3.5rem] flex-col items-start rounded-xl border p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 sm:min-h-[5.5rem] sm:p-2',
-                  cell.inCurrentMonth
-                    ? 'border-border/60 bg-background/80 hover:border-primary/40'
-                    : 'border-transparent bg-muted/30 text-muted-foreground/60',
-                  isSelected && 'border-primary ring-1 ring-primary/40',
-                  hasConflict && cell.inCurrentMonth && 'border-amber-500/50'
-                )}
-              >
-                <div className="flex w-full items-center justify-between gap-1">
-                  <span
-                    className={cn(
-                      'inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium',
-                      isToday && 'bg-primary text-primary-foreground'
-                    )}
-                  >
-                    {cell.date.getDate()}
-                  </span>
-                  {hasConflict && (
-                    <AlertTriangle
-                      className="h-3 w-3 text-amber-600 dark:text-amber-400"
-                      aria-hidden
-                    />
-                  )}
-                </div>
-
-                {dayMilestones.length > 0 && (
-                  <>
-                    {/* Mobile dot view */}
-                    <div className="mt-1 flex flex-wrap gap-1 sm:hidden">
-                      {dayMilestones.slice(0, 4).map((ms) => (
-                        <span
-                          key={ms.id}
-                          className={cn('h-1.5 w-1.5 rounded-full', MILESTONE_META[ms.kind].dotClass)}
-                        />
-                      ))}
-                    </div>
-                    {/* Desktop pill view */}
-                    <div className="mt-1 hidden w-full space-y-1 sm:block">
-                      {dayMilestones.slice(0, 2).map((ms) => (
-                        <div
-                          key={ms.id}
-                          className={cn(
-                            'truncate rounded border px-1.5 py-0.5 text-[10px] font-medium leading-tight',
-                            MILESTONE_META[ms.kind].badgeClass
+                  return (
+                    <div key={cell.key} role="gridcell" aria-selected={isSelected}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDayKey(cell.key)}
+                        aria-label={`${dateLabel}${dayMilestones.length ? `, ${dayMilestones.length} ${dayMilestones.length === 1 ? 'milestone' : 'milestones'}` : ''}${hasConflict ? ', includes conflict' : ''}`}
+                        aria-pressed={isSelected}
+                        className={cn(
+                          'flex h-full min-h-[3.5rem] w-full flex-col items-start rounded-xl border p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 sm:min-h-[5.5rem] sm:p-2',
+                          cell.inCurrentMonth
+                            ? 'border-border/60 bg-background/80 hover:border-primary/40'
+                            : 'border-transparent bg-muted/30 text-muted-foreground/60',
+                          isSelected && 'border-primary ring-1 ring-primary/40',
+                          hasConflict && cell.inCurrentMonth && 'border-amber-500/50'
+                        )}
+                      >
+                        <div className="flex w-full items-center justify-between gap-1">
+                          <span
+                            className={cn(
+                              'inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium',
+                              isToday && 'bg-primary text-primary-foreground'
+                            )}
+                          >
+                            {cell.date.getDate()}
+                          </span>
+                          {hasConflict && (
+                            <AlertTriangle
+                              className="h-3 w-3 text-amber-600 dark:text-amber-400"
+                              aria-hidden
+                            />
                           )}
-                        >
-                          {MILESTONE_META[ms.kind].shortLabel}: {ms.title}
                         </div>
-                      ))}
-                      {dayMilestones.length > 2 && (
-                        <div className="text-[10px] font-medium text-muted-foreground">
-                          +{dayMilestones.length - 2} more
-                        </div>
-                      )}
+
+                        {dayMilestones.length > 0 && (
+                          <>
+                            {/* Mobile dot view */}
+                            <div className="mt-1 flex flex-wrap gap-1 sm:hidden">
+                              {dayMilestones.slice(0, 4).map((ms) => (
+                                <span
+                                  key={ms.id}
+                                  className={cn('h-1.5 w-1.5 rounded-full', MILESTONE_META[ms.kind].dotClass)}
+                                />
+                              ))}
+                            </div>
+                            {/* Desktop pill view */}
+                            <div className="mt-1 hidden w-full space-y-1 sm:block">
+                              {dayMilestones.slice(0, 2).map((ms) => (
+                                <div
+                                  key={ms.id}
+                                  className={cn(
+                                    'truncate rounded border px-1.5 py-0.5 text-[10px] font-medium leading-tight',
+                                    MILESTONE_META[ms.kind].badgeClass
+                                  )}
+                                >
+                                  {MILESTONE_META[ms.kind].shortLabel}: {ms.title}
+                                </div>
+                              ))}
+                              {dayMilestones.length > 2 && (
+                                <div className="text-[10px] font-medium text-muted-foreground">
+                                  +{dayMilestones.length - 2} more
+                                </div>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </button>
                     </div>
-                  </>
-                )}
-              </button>
-            );
-          })}
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 

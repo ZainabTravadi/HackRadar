@@ -6,9 +6,11 @@ import { Toaster } from '@/components/ui/toaster';
 import { TrackButton } from '@/components/tracker/TrackButton';
 import { ConflictBanner } from '@/components/tracker/ConflictBanner';
 import { TrackerCalendar } from '@/components/tracker/TrackerCalendar';
+import { TrackerPipeline } from '@/components/tracker/TrackerPipeline';
+import { HackathonCard } from '@/components/HackathonCard';
 import MyRadar from '@/pages/MyRadar';
 import { extractMilestones } from '@/components/tracker/milestones';
-import type { TrackerListResponseDTO } from '@/lib/trackerApi';
+import { getTrackerAccountKey, type TrackerListResponseDTO } from '@/lib/trackerApi';
 
 const AUTH_KEY = 'hackradar_team_auth_token';
 
@@ -301,5 +303,159 @@ describe('My Radar frontend', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /previous month/i }));
     expect(screen.getByText(currentMonthHeading)).toBeInTheDocument();
+
+    // Verify proper ARIA grid -> row -> columnheader/gridcell semantics
+    const grid = screen.getByRole('grid');
+    expect(grid.querySelectorAll('[role="row"]').length).toBeGreaterThanOrEqual(5);
+    expect(grid.querySelectorAll('[role="columnheader"]').length).toBe(7);
+    expect(grid.querySelectorAll('[role="gridcell"]').length).toBeGreaterThanOrEqual(28);
+  });
+
+  it('derives non-secret account keys and isolates cache across account switches', async () => {
+    const makeFakeToken = (userId: string) => {
+      const payload = btoa(JSON.stringify({ userId, email: `${userId}@example.com`, exp: 9999999999 }))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+      return `${payload}.fake-secret-signature`;
+    };
+
+    const tokenA = makeFakeToken('user-alpha');
+    const tokenB = makeFakeToken('user-beta');
+    expect(getTrackerAccountKey(null)).toBe('anonymous');
+    expect(getTrackerAccountKey(tokenA)).toBe('user:user-alpha');
+    expect(getTrackerAccountKey(tokenB)).toBe('user:user-beta');
+    const opaqueKey = getTrackerAccountKey('super-secret-opaque-token');
+    expect(opaqueKey).toMatch(/^session:[0-9a-f]{8}$/);
+    expect(opaqueKey).not.toContain('super-secret-opaque-token');
+
+    const sharedClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const auth = (init?.headers as Record<string, string> | undefined)?.Authorization;
+      if (auth === `Bearer ${tokenA}`) {
+        return new Response(JSON.stringify(makeResponse()), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify(
+          makeResponse({
+            items: [],
+            summary: {
+              total: 0,
+              byStage: { saved: 0, registered: 0, participating: 0, completed: 0, withdrawn: 0 },
+              activeCount: 0,
+              upcomingDeadlinesCount: 0,
+              conflictCount: 0,
+            },
+            conflicts: {
+              proximityWindowHours: 48,
+              analyzedActiveCount: 0,
+              excludedInactiveCount: 0,
+              conflicts: [],
+              incompleteEvents: [],
+            },
+          })
+        ),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    window.localStorage.setItem(AUTH_KEY, tokenA);
+    const { unmount } = render(
+      <QueryClientProvider client={sharedClient}>
+        <MemoryRouter initialEntries={['/my-radar']}>
+          <MyRadar />
+          <Toaster />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    await waitFor(() => {
+      expect(screen.getAllByText('AI Builders Sprint').length).toBeGreaterThan(0);
+    });
+    unmount();
+
+    // Switch to User B on the exact same QueryClient without clearing cache manually.
+    window.localStorage.setItem(AUTH_KEY, tokenB);
+    render(
+      <QueryClientProvider client={sharedClient}>
+        <MemoryRouter initialEntries={['/my-radar']}>
+          <MyRadar />
+          <Toaster />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(screen.queryByText('AI Builders Sprint')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Your radar is empty')).toBeInTheDocument();
+    });
+  });
+
+  it('renders HackathonCard TrackButton outside the card link (valid HTML5 nesting)', () => {
+    renderWithProviders(
+      <HackathonCard
+        h={{
+          slug: 'alpha-hack',
+          title: 'Alpha Hack',
+          platform: 'Devpost',
+          description: 'Test hackathon',
+          imageUrl: null,
+          registrationDeadline: '2030-01-01T00:00:00.000Z',
+          submissionDeadline: null,
+          eventEndDate: null,
+          mode: 'Online',
+          status: 'Open',
+          location: 'Online',
+          tags: ['AI'],
+          organizer: 'Devpost',
+          url: 'https://example.com/alpha',
+          updatedHoursAgo: 1,
+        }}
+      />
+    );
+
+    const link = screen.getByRole('link', { name: /view alpha hack hackathon details/i });
+    const button = screen.getByRole('button', { name: /save alpha hack to my radar/i });
+    expect(link.contains(button)).toBe(false);
+  });
+
+  it('syncs TrackerPipeline draftNotes on prop update and uses accessible group/label semantics', () => {
+    const first = makeResponse().items[0];
+    const { rerender } = renderWithProviders(
+      <TrackerPipeline items={[first]} conflictHackathonIds={new Set()} />
+    );
+
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    const filterGroup = screen.getByRole('group', { name: /filter by participation stage/i });
+    expect(filterGroup).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /all \(1\)/i })).toHaveAttribute('aria-pressed', 'true');
+
+    const notesInput = screen.getByLabelText('Personal notes') as HTMLTextAreaElement;
+    expect(notesInput.value).toBe('Check prize tracks');
+    fireEvent.change(notesInput, { target: { value: 'Unsaved local draft' } });
+    expect(notesInput.value).toBe('Unsaved local draft');
+    expect(screen.getByRole('button', { name: /save notes/i })).toBeInTheDocument();
+
+    // Simulate external refetch / rollback updating item.notes
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <TrackerPipeline
+            items={[{ ...first, notes: 'Server authoritative note' }]}
+            conflictHackathonIds={new Set()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect((screen.getByLabelText('Personal notes') as HTMLTextAreaElement).value).toBe(
+      'Server authoritative note'
+    );
+    expect(screen.queryByRole('button', { name: /save notes/i })).not.toBeInTheDocument();
   });
 });

@@ -4,6 +4,7 @@ import {
   buildSafeIcsFilename,
   escapeIcsText,
   foldIcsLine,
+  formatIcsParamValue,
   formatIcsUtcTimestamp,
   generateHackathonIcs,
 } from '../src/tracker/icsGenerator';
@@ -89,6 +90,51 @@ test('generateHackathonIcs emits RFC 5545 CRLF VCALENDAR with stable UIDs and VA
   assert.match(ics, /TRIGGER:-PT3H\r\n/);
   assert.match(ics, /AI Builders Sprint\\; Edition #1/);
   assert.match(ics, /END:VCALENDAR\r\n$/);
+});
+
+test('formatIcsParamValue quotes CN values with special delimiters and strips quotes/CTLs', () => {
+  assert.equal(formatIcsParamValue('Devpost'), 'Devpost');
+  assert.equal(formatIcsParamValue('Acme Labs, Inc.'), '"Acme Labs, Inc."');
+  assert.equal(formatIcsParamValue('Org; Track: AI'), '"Org; Track: AI"');
+  assert.equal(formatIcsParamValue('Evil"\r\nX-Injected: true'), '"Evil X-Injected: true"');
+  assert.equal(formatIcsParamValue('"""\r\n\t'), '');
+});
+
+test('generateHackathonIcs quotes ORGANIZER CN per RFC 5545 Section 3.2 without backslash escaping', () => {
+  const ics = generateHackathonIcs({
+    id: '33333333-3333-4333-8333-333333333333',
+    slug: 'acme-hack',
+    title: 'Acme Hack',
+    sourceUrl: 'https://example.com/acme',
+    organizerName: 'Acme Labs, Inc.; Dept: AI',
+    registrationDeadline: '2026-12-10T18:00:00Z',
+  });
+
+  assert.match(ics, /ORGANIZER;CN="Acme Labs, Inc\.; Dept: AI":mailto:noreply@hackradar\.local\r\n/);
+  assert.equal(ics.includes('CN=Acme Labs\\,'), false);
+
+  const injected = generateHackathonIcs({
+    id: '44444444-4444-4444-8444-444444444444',
+    slug: 'evil-hack',
+    title: 'Evil Hack',
+    sourceUrl: 'https://example.com/evil',
+    organizerName: 'Evil"\r\nATTENDEE:mailto:attacker@evil.example',
+    registrationDeadline: '2026-12-10T18:00:00Z',
+  });
+
+  assert.equal(/\r\nATTENDEE:/.test(injected), false);
+  assert.equal(injected.includes('CN="Evil"'), false);
+
+  const quotesOnly = generateHackathonIcs({
+    id: '55555555-5555-4555-8555-555555555555',
+    slug: 'empty-org',
+    title: 'Empty Org',
+    sourceUrl: 'https://example.com/empty-org',
+    organizerName: '"""\r\n',
+    registrationDeadline: '2026-12-10T18:00:00Z',
+  });
+
+  assert.match(quotesOnly, /ORGANIZER:mailto:noreply@hackradar\.local\r\n/);
 });
 
 test('generateHackathonIcs gracefully emits empty valid VCALENDAR when all dates are missing', () => {
