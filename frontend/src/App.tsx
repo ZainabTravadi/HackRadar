@@ -33,6 +33,7 @@ const TrustIntelligence = lazy(() => import("./pages/TrustIntelligence.tsx"));
 const BudgetIntelligence = lazy(() => import("./pages/BudgetIntelligence.tsx"));
 const MyRadar = lazy(() => import("./pages/MyRadar.tsx"));
 const FeasibilitySimulator = lazy(() => import("./pages/FeasibilitySimulator.tsx"));
+const Mentors = lazy(() => import("./pages/Mentors.tsx"));
 import RouteMetadata from "./components/RouteMetadata.tsx";
 
 const queryClient = new QueryClient();
@@ -74,6 +75,7 @@ const App = () => (
           <Route path="/budget-intelligence" element={<BudgetIntelligence />} />
           <Route path="/my-radar" element={<MyRadar />} />
           <Route path="/feasibility" element={<FeasibilitySimulator />} />
+          <Route path="/mentors" element={<Mentors />} />
           <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

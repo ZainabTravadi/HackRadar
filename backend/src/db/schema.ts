@@ -956,3 +956,231 @@ export const budgetExpenses = pgTable('budget_expenses', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ planIdx: index('budget_expenses_plan_id_idx').on(t.planId), userIdx: index('budget_expenses_user_id_idx').on(t.userId) }));
+
+// Mentor-Participant Intelligent Matching Network (Issue #343)
+export const mentoringFormatEnum = pgEnum('mentoring_format_enum', [
+  'video_call',
+  'audio_call',
+  'text_chat',
+  'async_review',
+  'in_person',
+  'flexible',
+]);
+export const mentorshipStageEnum = pgEnum('mentorship_stage_enum', [
+  'ideation',
+  'design',
+  'prototype',
+  'mvp',
+  'deployment',
+  'scaling',
+]);
+export const mentorshipUrgencyEnum = pgEnum('mentorship_urgency_enum', [
+  'low',
+  'medium',
+  'high',
+  'critical',
+]);
+export const mentorshipRequestStatusEnum = pgEnum('mentorship_request_status_enum', [
+  'pending',
+  'proposed',
+  'accepted',
+  'declined',
+  'cancelled',
+]);
+export const mentorshipSessionStatusEnum = pgEnum('mentorship_session_status_enum', [
+  'scheduled',
+  'rescheduled',
+  'completed',
+  'cancelled',
+]);
+export const mentorshipReviewerRoleEnum = pgEnum('mentorship_reviewer_role_enum', [
+  'participant',
+  'mentor',
+]);
+
+export const mentorProfiles = pgTable(
+  'mentor_profiles',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    displayName: text('display_name').notNull(),
+    headline: text('headline'),
+    bio: text('bio'),
+    technicalSkills: text('technical_skills').array().notNull().default(sql`'{}'::text[]`),
+    expertiseAreas: text('expertise_areas').array().notNull().default(sql`'{}'::text[]`),
+    domains: text('domains').array().notNull().default(sql`'{}'::text[]`),
+    preferredTopics: text('preferred_topics').array().notNull().default(sql`'{}'::text[]`),
+    experienceLevel: experienceLevelEnum('experience_level').notNull().default('intermediate'),
+    programmingLanguages: text('programming_languages').array().notNull().default(sql`'{}'::text[]`),
+    techStacks: text('tech_stacks').array().notNull().default(sql`'{}'::text[]`),
+    mentoringFormat: mentoringFormatEnum('mentoring_format').notNull().default('flexible'),
+    spokenLanguages: text('spoken_languages').array().notNull().default(sql`'{}'::text[]`),
+    timezone: text('timezone').notNull().default('UTC'),
+    availabilitySlots: text('availability_slots').notNull().default('[]'),
+    maxCapacity: integer('max_capacity').notNull().default(3),
+    isAcceptingRequests: boolean('is_accepting_requests').notNull().default(true),
+    isPublic: boolean('is_public').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    userIdIdx: uniqueIndex('mentor_profiles_user_id_unique_idx').on(t.userId),
+    discoveryIdx: index('mentor_profiles_discovery_idx').on(t.isPublic, t.isAcceptingRequests),
+    experienceIdx: index('mentor_profiles_experience_idx').on(t.experienceLevel),
+    capacityCheck: check('mentor_profiles_max_capacity_check', sql`${t.maxCapacity} >= 1 AND ${t.maxCapacity} <= 50`),
+  })
+);
+
+export const mentorshipRequirements = pgTable(
+  'mentorship_requirements',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    hackathonId: uuid('hackathon_id').references(() => hackathons.id, { onDelete: 'set null' }),
+    teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    projectIdea: text('project_idea').notNull(),
+    technicalChallenges: text('technical_challenges').notNull(),
+    requiredTechnologies: text('required_technologies').array().notNull().default(sql`'{}'::text[]`),
+    learningObjectives: text('learning_objectives').array().notNull().default(sql`'{}'::text[]`),
+    preferredTopics: text('preferred_topics').array().notNull().default(sql`'{}'::text[]`),
+    developmentStage: mentorshipStageEnum('development_stage').notNull().default('prototype'),
+    urgency: mentorshipUrgencyEnum('urgency').notNull().default('medium'),
+    preferredFormat: mentoringFormatEnum('preferred_format').notNull().default('flexible'),
+    spokenLanguages: text('spoken_languages').array().notNull().default(sql`'{}'::text[]`),
+    preferredTimeSlots: text('preferred_time_slots').notNull().default('[]'),
+    shareProjectContext: boolean('share_project_context').notNull().default(false),
+    isResolved: boolean('is_resolved').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    userIdIdx: index('mentorship_requirements_user_id_idx').on(t.userId),
+    hackathonIdx: index('mentorship_requirements_hackathon_id_idx').on(t.hackathonId),
+    teamIdx: index('mentorship_requirements_team_id_idx').on(t.teamId),
+  })
+);
+
+export const mentorshipRequests = pgTable(
+  'mentorship_requests',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    mentorUserId: uuid('mentor_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    participantUserId: uuid('participant_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    requirementId: uuid('requirement_id').references(() => mentorshipRequirements.id, {
+      onDelete: 'set null',
+    }),
+    hackathonId: uuid('hackathon_id').references(() => hackathons.id, { onDelete: 'set null' }),
+    teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    challengeDescription: text('challenge_description').notNull(),
+    preferredSlots: text('preferred_slots').notNull().default('[]'),
+    proposedSlots: text('proposed_slots').notNull().default('[]'),
+    selectedSlot: text('selected_slot'),
+    format: mentoringFormatEnum('format').notNull().default('flexible'),
+    status: mentorshipRequestStatusEnum('status').notNull().default('pending'),
+    mentorResponseNote: text('mentor_response_note'),
+    shareProjectContext: boolean('share_project_context').notNull().default(false),
+    respondedAt: timestamp('responded_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    mentorIdx: index('mentorship_requests_mentor_user_id_idx').on(t.mentorUserId),
+    participantIdx: index('mentorship_requests_participant_user_id_idx').on(t.participantUserId),
+    statusIdx: index('mentorship_requests_status_idx').on(t.status),
+    noSelfRequestCheck: check('mentorship_requests_no_self_check', sql`${t.mentorUserId} <> ${t.participantUserId}`),
+    activeReqUniqueIdx: uniqueIndex('mentorship_requests_active_req_unique_idx')
+      .on(t.mentorUserId, t.participantUserId, t.requirementId)
+      .where(sql`${t.status} IN ('pending', 'proposed')`),
+  })
+);
+
+export const mentorshipSessions = pgTable(
+  'mentorship_sessions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    requestId: uuid('request_id')
+      .notNull()
+      .unique()
+      .references(() => mentorshipRequests.id, { onDelete: 'cascade' }),
+    mentorUserId: uuid('mentor_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    participantUserId: uuid('participant_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    hackathonId: uuid('hackathon_id').references(() => hackathons.id, { onDelete: 'set null' }),
+    teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    scheduledStart: timestamp('scheduled_start', { withTimezone: true }).notNull(),
+    scheduledEnd: timestamp('scheduled_end', { withTimezone: true }).notNull(),
+    format: mentoringFormatEnum('format').notNull().default('flexible'),
+    status: mentorshipSessionStatusEnum('status').notNull().default('scheduled'),
+    meetingLink: text('meeting_link'),
+    agenda: text('agenda').notNull().default(''),
+    technicalQuestions: text('technical_questions').notNull().default('[]'),
+    referenceLinks: text('reference_links').notNull().default('[]'),
+    mentorRecommendations: text('mentor_recommendations').notNull().default(''),
+    actionItems: text('action_items').notNull().default('[]'),
+    sessionNotes: text('session_notes').notNull().default(''),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    mentorTimeIdx: index('mentorship_sessions_mentor_time_idx').on(t.mentorUserId, t.scheduledStart, t.scheduledEnd),
+    participantTimeIdx: index('mentorship_sessions_participant_time_idx').on(t.participantUserId, t.scheduledStart, t.scheduledEnd),
+    statusIdx: index('mentorship_sessions_status_idx').on(t.status),
+    timeOrderCheck: check('mentorship_sessions_time_order_check', sql`${t.scheduledEnd} > ${t.scheduledStart}`),
+  })
+);
+
+export const mentorshipFeedback = pgTable(
+  'mentorship_feedback',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => mentorshipSessions.id, { onDelete: 'cascade' }),
+    reviewerId: uuid('reviewer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    revieweeId: uuid('reviewee_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reviewerRole: mentorshipReviewerRoleEnum('reviewer_role').notNull(),
+    technicalRelevance: integer('technical_relevance').notNull(),
+    communicationQuality: integer('communication_quality').notNull(),
+    helpfulness: integer('helpfulness').notNull(),
+    practicalRecommendations: integer('practical_recommendations').notNull(),
+    overallRating: integer('overall_rating').notNull(),
+    comment: text('comment'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    sessionReviewerUniqueIdx: uniqueIndex('mentorship_feedback_session_reviewer_unique_idx').on(
+      t.sessionId,
+      t.reviewerId
+    ),
+    revieweeIdx: index('mentorship_feedback_reviewee_id_idx').on(t.revieweeId),
+    noSelfReviewCheck: check('mentorship_feedback_no_self_check', sql`${t.reviewerId} <> ${t.revieweeId}`),
+    ratingBoundsCheck: check(
+      'mentorship_feedback_ratings_check',
+      sql`${t.technicalRelevance} BETWEEN 1 AND 5 AND ${t.communicationQuality} BETWEEN 1 AND 5 AND ${t.helpfulness} BETWEEN 1 AND 5 AND ${t.practicalRecommendations} BETWEEN 1 AND 5 AND ${t.overallRating} BETWEEN 1 AND 5`
+    ),
+  })
+);
+
+export type MentorProfileRecord = typeof mentorProfiles.$inferSelect;
+export type MentorshipRequirementRecord = typeof mentorshipRequirements.$inferSelect;
+export type MentorshipRequestRecord = typeof mentorshipRequests.$inferSelect;
+export type MentorshipSessionRecord = typeof mentorshipSessions.$inferSelect;
+export type MentorshipFeedbackRecord = typeof mentorshipFeedback.$inferSelect;
