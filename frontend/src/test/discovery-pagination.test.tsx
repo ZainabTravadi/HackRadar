@@ -92,6 +92,38 @@ describe("Hackathons discovery pagination", () => {
     expect(screen.queryByRole("link", { name: /view hackathon 02/i })).not.toBeInTheDocument();
   });
 
+  it("sends the selected sort to the API and resets to the first sorted page", async () => {
+    api.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://example.com");
+      if (url.pathname === "/api/hackathons/options") {
+        return { themes: ["AI"], countries: ["IN"], platforms: ["Devpost", "MLH"] };
+      }
+      const params = url.searchParams;
+      const limit = Number(params.get("limit") ?? DISCOVERY_PAGE_SIZE);
+      const offset = Number(params.get("offset") ?? 0);
+      const sorted = [...allRows].sort((a, b) =>
+        params.get("sort") === "name-desc"
+          ? b.title.localeCompare(a.title)
+          : a.title.localeCompare(b.title),
+      );
+      return sorted.slice(offset, offset + limit);
+    });
+
+    renderPage();
+    await screen.findByRole("link", { name: /view hackathon 01/i });
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Sort by" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Name: Z-A" }));
+
+    await waitFor(() => {
+      expect(api.mock.calls.some(([path]) =>
+        path.includes("sort=name-desc") && path.includes("offset=0"),
+      )).toBe(true);
+    });
+    const firstCard = (await screen.findAllByRole("link", { name: /^view hackathon \d+ hackathon details$/i }))[0];
+    expect(firstCard).toHaveAccessibleName(new RegExp(`view hackathon ${DISCOVERY_PAGE_SIZE + 6}`, "i"));
+  });
+
   it("keeps loaded first-page entries visible when loading the next page fails and allows retrying", async () => {
     let failSecondPage = true;
     api.mockImplementation(async (path: string) => {
