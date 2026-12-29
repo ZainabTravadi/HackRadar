@@ -503,7 +503,7 @@ const Hackathons = ({
             </div>
             {savedSearches.length === 0 && !savedSearchError && <p className="mt-2 text-sm text-muted-foreground">No saved searches yet. Searches are stored in this browser.</p>}
             <p className="mt-2 text-sm text-muted-foreground">Saved searches stay in this browser and do not send alerts or sync across devices.</p>
-            <DeadlineAlertsForm filters={{ query, mode, theme, country, status }} />
+            <DeadlineAlertsForm filters={{ query, mode, theme, country, status, platform }} />
             {savedSearchError && <p role="alert" className="mt-2 text-sm text-destructive">{savedSearchError}</p>}
 
             <div className="mt-4 md:hidden">

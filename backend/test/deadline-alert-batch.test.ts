@@ -25,7 +25,7 @@ test('sends one alert per distinct upcoming milestone time', { skip: !connection
   await pool.query(`
     CREATE TEMP TABLE hackathons (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), title text, source_url text, is_duplicate boolean DEFAULT false,
-      mode text, description text, organizer_name text, themes text[], country_code text, location text,
+      source text, mode text, description text, organizer_name text, themes text[], country_code text, location text,
       start_date timestamptz, registration_deadline timestamptz, submission_deadline timestamptz, end_date timestamptz
     )
   `);
@@ -77,4 +77,18 @@ test('sends one alert per distinct upcoming milestone time', { skip: !connection
       assert.equal(messages[0].subject, 'Registration deadline approaching: literal');
     }
   }
+
+  await pool.query('DELETE FROM notification_deliveries');
+  await pool.query('DELETE FROM notification_subscriptions');
+  await pool.query('DELETE FROM hackathons');
+  messages.length = 0;
+  await pool.query('INSERT INTO notification_subscriptions (email, verified_at, days_before, filters) VALUES ($1, now(), 3, $2::jsonb)',
+    ['alerts@example.test', JSON.stringify({ platform: 'devpost' })]);
+  await pool.query(`
+    INSERT INTO hackathons (title, source, registration_deadline) VALUES
+      ('Devpost match', 'devpost', '2030-06-16Z'),
+      ('MLH decoy', 'mlh', '2030-06-16Z')
+  `);
+  assert.deepEqual(await runDeadlineAlertBatch(now), { sent: 1, failed: 0, skipped: 0 });
+  assert.equal(messages[0].subject, 'Registration deadline approaching: Devpost match');
 });

@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { apiFetchJson } from "@/lib/api";
 
 type Props = {
-  filters: { query: string; mode: string; theme: string; country: string; status: string };
+  filters: { query: string; mode: string; theme: string; country: string; status: string; platform: string };
 };
 
 export function DeadlineAlertsForm({ filters }: Props) {

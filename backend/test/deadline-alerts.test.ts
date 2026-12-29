@@ -42,7 +42,7 @@ test('sends a confirmation only after an eligible pending subscription is saved'
   await subscribeToDeadlineAlertsForTest({
     email: ' Person@Example.com ',
     daysBefore: 7,
-    filters: { query: `  ${'x'.repeat(130)}`, mode: 'Hybrid', status: 'Ended' },
+    filters: { query: `  ${'x'.repeat(130)}`, mode: 'Hybrid', status: 'Ended', platform: 'Devpost' },
   }, dependencies);
 
   assert.equal(saved?.email, 'person@example.com');
@@ -50,6 +50,7 @@ test('sends a confirmation only after an eligible pending subscription is saved'
   assert.equal(saved?.filters.query?.length, 120);
   assert.equal(saved?.filters.mode, 'Hybrid');
   assert.equal(saved?.filters.status, 'Ended');
+  assert.equal(saved?.filters.platform, 'devpost', 'platform label is stored as its canonical source id (#318)');
   assert.match(saved?.tokenHash || '', /^[a-f0-9]{64}$/);
   assert.equal(confirmation?.email, 'person@example.com');
   assert.match(confirmation?.url || '', /^https:\/\/api\.example\.test\/api\/notifications\/confirm\?token=[a-f0-9]{64}$/);
@@ -225,6 +226,15 @@ test('preserves Upcoming status in subscriptions, rejects unknown status, and ma
       (error: unknown) => error instanceof NotificationRequestError && error.statusCode === 400,
     );
   }
+
+  await assert.rejects(
+    subscribeToDeadlineAlertsForTest({
+      email: 'upcoming@example.com',
+      daysBefore: 3,
+      filters: { platform: 'not-a-platform' },
+    }, dependencies),
+    (error: unknown) => error instanceof NotificationRequestError && error.statusCode === 400,
+  );
 
   const invalidBeforeConfig = createDependencies(async () => true);
   invalidBeforeConfig.validateTokenSecret = () => {
