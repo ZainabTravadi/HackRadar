@@ -83,3 +83,6 @@ import './learning-skill-uniqueness.test';
 import './learning-hackathon-target-api.test';
 import './hackathon-platform-filter-api.test';
 import './deduplicator.test';
+import './tracker-conflicts.test';
+import './tracker-ics.test';
+import './tracker-api.test';

@@ -1,5 +1,5 @@
 {
-  "id": "a4bd685e-5613-4039-9fa0-7bd299e50be0",
+  "id": "3e6e3fb8-182f-44ed-a722-547c607b4d36",
   "prevId": "58d307d6-4574-4d2a-ba5f-d53e0307bce8",
   "version": "7",
   "dialect": "postgresql",
@@ -4562,6 +4562,159 @@
       },
       "isRLSEnabled": false
     },
+    "public.tracked_hackathons": {
+      "name": "tracked_hackathons",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hackathon_id": {
+          "name": "hackathon_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stage": {
+          "name": "stage",
+          "type": "tracked_stage_enum",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'saved'"
+        },
+        "priority": {
+          "name": "priority",
+          "type": "tracked_priority_enum",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'medium'"
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "tracked_hackathons_user_hackathon_unique_idx": {
+          "name": "tracked_hackathons_user_hackathon_unique_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "hackathon_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "tracked_hackathons_user_id_idx": {
+          "name": "tracked_hackathons_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "tracked_hackathons_user_stage_idx": {
+          "name": "tracked_hackathons_user_stage_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "stage",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "tracked_hackathons_user_id_users_id_fk": {
+          "name": "tracked_hackathons_user_id_users_id_fk",
+          "tableFrom": "tracked_hackathons",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "tracked_hackathons_hackathon_id_hackathons_id_fk": {
+          "name": "tracked_hackathons_hackathon_id_hackathons_id_fk",
+          "tableFrom": "tracked_hackathons",
+          "tableTo": "hackathons",
+          "columnsFrom": [
+            "hackathon_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.user_skills": {
       "name": "user_skills",
       "schema": "",
@@ -5047,6 +5200,26 @@
       "values": [
         "owner",
         "member"
+      ]
+    },
+    "public.tracked_priority_enum": {
+      "name": "tracked_priority_enum",
+      "schema": "public",
+      "values": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "public.tracked_stage_enum": {
+      "name": "tracked_stage_enum",
+      "schema": "public",
+      "values": [
+        "saved",
+        "registered",
+        "participating",
+        "completed",
+        "withdrawn"
       ]
     },
     "public.verification_status_enum": {

@@ -1,13 +1,16 @@
 import type { ComponentType, SVGProps } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, Check, Clock3, Copy, ExternalLink, MapPin, MessageSquareWarning, Radar, Users } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Calendar, Check, Clock3, Copy, Download, ExternalLink, MapPin, MessageSquareWarning, Radar, Users } from "lucide-react";
 
 import { Layout } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { HackathonImage } from "@/components/HackathonImage";
+import { TrackButton } from "@/components/tracker/TrackButton";
+import { getHackathonIcsUrl, useTrackedHackathons } from "@/lib/trackerApi";
 import { formatDate, formatEligibility, getDeadlineInfo, useHackathon } from "@/data/hackathons";
 import { SITE_URL } from "@/lib/site";
 import { ApiError } from "@/lib/api";
@@ -15,6 +18,7 @@ import { ApiError } from "@/lib/api";
 const HackathonDetail = () => {
   const { slug } = useParams();
   const { data: h, isLoading, isFetching, error, refetch } = useHackathon(slug);
+  const queryClient = useContext(QueryClientContext);
   const [copyState, setCopyState] = useState<"idle" | "success" | "error">("idle");
 
   const copyTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -221,6 +225,15 @@ const HackathonDetail = () => {
                       Visit Official Site <ExternalLink className="ml-1.5 h-4 w-4" />
                     </a>
                   </Button>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <TrackButton slug={h.slug} title={h.title} variant="detail" className="w-full" />
+                    <Button asChild variant="outline" size="lg" className="w-full">
+                      <a href={getHackathonIcsUrl(h.slug)} download>
+                        <Download className="mr-1.5 h-4 w-4" />
+                        Export .ics
+                      </a>
+                    </Button>
+                  </div>
                   <Button asChild variant="outline" size="lg">
                     <Link to={`/teams?hackathon=${encodeURIComponent(h.slug)}`}>Find teammates</Link>
                   </Button>
@@ -239,6 +252,7 @@ const HackathonDetail = () => {
                       Historical Intelligence
                     </Link>
                   </Button>
+                  {queryClient ? <DetailConflictNotice slug={h.slug} /> : null}
                   <Button type="button" variant="outline" size="lg" onClick={handleCopyLink} aria-describedby="copy-link-status">
                     {copyState === "success" ? "Link Copied" : copyState === "error" ? "Copy Failed" : "Copy Link"}
                     {copyState === "success" ? <Check className="ml-1.5 h-4 w-4" /> : <Copy className="ml-1.5 h-4 w-4" />}
@@ -347,5 +361,28 @@ const MiniFact = ({ label, value }: { label: string; value: string }) => (
     <div className="mt-1 text-sm font-medium text-foreground">{value}</div>
   </div>
 );
+
+const DetailConflictNotice = ({ slug }: { slug: string }) => {
+  const { data: trackerData } = useTrackedHackathons();
+  const itemConflicts = trackerData?.conflicts.conflicts.filter((c) =>
+    c.events.some((ev) => ev.slug === slug)
+  );
+  if (!itemConflicts || itemConflicts.length === 0) return null;
+  return (
+    <div
+      role="alert"
+      className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-foreground"
+    >
+      <div className="flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-300">
+        <AlertTriangle className="h-3.5 w-3.5" />
+        {itemConflicts.length} {itemConflicts.length === 1 ? 'conflict' : 'conflicts'} in My Radar
+      </div>
+      <p className="mt-1 text-muted-foreground">{itemConflicts[0].summary}</p>
+      <Link to="/my-radar" className="mt-1 inline-block font-medium text-primary hover:underline">
+        Open My Radar
+      </Link>
+    </div>
+  );
+};
 
 export default HackathonDetail;

@@ -780,3 +780,42 @@ export const historicalSponsors = pgTable('historical_sponsors', {
 export type HackathonEdition = typeof hackathonEditions.$inferSelect;
 export type HistoricalOutcome = typeof historicalOutcomes.$inferSelect;
 export type HistoricalSponsor = typeof historicalSponsors.$inferSelect;
+
+// My Radar: Personal Hackathon Tracker & Deadline Conflict Planner (Issue #333)
+export const trackedStageEnum = pgEnum('tracked_stage_enum', [
+  'saved',
+  'registered',
+  'participating',
+  'completed',
+  'withdrawn',
+]);
+export const trackedPriorityEnum = pgEnum('tracked_priority_enum', ['low', 'medium', 'high']);
+
+export const trackedHackathons = pgTable(
+  'tracked_hackathons',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    hackathonId: uuid('hackathon_id')
+      .notNull()
+      .references(() => hackathons.id, { onDelete: 'cascade' }),
+    stage: trackedStageEnum('stage').notNull().default('saved'),
+    priority: trackedPriorityEnum('priority').notNull().default('medium'),
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    userHackathonUniqueIdx: uniqueIndex('tracked_hackathons_user_hackathon_unique_idx').on(
+      t.userId,
+      t.hackathonId
+    ),
+    userIdx: index('tracked_hackathons_user_id_idx').on(t.userId),
+    userStageIdx: index('tracked_hackathons_user_stage_idx').on(t.userId, t.stage),
+  })
+);
+
+export type TrackedHackathon = typeof trackedHackathons.$inferSelect;
+export type NewTrackedHackathon = typeof trackedHackathons.$inferInsert;
