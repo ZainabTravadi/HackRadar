@@ -1,9 +1,5 @@
 {
-<<<<<<< HEAD
-  "id": "a4bd685e-5613-4039-9fa0-7bd299e50be0",
-=======
-  "id": "f3cd8945-e64d-449b-8a5f-df33de72e695",
->>>>>>> 9bb4e12 (feat(tracker): add personal hackathon tracking APIs and database)
+  "id": "3e6e3fb8-182f-44ed-a722-547c607b4d36",
   "prevId": "58d307d6-4574-4d2a-ba5f-d53e0307bce8",
   "version": "7",
   "dialect": "postgresql",
@@ -1531,7 +1527,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-<<<<<<< HEAD
     "public.hackathon_editions": {
       "name": "hackathon_editions",
       "schema": "",
@@ -1699,8 +1694,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-=======
->>>>>>> 9bb4e12 (feat(tracker): add personal hackathon tracking APIs and database)
     "public.hackathon_participations": {
       "name": "hackathon_participations",
       "schema": "",
@@ -2153,7 +2146,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-<<<<<<< HEAD
     "public.historical_outcomes": {
       "name": "historical_outcomes",
       "schema": "",
@@ -2362,8 +2354,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-=======
->>>>>>> 9bb4e12 (feat(tracker): add personal hackathon tracking APIs and database)
     "public.initiative_applications": {
       "name": "initiative_applications",
       "schema": "",
@@ -4572,8 +4562,6 @@
       },
       "isRLSEnabled": false
     },
-<<<<<<< HEAD
-=======
     "public.tracked_hackathons": {
       "name": "tracked_hackathons",
       "schema": "",
@@ -4727,7 +4715,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
->>>>>>> 9bb4e12 (feat(tracker): add personal hackathon tracking APIs and database)
     "public.user_skills": {
       "name": "user_skills",
       "schema": "",
@@ -5030,7 +5017,6 @@
         "unknown"
       ]
     },
-<<<<<<< HEAD
     "public.outcome_type_enum": {
       "name": "outcome_type_enum",
       "schema": "public",
@@ -5041,8 +5027,6 @@
         "track_winner"
       ]
     },
-=======
->>>>>>> 9bb4e12 (feat(tracker): add personal hackathon tracking APIs and database)
     "public.participation_mode_enum": {
       "name": "participation_mode_enum",
       "schema": "public",
@@ -5218,8 +5202,6 @@
         "member"
       ]
     },
-<<<<<<< HEAD
-=======
     "public.tracked_priority_enum": {
       "name": "tracked_priority_enum",
       "schema": "public",
@@ -5240,7 +5222,6 @@
         "withdrawn"
       ]
     },
->>>>>>> 9bb4e12 (feat(tracker): add personal hackathon tracking APIs and database)
     "public.verification_status_enum": {
       "name": "verification_status_enum",
       "schema": "public",

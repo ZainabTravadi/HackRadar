@@ -24,7 +24,13 @@ export function escapeIcsText(value: string): string {
  */
 export function formatIcsParamValue(value: string): string {
   const sanitized = value
-    .replace(/[\u0000-\u001F\u007F"]/g, ' ')
+    .replace(/"/g, ' ')
+    .split('')
+    .filter((character) => {
+      const code = character.charCodeAt(0);
+      return code > 0x1f && code !== 0x7f;
+    })
+    .join('')
     .replace(/\s+/g, ' ')
     .trim();
 
