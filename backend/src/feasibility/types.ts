@@ -49,6 +49,8 @@ export interface RiskItem {
 
 export interface FeasibilityReport {
   title: string;
+  identifiedRequirements: string[];
+  dependencies: string[];
   overallScore: number; // 0-100
   verdict: 'high' | 'moderate' | 'challenging';
   dimensions: DimensionScore[];

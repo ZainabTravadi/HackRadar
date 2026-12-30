@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { Badge } from '@/components/ui/badge';
@@ -8,7 +8,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
-import { runFeasibilitySimulation, type FeasibilityReportDTO } from '@/lib/feasibilityApi';
+import {
+  fetchFeasibilityReports,
+  runFeasibilitySimulation,
+  saveFeasibilityReport,
+  type FeasibilityInput,
+  type FeasibilityReportDTO,
+  type SavedFeasibilityReport,
+} from '@/lib/feasibilityApi';
+import { getStoredAuthToken } from '@/lib/teamApi';
 import { toast } from 'sonner';
 
 function parseCsv(value: string): string[] {
@@ -29,12 +37,20 @@ export default function FeasibilitySimulator() {
   const [hasDatasets, setHasDatasets] = useState(true);
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<FeasibilityReportDTO | null>(null);
+  const [lastInput, setLastInput] = useState<FeasibilityInput | null>(null);
+  const [savedReports, setSavedReports] = useState<SavedFeasibilityReport[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!getStoredAuthToken()) return;
+    void fetchFeasibilityReports().then(setSavedReports).catch(() => undefined);
+  }, []);
 
   const handleSimulate = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await runFeasibilitySimulation({
+      const input: FeasibilityInput = {
         title,
         problemStatement,
         solution,
@@ -46,13 +62,29 @@ export default function FeasibilitySimulator() {
         externalApis: parseCsv(apisInput),
         hasDatasets,
         budgetUsd,
-      });
+      };
+      const res = await runFeasibilitySimulation(input);
+      setLastInput(input);
       setReport(res);
       toast.success('Feasibility simulation complete.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Simulation failed');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!lastInput || !report) return;
+    setSaving(true);
+    try {
+      const saved = await saveFeasibilityReport(lastInput);
+      setSavedReports((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      toast.success('Report saved to your account.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Sign in to save reports.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -139,9 +171,14 @@ export default function FeasibilitySimulator() {
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle>{report.title} — Feasibility Score: {report.overallScore}/100</CardTitle>
-                  <Badge variant={report.verdict === 'high' ? 'default' : report.verdict === 'moderate' ? 'secondary' : 'destructive'} className="capitalize">
-                    {report.verdict} feasibility
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={report.verdict === 'high' ? 'default' : report.verdict === 'moderate' ? 'secondary' : 'destructive'} className="capitalize">
+                      {report.verdict} feasibility
+                    </Badge>
+                    <Button type="button" size="sm" variant="outline" disabled={saving} onClick={handleSave}>
+                      {saving ? 'Saving…' : 'Save report'}
+                    </Button>
+                  </div>
                 </div>
                 <CardDescription>
                   Estimated {report.timeline.totalEstimatedHours}h vs {report.timeline.availableTeamHours}h effective team capacity
@@ -157,6 +194,14 @@ export default function FeasibilitySimulator() {
                     </div>
                   ))}
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader><CardTitle>Requirements & Dependencies</CardTitle></CardHeader>
+              <CardContent className="grid gap-4 md:grid-cols-2 text-sm">
+                <div><p className="font-medium mb-1">Identified requirements</p><ul className="list-disc pl-5 space-y-1">{report.identifiedRequirements.map((item) => <li key={item}>{item}</li>)}</ul></div>
+                <div><p className="font-medium mb-1">Dependencies</p><ul className="list-disc pl-5 space-y-1">{report.dependencies.map((item) => <li key={item}>{item}</li>)}</ul></div>
               </CardContent>
             </Card>
 
@@ -209,6 +254,21 @@ export default function FeasibilitySimulator() {
           </div>
         )}
       </main>
+      {savedReports.length > 0 && (
+        <section className="container pb-10">
+          <Card>
+            <CardHeader><CardTitle>Saved Reports</CardTitle><CardDescription>Revisit a previous feasibility assessment.</CardDescription></CardHeader>
+            <CardContent className="space-y-2">
+              {savedReports.map((saved) => (
+                <div key={saved.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 last:border-0">
+                  <span>{saved.title} · {saved.report.overallScore}/100</span>
+                  <Button type="button" size="sm" variant="outline" onClick={() => { setLastInput(saved.input); setReport(saved.report); }}>Open report</Button>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </section>
+      )}
       <Footer />
     </div>
   );

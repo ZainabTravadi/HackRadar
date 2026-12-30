@@ -20,6 +20,16 @@ export function runFeasibilitySimulatorTests() {
   assert.equal(feasible.timeline.fitsInDuration, true);
   assert.equal(feasible.teamCapability.missingStackSkills.length, 0);
   assert.equal(feasible.mvpScope[0].tier, 'must_have');
+  assert.deepEqual(feasible.identifiedRequirements, [
+    'Core feature: Auth',
+    'Core feature: Alerts',
+    'Core feature: Search',
+    'Technology: TypeScript',
+    'Technology: React',
+    'Technology: PostgreSQL',
+    'Dataset access confirmed',
+  ]);
+  assert.deepEqual(feasible.dependencies, ['Budgeted paid services']);
 
   // 2. What-if recalculation: shrinking duration & adding APIs reduces score and adds risks
   const constrained = simulateIdeaFeasibility({
@@ -42,4 +52,11 @@ export function runFeasibilitySimulatorTests() {
   assert.ok(constrained.risks.some((r) => r.id === 'skill-gap'));
   assert.ok(constrained.risks.some((r) => r.id === 'missing-datasets'));
   assert.ok(constrained.mvpScope.some((m) => m.tier === 'out_of_scope'));
+  assert.deepEqual(constrained.dependencies, [
+    'External API: OpenAI',
+    'External API: Stripe',
+    'External API: Twilio',
+    'Dataset availability',
+    'No paid-service budget',
+  ]);
 }

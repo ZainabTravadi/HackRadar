@@ -1,7 +1,24 @@
 import { getApiBaseUrl } from './api';
+import { getStoredAuthToken } from './teamApi';
+
+export interface FeasibilityInput {
+  title: string;
+  problemStatement: string;
+  solution: string;
+  coreFeatures: string[];
+  durationHours: number;
+  teamSize: number;
+  teamSkills: string[];
+  preferredStack: string[];
+  externalApis: string[];
+  hasDatasets: boolean;
+  budgetUsd: number;
+}
 
 export interface FeasibilityReportDTO {
   title: string;
+  identifiedRequirements: string[];
+  dependencies: string[];
   overallScore: number;
   verdict: 'high' | 'moderate' | 'challenging';
   dimensions: Array<{ dimension: string; score: number; weight: number; reason: string }>;
@@ -38,19 +55,7 @@ export interface FeasibilityReportDTO {
   generatedAt: string;
 }
 
-export async function runFeasibilitySimulation(payload: {
-  title: string;
-  problemStatement: string;
-  solution: string;
-  coreFeatures: string[];
-  durationHours: number;
-  teamSize: number;
-  teamSkills: string[];
-  preferredStack: string[];
-  externalApis: string[];
-  hasDatasets: boolean;
-  budgetUsd: number;
-}): Promise<FeasibilityReportDTO> {
+export async function runFeasibilitySimulation(payload: FeasibilityInput): Promise<FeasibilityReportDTO> {
   const baseUrl = getApiBaseUrl();
   const res = await fetch(`${baseUrl}/api/feasibility/simulate`, {
     method: 'POST',
@@ -62,4 +67,35 @@ export async function runFeasibilitySimulation(payload: {
     throw new Error(data.error || `Request failed with status ${res.status}`);
   }
   return data.report;
+}
+
+export interface SavedFeasibilityReport {
+  id: string;
+  title: string;
+  input: FeasibilityInput;
+  report: FeasibilityReportDTO;
+  createdAt: string;
+  updatedAt: string;
+}
+
+async function requestSavedReports(path: string, init?: RequestInit) {
+  const token = getStoredAuthToken();
+  const res = await fetch(`${getApiBaseUrl()}${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init?.headers ?? {}) },
+  });
+  const data = (await res.json().catch(() => ({}))) as { reports?: SavedFeasibilityReport[]; report?: SavedFeasibilityReport; error?: string };
+  if (!res.ok) throw new Error(data.error || `Request failed with status ${res.status}`);
+  return data;
+}
+
+export async function saveFeasibilityReport(input: FeasibilityInput): Promise<SavedFeasibilityReport> {
+  const data = await requestSavedReports('/api/feasibility/reports', { method: 'POST', body: JSON.stringify({ input }) });
+  if (!data.report) throw new Error('The saved report response was incomplete.');
+  return data.report;
+}
+
+export async function fetchFeasibilityReports(): Promise<SavedFeasibilityReport[]> {
+  const data = await requestSavedReports('/api/feasibility/reports');
+  return data.reports ?? [];
 }

@@ -24,8 +24,21 @@ export function simulateIdeaFeasibility(input: IdeaInput): FeasibilityReport {
     'All feasibility scores are deterministic rule-based estimates, not AI guesses.',
   ];
 
+  const identifiedRequirements = [
+    ...input.coreFeatures.map((feature) => `Core feature: ${feature}`),
+    ...input.preferredStack.map((technology) => `Technology: ${technology}`),
+    ...(input.hasDatasets ? ['Dataset access confirmed'] : ['Dataset access required']),
+  ];
+  const dependencies = [
+    ...input.externalApis.map((api) => `External API: ${api}`),
+    ...(input.hasDatasets ? [] : ['Dataset availability']),
+    ...(input.budgetUsd > 0 ? ['Budgeted paid services'] : ['No paid-service budget']),
+  ];
+
   return {
     title: input.title,
+    identifiedRequirements,
+    dependencies,
     overallScore,
     verdict,
     dimensions,
