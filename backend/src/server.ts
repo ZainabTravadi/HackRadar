@@ -14,6 +14,7 @@ import { handleAuditorRoute } from './api/auditorRoutes';
 import { handleRiskAnalyzerRoute } from './api/riskAnalyzerRoutes';
 import { handleHistoricalRoute } from './api/historicalRoutes';
 import { handleTrackerRoute } from './api/trackerRoutes';
+import { handlePolicyMonitorRoute } from './api/policyMonitorRoutes';
 
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
 import { URL } from 'node:url';
@@ -195,6 +196,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
   if (await handleHistoricalRoute(req, res, url, origin, sendJson, checkInternalAuth, parseBody)) return;
   if (await handleTrackerRoute(req, res, url, origin, sendJson, parseBody)) return;
+  if (await handlePolicyMonitorRoute(req, res, url, origin, sendJson, parseBody)) return;
 
   // Allow POST for the initiative application endpoint; otherwise only GET is permitted
   if (
