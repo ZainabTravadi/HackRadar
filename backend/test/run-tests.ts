@@ -86,3 +86,6 @@ import './deduplicator.test';
 import './tracker-conflicts.test';
 import './tracker-ics.test';
 import './tracker-api.test';
+import { runTrustIntelligenceTests } from './trust-intelligence.test';
+
+runTrustIntelligenceTests();
