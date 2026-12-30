@@ -13,6 +13,7 @@ function roundMoney(value: number): number {
 export function estimateParticipationBudget(input: BudgetEstimateInput): BudgetEstimateReport {
   const hiddenCostWarnings: HiddenCostWarning[] = [];
   const optimizationTips: string[] = [];
+  const eventDurationDays = Math.max(1, Math.min(30, Math.round(input.eventDurationDays ?? 1)));
 
   const knownMandatoryTotal = roundMoney(
     input.expenses
@@ -65,7 +66,7 @@ export function estimateParticipationBudget(input: BudgetEstimateInput): BudgetE
     if (!input.mealsProvided && !categoryMap.has('food')) {
       hiddenCostWarnings.push({
         category: 'food',
-        reason: 'Meals are not marked as provided and no food cost was entered.',
+        reason: `Meals are not marked as provided and no food cost was entered for this ${eventDurationDays}-day event.`,
         verificationStatus: 'unknown',
         recommendedAction: 'Budget for meals during the hackathon window.',
       });
@@ -121,5 +122,21 @@ export function estimateParticipationBudget(input: BudgetEstimateInput): BudgetE
     disclaimer:
       'Unknown expenses are never treated as zero. Prize amounts are never counted as guaranteed income.',
     calculatedAt: new Date().toISOString(),
+    eventDurationDays,
+    location: input.location ?? null,
+    pricingSource: input.pricingSource ?? null,
+    pricingUpdatedAt: input.pricingUpdatedAt ?? null,
   };
+}
+
+export function compareBudgetReports(reports: BudgetEstimateReport[]) {
+  return reports.map((report) => ({
+    eventTitle: report.eventTitle,
+    currency: report.currency,
+    knownGrandTotal: report.knownGrandTotal,
+    unknownExpenseCount: report.unknownExpenseCount,
+    feasibilityStatus: report.feasibilityStatus,
+    location: report.location,
+    eventDurationDays: report.eventDurationDays,
+  }));
 }

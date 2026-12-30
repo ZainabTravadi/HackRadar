@@ -927,3 +927,32 @@ export const trackedHackathons = pgTable(
 
 export type TrackedHackathon = typeof trackedHackathons.$inferSelect;
 export type NewTrackedHackathon = typeof trackedHackathons.$inferInsert;
+
+export const budgetPlans = pgTable('budget_plans', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  eventTitle: text('event_title').notNull(),
+  format: text('format').notNull(),
+  currency: text('currency').notNull(),
+  maxBudget: real('max_budget').notNull().default(0),
+  eventDurationDays: integer('event_duration_days').notNull().default(1),
+  location: text('location'),
+  pricingSource: text('pricing_source'),
+  pricingUpdatedAt: timestamp('pricing_updated_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ userIdx: index('budget_plans_user_id_idx').on(t.userId), createdIdx: index('budget_plans_created_at_idx').on(t.createdAt) }));
+
+export const budgetExpenses = pgTable('budget_expenses', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  planId: uuid('plan_id').notNull().references(() => budgetPlans.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  category: text('category').notNull(),
+  plannedAmount: real('planned_amount'),
+  actualAmount: real('actual_amount'),
+  mandatory: boolean('mandatory').notNull().default(true),
+  status: text('status').notNull().default('estimated'),
+  notes: text('notes'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ planIdx: index('budget_expenses_plan_id_idx').on(t.planId), userIdx: index('budget_expenses_user_id_idx').on(t.userId) }));

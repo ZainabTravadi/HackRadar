@@ -34,6 +34,10 @@ export interface BudgetEstimateInput {
   mealsProvided: boolean;
   accommodationProvided: boolean;
   travelCovered: boolean;
+  eventDurationDays?: number;
+  location?: string | null;
+  pricingSource?: string | null;
+  pricingUpdatedAt?: string | null;
 }
 
 export interface HiddenCostWarning {
@@ -60,4 +64,8 @@ export interface BudgetEstimateReport {
   optimizationTips: string[];
   disclaimer: string;
   calculatedAt: string;
+  eventDurationDays: number;
+  location: string | null;
+  pricingSource: string | null;
+  pricingUpdatedAt: string | null;
 }
