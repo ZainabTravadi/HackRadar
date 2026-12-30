@@ -49,7 +49,16 @@ export class Deduplicator {
       endDate: hackathons.endDate,
       registrationDeadline: hackathons.registrationDeadline,
     }).from(hackathons);
-    return candidates.map(candidate => existing.some(row => this.matches(candidate, row)));
+    const seenInBatch: DuplicateCandidate[] = [];
+    return candidates.map(candidate => {
+      const isDup =
+        existing.some(row => this.matches(candidate, row)) ||
+        seenInBatch.some(prev => this.matches(candidate, prev));
+      if (!isDup) {
+        seenInBatch.push(candidate);
+      }
+      return isDup;
+    });
   }
 
   private matches(candidate: DuplicateCandidate, row: DuplicateCandidate): boolean {

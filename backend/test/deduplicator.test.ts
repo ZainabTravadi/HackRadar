@@ -48,8 +48,26 @@ async function run() {
   lookupCount = 0;
   assert.deepEqual(await dedup.findDuplicates([
     candidate,
-    { ...candidate, title: 'Different event' },
-    { ...candidate, startDate: new Date('2027-02-10') },
+    { ...candidate, sourceId: 'three', sourceUrl: 'https://other.example.org/hack-3', title: 'Different event' },
+    { ...candidate, sourceId: 'four', sourceUrl: 'https://other.example.org/hack-4', startDate: new Date('2027-02-10') },
   ]), [true, false, false]);
   assert.equal(lookupCount, 1, 'batch lookup loads existing records once for all candidates');
+
+  // Intra-batch duplicates within the same crawl pass should be detected even when DB is empty
+  rows = [];
+  const batchFirst: DuplicateCandidate = {
+    source: 'devpost',
+    sourceId: 'batch-1',
+    sourceUrl: 'https://www.example.org/BatchHack/?utm_source=x',
+    title: 'Batch Hack',
+    organizerName: 'Hack Org',
+    startDate: new Date('2027-03-15T09:00:00Z'),
+  };
+  assert.deepEqual(await dedup.findDuplicates([
+    batchFirst,
+    { source: 'devpost', sourceId: 'batch-1', sourceUrl: 'https://other.example.org/1' },
+    { source: 'mlh', sourceId: 'batch-2', sourceUrl: 'http://example.org/BatchHack#top' },
+    { source: 'mlh', sourceId: 'batch-3', sourceUrl: 'https://unique.example.org/3', title: 'Batch Hack', organizerName: 'Hack Org', startDate: new Date('2027-03-15T09:00:00Z') },
+    { source: 'mlh', sourceId: 'batch-4', sourceUrl: 'https://unique.example.org/4', title: 'Unique Hack', organizerName: 'Hack Org', startDate: new Date('2027-03-15T09:00:00Z') },
+  ]), [false, true, true, true, false]);
 }
