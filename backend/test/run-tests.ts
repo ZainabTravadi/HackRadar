@@ -87,5 +87,7 @@ import './tracker-conflicts.test';
 import './tracker-ics.test';
 import './tracker-api.test';
 import { runTrustIntelligenceTests } from './trust-intelligence.test';
+import { runBudgetIntelligenceTests } from './budget-intelligence.test';
 
 runTrustIntelligenceTests();
+runBudgetIntelligenceTests();
