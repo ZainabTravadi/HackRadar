@@ -19,6 +19,7 @@ import { handleFeasibilityRoute } from './api/feasibilityRoutes';
 import { handleWorkloadRoute } from './api/workloadRoutes';
 import { handleTrustRoute } from './api/trustRoutes';
 import { handleBudgetRoute } from './api/budgetRoutes';
+import { handleMentorRoute } from './api/mentorRoutes';
 
 import { createServer, type ServerResponse, type IncomingMessage } from 'node:http';
 import { URL } from 'node:url';
@@ -205,6 +206,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   if (await handleWorkloadRoute(req, res, url, origin, sendJson, parseBody)) return;
   if (await handleTrustRoute(req, res, url, origin, sendJson, parseBody)) return;
   if (await handleBudgetRoute(req, res, url, origin, sendJson, parseBody)) return;
+  if (await handleMentorRoute(req, res, url, origin, sendJson, parseBody)) return;
 
   // Allow POST for the initiative application endpoint; otherwise only GET is permitted
   if (

@@ -9,6 +9,7 @@ const GITHUB_URL = "https://github.com/ZainabTravadi/HackRadar";
 
 const community = [
   { to: '/teams', label: 'Teams' },
+  { to: '/mentors', label: 'Mentors' },
   { to: '/join', label: 'Contribute' },
   { to: '/contributors', label: 'Contributors' },
   { to: '/leaderboard', label: 'Leaderboard' },
