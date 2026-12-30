@@ -6,37 +6,26 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import { getStoredAuthToken } from '@/lib/teamApi';
-import { analyzeWorkload, type WorkloadReportDTO } from '@/lib/workloadApi';
+import { analyzeWorkload, createWorkloadTask, type WorkloadReportDTO } from '@/lib/workloadApi';
 import { toast } from 'sonner';
-
-const SAMPLE_PAYLOAD = JSON.stringify(
-  {
-    members: [
-      { id: 'm1', name: 'Member A', availableHours: 16, skills: ['React', 'TypeScript'] },
-      { id: 'm2', name: 'Member B', availableHours: 16, skills: ['Node.js', 'PostgreSQL'] },
-    ],
-    tasks: [
-      { id: 't1', title: 'Frontend UI', status: 'in_progress', priority: 'high', estimatedHours: 12, assigneeId: 'm1', requiredSkills: ['React'], dependsOn: [] },
-      { id: 't2', title: 'API Integration', status: 'todo', priority: 'high', estimatedHours: 8, assigneeId: null, requiredSkills: ['Node.js'], dependsOn: ['t1'] },
-    ],
-  },
-  null,
-  2
-);
 
 export default function WorkloadIntelligence() {
   const token = getStoredAuthToken();
-  const [payloadText, setPayloadText] = useState(SAMPLE_PAYLOAD);
+  const [teamId, setTeamId] = useState('');
   const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [taskTitle, setTaskTitle] = useState('');
+  const [taskHours, setTaskHours] = useState('');
+  const [taskDeadline, setTaskDeadline] = useState('');
   const [report, setReport] = useState<WorkloadReportDTO | null>(null);
 
   const handleAnalyze = async () => {
     setLoading(true);
     try {
-      const parsed = JSON.parse(payloadText);
-      const result = await analyzeWorkload(parsed);
+      if (!/^[0-9a-f-]{36}$/i.test(teamId)) throw new Error('Enter a valid team ID.');
+      const result = await analyzeWorkload(teamId);
       setReport(result);
       toast.success('Workload analysis complete.');
     } catch (err) {
@@ -44,6 +33,19 @@ export default function WorkloadIntelligence() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleCreateTask = async () => {
+    if (!/^[0-9a-f-]{36}$/i.test(teamId)) { toast.error('Enter a valid team ID first.'); return; }
+    if (!taskTitle.trim()) { toast.error('Task title is required.'); return; }
+    setCreating(true);
+    try {
+      await createWorkloadTask(teamId, { title: taskTitle.trim(), estimatedHours: Number(taskHours) || 0, priority: 'medium', deadline: taskDeadline || undefined });
+      setTaskTitle(''); setTaskHours(''); setTaskDeadline('');
+      toast.success('Task created.');
+      await handleAnalyze();
+    } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not create task.'); }
+    finally { setCreating(false); }
   };
 
   return (
@@ -71,14 +73,20 @@ export default function WorkloadIntelligence() {
           <>
             <Card>
               <CardHeader>
-                <CardTitle>Team Members & Tasks (JSON Input)</CardTitle>
-                <CardDescription>Provide your team capacities and tasks to compute utilization and rebalancing suggestions.</CardDescription>
+                <CardTitle>Team Workload</CardTitle>
+                <CardDescription>Only authenticated team members can view the persisted team task analysis.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                <Textarea rows={12} value={payloadText} onChange={(e) => setPayloadText(e.target.value)} className="font-mono text-xs" />
+                <Input placeholder="Team ID" value={teamId} onChange={(e) => setTeamId(e.target.value)} />
                 <Button onClick={handleAnalyze} disabled={loading}>
                   {loading ? 'Analyzing…' : 'Analyze Team Workload'}
                 </Button>
+                <div className="grid gap-3 border-t pt-4 md:grid-cols-[2fr_1fr_1fr_auto]">
+                  <Input placeholder="New task title" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} />
+                  <Input type="number" min="0" placeholder="Estimated hours" value={taskHours} onChange={(e) => setTaskHours(e.target.value)} />
+                  <Input type="datetime-local" value={taskDeadline} onChange={(e) => setTaskDeadline(e.target.value)} />
+                  <Button variant="outline" onClick={handleCreateTask} disabled={creating}>{creating ? 'Creating…' : 'Create task'}</Button>
+                </div>
               </CardContent>
             </Card>
 

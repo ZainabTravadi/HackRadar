@@ -28,4 +28,13 @@ export function runWorkloadIntelligenceTests() {
 
   // Blocked task flagged
   assert.ok(report.imbalances.some((i) => i.id === 'blocked-t3'));
+
+  const riskReport = analyzeTeamWorkload(
+    [{ id: 'm1', name: 'Alice', availableHours: 20, skills: [] }],
+    [{ id: 'late', title: 'Late task', status: 'in_progress', priority: 'high', estimatedHours: 4, assigneeId: 'm1', requiredSkills: [], dependsOn: ['missing'], deadline: '2020-01-01T00:00:00.000Z', progress: 25, selfReportedHours: 6 }]
+  );
+  assert.ok(riskReport.imbalances.some((i) => i.id === 'overdue-late'));
+  assert.ok(riskReport.imbalances.some((i) => i.id === 'missing-dependency-late'));
+  assert.equal(riskReport.teamSummary.overdueTasks, 1);
+  assert.equal(riskReport.teamSummary.averageSelfReportedHours, 6);
 }

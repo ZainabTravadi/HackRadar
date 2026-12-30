@@ -39,32 +39,46 @@ export interface WorkloadReportDTO {
   generatedAt: string;
 }
 
-export async function analyzeWorkload(payload: {
-  members: Array<{ id: string; name: string; availableHours: number; skills: string[] }>;
-  tasks: Array<{
-    id: string;
-    title: string;
-    status: string;
-    priority: string;
-    estimatedHours: number;
-    assigneeId: string | null;
-    requiredSkills: string[];
-    dependsOn: string[];
-  }>;
-}): Promise<WorkloadReportDTO> {
+export interface WorkloadTaskDTO {
+  id: string;
+  title: string;
+  status: string;
+  priority: string;
+  estimatedHours: number;
+  assigneeId: string | null;
+  deadline: string | null;
+  progress: number;
+}
+
+export async function analyzeWorkload(teamId: string): Promise<WorkloadReportDTO> {
   const token = getStoredAuthToken();
   const baseUrl = getApiBaseUrl();
-  const res = await fetch(`${baseUrl}/api/workload/analyze`, {
+  const res = await fetch(`${baseUrl}/api/teams/${encodeURIComponent(teamId)}/workload/analyze`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify(payload),
   });
   const data = (await res.json().catch(() => ({}))) as { report?: WorkloadReportDTO; error?: string };
   if (!res.ok || !data.report) {
     throw new Error(data.error || `Request failed with status ${res.status}`);
   }
   return data.report;
+}
+
+export async function createWorkloadTask(teamId: string, task: {
+  title: string;
+  estimatedHours: number;
+  priority: string;
+  deadline?: string;
+  requiredSkills?: string[];
+}): Promise<WorkloadTaskDTO> {
+  const token = getStoredAuthToken();
+  const res = await fetch(`${getApiBaseUrl()}/api/teams/${encodeURIComponent(teamId)}/workload/tasks`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(task),
+  });
+  const data = await res.json().catch(() => ({})) as { task?: WorkloadTaskDTO; error?: string };
+  if (!res.ok || !data.task) throw new Error(data.error || `Request failed with status ${res.status}`);
+  return data.task;
 }
