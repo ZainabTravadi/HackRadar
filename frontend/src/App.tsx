@@ -30,6 +30,7 @@ const HistoricalIntelligence = lazy(() => import("./pages/HistoricalIntelligence
 const PolicyMonitor = lazy(() => import("./pages/PolicyMonitor.tsx"));
 const WorkloadIntelligence = lazy(() => import("./pages/WorkloadIntelligence.tsx"));
 const TrustIntelligence = lazy(() => import("./pages/TrustIntelligence.tsx"));
+const BudgetIntelligence = lazy(() => import("./pages/BudgetIntelligence.tsx"));
 const MyRadar = lazy(() => import("./pages/MyRadar.tsx"));
 const FeasibilitySimulator = lazy(() => import("./pages/FeasibilitySimulator.tsx"));
 import RouteMetadata from "./components/RouteMetadata.tsx";
@@ -70,6 +71,7 @@ const App = () => (
           <Route path="/policy-changes" element={<PolicyMonitor />} />
           <Route path="/workload" element={<WorkloadIntelligence />} />
           <Route path="/trust-intelligence" element={<TrustIntelligence />} />
+          <Route path="/budget-intelligence" element={<BudgetIntelligence />} />
           <Route path="/my-radar" element={<MyRadar />} />
           <Route path="/feasibility" element={<FeasibilitySimulator />} />
           <Route path="*" element={<NotFound />} />
