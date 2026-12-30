@@ -462,6 +462,34 @@ export const teamMembers = pgTable('team_members', {
   userIdx: index('team_members_user_id_idx').on(t.userId),
 }));
 
+export const workloadTasks = pgTable('workload_tasks', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  title: text('title').notNull(),
+  description: text('description'),
+  status: text('status').notNull().default('todo'),
+  priority: text('priority').notNull().default('medium'),
+  estimatedHours: real('estimated_hours').notNull().default(0),
+  selfReportedHours: real('self_reported_hours'),
+  deadline: timestamp('deadline', { withTimezone: true }),
+  assigneeId: uuid('assignee_id').references(() => users.id, { onDelete: 'set null' }),
+  requiredSkills: text('required_skills').array().notNull().default(sql`'{}'::text[]`),
+  dependsOn: uuid('depends_on').array().notNull().default(sql`'{}'::uuid[]`),
+  progress: integer('progress').notNull().default(0),
+  blocker: text('blocker'),
+  reviewApproved: boolean('review_approved').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  teamIdx: index('workload_tasks_team_id_idx').on(t.teamId),
+  assigneeIdx: index('workload_tasks_assignee_id_idx').on(t.assigneeId),
+  deadlineIdx: index('workload_tasks_deadline_idx').on(t.deadline),
+  statusCheck: check('workload_tasks_status_check', sql`${t.status} IN ('backlog', 'todo', 'in_progress', 'in_review', 'completed', 'blocked')`),
+  priorityCheck: check('workload_tasks_priority_check', sql`${t.priority} IN ('low', 'medium', 'high', 'critical')`),
+  progressCheck: check('workload_tasks_progress_check', sql`${t.progress} >= 0 AND ${t.progress} <= 100`),
+}));
+
 export const teamInvitations = pgTable('team_invitations', {
   id: uuid('id').defaultRandom().primaryKey(),
   teamId: uuid('team_id').notNull().references(() => teams.id, { onDelete: 'cascade' }),

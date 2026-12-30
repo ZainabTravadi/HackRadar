@@ -28,6 +28,7 @@ const SubmissionAuditor = lazy(() => import("./pages/SubmissionAuditor.tsx"));
 const RiskAnalyzer = lazy(() => import("./pages/RiskAnalyzer.tsx"));
 const HistoricalIntelligence = lazy(() => import("./pages/HistoricalIntelligence.tsx"));
 const PolicyMonitor = lazy(() => import("./pages/PolicyMonitor.tsx"));
+const WorkloadIntelligence = lazy(() => import("./pages/WorkloadIntelligence.tsx"));
 const MyRadar = lazy(() => import("./pages/MyRadar.tsx"));
 const FeasibilitySimulator = lazy(() => import("./pages/FeasibilitySimulator.tsx"));
 import RouteMetadata from "./components/RouteMetadata.tsx";
@@ -66,6 +67,7 @@ const App = () => (
           <Route path="/risk-analyzer" element={<RiskAnalyzer />} />
           <Route path="/historical" element={<HistoricalIntelligence />} />
           <Route path="/policy-changes" element={<PolicyMonitor />} />
+          <Route path="/workload" element={<WorkloadIntelligence />} />
           <Route path="/my-radar" element={<MyRadar />} />
           <Route path="/feasibility" element={<FeasibilitySimulator />} />
           <Route path="*" element={<NotFound />} />
