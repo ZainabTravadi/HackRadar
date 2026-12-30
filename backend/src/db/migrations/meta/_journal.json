@@ -134,6 +134,13 @@
       "when": 1798616114027,
       "tag": "0018_policy_change_monitor",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798617133336,
+      "tag": "0019_early_raider",
+      "breakpoints": true
     }
   ]
 }

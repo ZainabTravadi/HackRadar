@@ -844,6 +844,23 @@ export type PolicySnapshot = typeof policySnapshots.$inferSelect;
 export type PolicyChange = typeof policyChanges.$inferSelect;
 export type PolicySubscription = typeof policySubscriptions.$inferSelect;
 
+// Saved Idea Feasibility & Execution Simulator reports (Issue #339)
+export const feasibilityReports = pgTable('feasibility_reports', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  input: text('input').notNull(),
+  report: text('report').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  userIdx: index('feasibility_reports_user_id_idx').on(t.userId),
+  createdAtIdx: index('feasibility_reports_created_at_idx').on(t.createdAt),
+}));
+
+export type FeasibilityReportRecord = typeof feasibilityReports.$inferSelect;
+export type NewFeasibilityReportRecord = typeof feasibilityReports.$inferInsert;
+
 // My Radar: Personal Hackathon Tracker & Deadline Conflict Planner (Issue #333)
 export const trackedStageEnum = pgEnum('tracked_stage_enum', [
   'saved',
