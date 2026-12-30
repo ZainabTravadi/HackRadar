@@ -43,6 +43,7 @@ export function analyzeTeamWorkload(
   });
 
   const imbalances: ImbalanceAlert[] = [];
+  const now = Date.now();
 
   for (const m of memberSummaries) {
     if (m.utilizationPercentage > 100) {
@@ -85,6 +86,26 @@ export function analyzeTeamWorkload(
         affectedId: task.id,
         supportingData: `Dependencies: ${task.dependsOn.length > 0 ? task.dependsOn.join(', ') : 'none specified'}.`,
         suggestedAction: 'Review blocker cause and coordinate resolution with dependency owners.',
+      });
+    }
+    if (task.deadline && task.status !== 'completed' && Date.parse(task.deadline) < now) {
+      imbalances.push({
+        id: `overdue-${task.id}`,
+        severity: task.priority === 'critical' || task.priority === 'high' ? 'high' : 'medium',
+        description: `Task "${task.title}" is overdue.`,
+        affectedId: task.id,
+        supportingData: `Deadline: ${task.deadline}; progress: ${task.progress ?? 0}%.`,
+        suggestedAction: 'Confirm the blocker, reduce scope, or agree a new deadline with the team.',
+      });
+    }
+    if (task.dependsOn.some((dependencyId) => !tasks.some((candidate) => candidate.id === dependencyId))) {
+      imbalances.push({
+        id: `missing-dependency-${task.id}`,
+        severity: 'high',
+        description: `Task "${task.title}" depends on a missing task.`,
+        affectedId: task.id,
+        supportingData: `Unknown dependencies: ${task.dependsOn.filter((id) => !tasks.some((candidate) => candidate.id === id)).join(', ')}.`,
+        suggestedAction: 'Add the dependency to this team or remove the stale dependency before scheduling work.',
       });
     }
   }
@@ -130,6 +151,11 @@ export function analyzeTeamWorkload(
       ),
       unassignedTasks: tasks.filter((t) => !t.assigneeId && t.status !== 'completed').length,
       blockedTasks: tasks.filter((t) => t.status === 'blocked').length,
+      overdueTasks: tasks.filter((t) => Boolean(t.deadline) && t.status !== 'completed' && Date.parse(t.deadline as string) < now).length,
+      averageSelfReportedHours: (() => {
+        const reported = tasks.map((t) => t.selfReportedHours).filter((value): value is number => typeof value === 'number');
+        return reported.length ? Math.round((reported.reduce((sum, value) => sum + value, 0) / reported.length) * 10) / 10 : 0;
+      })(),
     },
     members: memberSummaries,
     imbalances,

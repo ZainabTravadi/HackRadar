@@ -18,6 +18,11 @@ export interface WorkloadTaskInput {
   assigneeId: string | null;
   requiredSkills: string[];
   dependsOn: string[];
+  deadline?: string | null;
+  progress?: number;
+  blocker?: string | null;
+  selfReportedHours?: number | null;
+  reviewApproved?: boolean;
 }
 
 export interface MemberWorkloadSummary {
@@ -56,6 +61,8 @@ export interface WorkloadReport {
     overallUtilizationPercentage: number;
     unassignedTasks: number;
     blockedTasks: number;
+    overdueTasks: number;
+    averageSelfReportedHours: number;
   };
   members: MemberWorkloadSummary[];
   imbalances: ImbalanceAlert[];
