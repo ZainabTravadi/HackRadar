@@ -9,6 +9,7 @@ import {
   type RoadmapMilestone,
 } from '../db/schema';
 import type {
+  GapSkillItem,
   GeneratedRoadmap,
   LearningResource,
   MilestoneStatus,
@@ -18,6 +19,39 @@ import type {
   SkillGapResult,
   SkillProficiency,
 } from './types';
+
+function parseJsonArray<T>(raw: string | T[] | null | undefined): T[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseAnalysisMetadata(raw: string | Record<string, unknown> | null | undefined): Record<string, unknown> {
+  if (!raw) return {};
+  if (typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  if (typeof raw !== 'string') return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function formatSkillGapAnalysis(row: typeof skillGapAnalyses.$inferSelect) {
+  return {
+    ...row,
+    matchedSkills: parseJsonArray<string>(row.matchedSkills),
+    missingSkills: parseJsonArray<GapSkillItem>(row.missingSkills),
+    partialSkills: parseJsonArray<GapSkillItem>(row.partialSkills),
+    analysisMetadata: parseAnalysisMetadata(row.analysisMetadata),
+  };
+}
 
 export function parseMilestoneResources(raw: string | null | undefined): LearningResource[] {
   if (!raw) return [];
@@ -111,12 +145,13 @@ export async function saveSkillGapAnalysis(userId: string, result: SkillGapResul
 }
 
 export async function listSkillGapHistory(userId: string) {
-  return db
+  const rows = await db
     .select()
     .from(skillGapAnalyses)
     .where(eq(skillGapAnalyses.userId, userId))
     .orderBy(desc(skillGapAnalyses.createdAt))
     .limit(20);
+  return rows.map(formatSkillGapAnalysis);
 }
 
 export async function createRoadmapWithMilestones(
