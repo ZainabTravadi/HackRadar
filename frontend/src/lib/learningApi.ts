@@ -99,6 +99,10 @@ export const learningApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  deleteRoadmap: (roadmapId: string) =>
+    learningRequest<{ deletedId: string }>(`/api/v1/learning-roadmaps/${roadmapId}`, {
+      method: 'DELETE',
+    }),
   updateSkill: (skillId: string, patch: { proficiencyLevel: UserSkillDTO['proficiencyLevel'] }) =>
     learningRequest<{ skill: UserSkillDTO }>(`/api/v1/skills/${skillId}`, {
       method: 'PATCH',
@@ -133,6 +137,7 @@ export const learningApi = {
       roadmap: RoadmapDTO;
       milestones: RoadmapMilestoneDTO[];
       analysis: SkillGapResultDTO;
+      truncatedSkills?: string[];
     }>('/api/v1/learning-roadmaps/generate', {
       method: 'POST',
       body: JSON.stringify(payload),

@@ -35,12 +35,36 @@ export function runLearningRoadmapTests() {
   assert.equal(incompleteHack.missingSkills.length, 0);
   assert.ok(incompleteHack.incompleteReason);
 
+  // Themes drive the analysis when no explicit target skills are given (#363)
+  const themedHack = analyzeSkillGaps([], {
+    targetType: 'hackathon',
+    targetId: 'h-1',
+    targetLabel: 'Themed Hackathon',
+    hackathonThemes: ['AI', 'Blockchain'],
+  });
+  assert.ok(themedHack.requirementsIncomplete);
+  assert.deepEqual(
+    themedHack.missingSkills.map((s) => s.skill).sort(),
+    ['ai', 'blockchain'],
+  );
+
   // 3. Deterministic roadmap generation with verified official docs
   const roadmap = generateLearningRoadmap(gap, 'Full-Stack Readiness');
   assert.equal(roadmap.generationMode, 'deterministic_fallback');
   assert.ok(roadmap.milestones.length >= 3);
   assert.ok(roadmap.milestones.some((m) => m.phase === 'Phase 1 – Foundations'));
   assert.ok(roadmap.milestones.some((m) => m.phase === 'Phase 4 – Hackathon Preparation'));
+
+  // 3b. Generation truncates missing skills and reports them (#364)
+  const gapSix = analyzeSkillGaps([], {
+    targetType: 'goal',
+    targetLabel: 'Systems programming',
+    requiredSkills: ['Rust', 'Go', 'Kubernetes', 'Terraform', 'Kafka', 'Redis'],
+  });
+  const roadSix = generateLearningRoadmap(gapSix, 'Systems');
+  assert.equal(roadSix.milestones.filter((m) => m.phase === 'Phase 2 – Core Technologies').length, 5);
+  assert.ok(roadSix.truncatedSkills, 'truncatedSkills must be reported');
+  assert.ok(roadSix.truncatedSkills!.includes('Redis'), `expected redis truncated, got ${roadSix.truncatedSkills}`);
 
   // 4. Progress percentage calculation
   const progress = calculateRoadmapProgress([

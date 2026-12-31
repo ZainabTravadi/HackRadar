@@ -97,10 +97,19 @@ async function run(): Promise<void> {
   const validRoadmap = await call(generate, { ...hackathonBody, targetId: hackathon.id });
   assert.equal(validRoadmap.status, 201, 'a valid ID still works for roadmap generation');
   assert.equal((validRoadmap.body as { analysis: { targetId: string } }).analysis.targetId, hackathon.id);
+  // #364: truncation is reported in the response
+  const sixRoadmap = await call(generate, { targetType: 'goal', targetLabel: 'Systems', requiredSkills: ['Rust', 'Go', 'Kubernetes', 'Terraform', 'Kafka', 'Redis'] });
+  assert.equal(sixRoadmap.status, 201, 'six missing skills still generate');
+  assert.ok((sixRoadmap.body as { truncatedSkills?: string[] }).truncatedSkills?.includes('Redis'), 'truncation is reported');
 
   const lookupsBeforeGoals = lookups.length;
   assert.equal((await call(analyze, { targetType: 'goal', targetLabel: 'Learn Rust' })).status, 200);
-  assert.equal((await call(generate, { targetType: 'goal', targetLabel: 'Learn Rust' })).status, 201);
+  // #362: generation with no resolvable target skills must not persist a
+  // zero-milestone roadmap — it is rejected instead of returning 201.
+  const savedBeforeEmptyGenerate = savedTargets.length;
+  assert.equal((await call(generate, { targetType: 'goal', targetLabel: 'Learn Rust' })).status, 400, 'empty-requirements generation is rejected');
+  assert.equal(savedTargets.length, savedBeforeEmptyGenerate, 'empty generation persists nothing');
+  assert.equal((await call(generate, { targetType: 'goal', targetLabel: 'Learn Rust', requiredSkills: ['Rust'] })).status, 201);
   assert.equal(lookups.length, lookupsBeforeGoals, 'non-hackathon targets must not perform hackathon lookup');
   assert.equal(savedTargets.at(-1)?.targetType, 'goal');
   console.log('Learning hackathon target API tests passed');

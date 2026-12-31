@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
@@ -38,6 +38,19 @@ export default function LearningRoadmap() {
   const [targetType, setTargetType] = useState<'hackathon' | 'role' | 'goal' | 'category'>('role');
   const [targetLabel, setTargetLabel] = useState('Full-Stack Developer');
   const [targetSkillsInput, setTargetSkillsInput] = useState('TypeScript, React, Node.js, PostgreSQL, Docker');
+  const prevTargetType = useRef(targetType);
+
+  // #363: hackathon mode compares against the hackathon's stored themes, so the
+  // default skill list must not override the theme-based analysis. Reset only
+  // when entering or leaving hackathon mode, preserving custom skills entered
+  // for role/goal targets.
+  useEffect(() => {
+    const enteringLeavingHackathon = prevTargetType.current === 'hackathon' || targetType === 'hackathon';
+    if (enteringLeavingHackathon) {
+      setTargetSkillsInput(targetType === 'hackathon' ? '' : 'TypeScript, React, Node.js, PostgreSQL, Docker');
+    }
+    prevTargetType.current = targetType;
+  }, [targetType]);
   const [hackathonRef, setHackathonRef] = useState('');
   const [gapResult, setGapResult] = useState<SkillGapResultDTO | null>(null);
 
@@ -45,6 +58,9 @@ export default function LearningRoadmap() {
   const [activeRoadmapId, setActiveRoadmapId] = useState('');
   const [activeMilestones, setActiveMilestones] = useState<RoadmapMilestoneDTO[]>([]);
   const [activeProgress, setActiveProgress] = useState<RoadmapProgressDTO | null>(null);
+  // #364: truncation metadata is scoped to the roadmap it was generated for.
+  const [truncatedSkillsMap, setTruncatedSkillsMap] = useState<Record<string, string[]>>({});
+  const truncatedSkills = truncatedSkillsMap[activeRoadmapId] ?? [];
 
   const loadData = async () => {
     if (!token) return;
@@ -141,9 +157,34 @@ export default function LearningRoadmap() {
       setActiveRoadmapId(res.roadmap.id);
       setActiveMilestones(res.milestones);
       setGapResult(res.analysis);
+      setTruncatedSkillsMap((prev) => ({ ...prev, [res.roadmap.id]: res.truncatedSkills ?? [] }));
       toast.success('Learning roadmap generated.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Roadmap generation failed');
+    }
+  };
+
+  const handleDeleteRoadmap = async () => {
+    if (!activeRoadmapId) return;
+    const deletedId = activeRoadmapId;
+    try {
+      await learningApi.deleteRoadmap(deletedId);
+      setRoadmaps((prev) => prev.filter((r) => r.id !== deletedId));
+      setTruncatedSkillsMap((prev) => {
+        const next = { ...prev };
+        delete next[deletedId];
+        return next;
+      });
+      // Clear details only if the deleted roadmap is still selected.
+      if (activeRoadmapId === deletedId) {
+        const remaining = roadmaps.filter((r) => r.id !== deletedId);
+        setActiveRoadmapId(remaining[0]?.id ?? '');
+        setActiveMilestones([]);
+        setActiveProgress(null);
+      }
+      toast.success('Roadmap deleted.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not delete roadmap');
     }
   };
 
@@ -316,11 +357,16 @@ export default function LearningRoadmap() {
 
             <TabsContent value="roadmap" className="space-y-4">
               {roadmaps.length > 0 && (
-                <select className="h-10 rounded-md border bg-background px-3 text-sm" value={activeRoadmapId} onChange={(e) => setActiveRoadmapId(e.target.value)}>
-                  {roadmaps.map((r) => (
-                    <option key={r.id} value={r.id}>{r.title}</option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select className="h-10 rounded-md border bg-background px-3 text-sm" value={activeRoadmapId} onChange={(e) => setActiveRoadmapId(e.target.value)}>
+                    {roadmaps.map((r) => (
+                      <option key={r.id} value={r.id}>{r.title}</option>
+                    ))}
+                  </select>
+                  <Button type="button" variant="outline" size="sm" onClick={handleDeleteRoadmap} disabled={!activeRoadmapId}>
+                    Delete roadmap
+                  </Button>
+                </div>
               )}
               <div className="space-y-3">
                 {activeMilestones.map((m) => (
@@ -377,6 +423,11 @@ export default function LearningRoadmap() {
                         <div>In Progress: <strong>{activeProgress.inProgress}</strong></div>
                         <div>Remaining: <strong>{activeProgress.remaining}</strong></div>
                       </div>
+                      {truncatedSkills.length > 0 && (
+                        <p className="text-sm text-muted-foreground">
+                          Progress is against covered skills. Not covered: {truncatedSkills.join(', ')}.
+                        </p>
+                      )}
                     </>
                   ) : (
                     <p className="text-sm text-muted-foreground">Select or generate a roadmap to view progress.</p>
