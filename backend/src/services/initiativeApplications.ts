@@ -1,6 +1,12 @@
 import { db } from '../db';
-import { initiativeApplications, type InitiativeApplication, type NewInitiativeApplication } from '../db/schema';
+import {
+  initiatives,
+  initiativeApplications,
+  type InitiativeApplication,
+  type NewInitiativeApplication,
+} from '../db/schema';
 import { validateApplicationPayload } from '../validators/initiative';
+import { eq } from 'drizzle-orm';
 import { consumePublicRateLimit, getInitiativeRateLimitConfig } from '../middleware/publicRateLimit';
 import { sendSmtpMail } from './smtp';
 import { logPrivacySafeFailure } from '../utils/safeLog';
@@ -24,7 +30,10 @@ export type InitiativeSubmissionResult = {
   emailSent: boolean;
 };
 
+type Initiative = typeof initiatives.$inferSelect;
+
 type InitiativeSubmissionDeps = {
+  getInitiative: () => Promise<Initiative | null>;
   insertApplication: (values: NewInitiativeApplication) => Promise<InitiativeApplication>;
   sendNotification: (application: InitiativeApplication) => Promise<void>;
 };
@@ -88,7 +97,7 @@ function buildApplicationInsertValues(clean: ReturnType<typeof validateApplicati
   };
 }
 
-async function submitWithDeps(
+export async function submitWithDeps(
   body: unknown,
   ip: string,
   deps: InitiativeSubmissionDeps,
@@ -99,6 +108,12 @@ async function submitWithDeps(
   });
   if (rateLimit.limited) {
     throw new InitiativeSubmissionError('Too many requests', 429, rateLimit.retryAfterSeconds);
+  }
+
+  // Concluded initiatives no longer accept applications (#365).
+  const initiative = await deps.getInitiative();
+  if (!initiative || initiative.status !== 'active' || initiative.concludedAt !== null) {
+    throw new InitiativeSubmissionError('This initiative is not accepting applications.', 409);
   }
 
   let clean;
@@ -124,6 +139,14 @@ async function submitWithDeps(
 
 export async function submitInitiativeApplication(body: unknown, ip: string): Promise<InitiativeSubmissionResult> {
   return submitWithDeps(body, ip, {
+    getInitiative: async () => {
+      const [initiative] = await db
+        .select()
+        .from(initiatives)
+        .where(eq(initiatives.id, CONTRIBUTOR_INITIATIVE_ID))
+        .limit(1);
+      return initiative;
+    },
     insertApplication: async (values) => {
       const [application] = await db.insert(initiativeApplications).values(values).returning();
       return application;
