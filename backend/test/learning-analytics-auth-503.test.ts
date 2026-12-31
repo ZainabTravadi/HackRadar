@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { URL } from 'node:url';
-import { handleLearningRoute } from '../src/api/learningRoutes';
-import { handleAnalyticsRoute } from '../src/api/analyticsRoutes';
+
+if (!process.env.HACKRADAR_LEARNING_AUTH_503_TEST_CHILD) {
+  execFileSync(process.execPath, ['-r', 'ts-node/register', __filename], {
+    stdio: 'inherit',
+    env: { ...process.env, HACKRADAR_LEARNING_AUTH_503_TEST_CHILD: '1' },
+  });
+} else {
+  void run().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
 
 function createMockRes() {
   let statusCode = 0;
@@ -16,6 +27,8 @@ function createMockRes() {
 }
 
 async function run() {
+  const { handleLearningRoute } = await import('../src/api/learningRoutes');
+  const { handleAnalyticsRoute } = await import('../src/api/analyticsRoutes');
   const prevNodeEnv = process.env.NODE_ENV;
   const prevSecret = process.env.TEAM_AUTH_SECRET;
 
@@ -64,8 +77,3 @@ async function run() {
     else process.env.TEAM_AUTH_SECRET = prevSecret;
   }
 }
-
-void run().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
