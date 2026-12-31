@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { URL } from 'node:url';
-import { getAuthUser } from '../teams/auth';
+import { getAuthUser, isTeamAuthConfigured } from '../teams/auth';
 import { getPersonalAnalytics } from '../analytics/service';
 import type { AnalyticsPeriod } from '../analytics/types';
 
@@ -17,6 +17,11 @@ export async function handleAnalyticsRoute(
 ): Promise<boolean> {
   if (url.pathname !== '/api/analytics/personal' || req.method !== 'GET') {
     return false;
+  }
+
+  if (!isTeamAuthConfigured()) {
+    sendJson(res, 503, { success: false, error: 'Authentication is unavailable.' }, origin);
+    return true;
   }
 
   const auth = getAuthUser(req);

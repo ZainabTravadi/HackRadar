@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { URL } from 'node:url';
-import { getAuthUser, hashPassword, signAuthToken, verifyPassword } from '../teams/auth';
+import { getAuthUser, hashPassword, isTeamAuthConfigured, signAuthToken, verifyPassword } from '../teams/auth';
 import { analyzeGitHubProfile, GitHubIntegrationError } from '../teams/githubService';
 import { scoreCompatibility } from '../teams/matchingEngine';
 import {
@@ -79,8 +79,7 @@ export async function handleTeamRoute(
   const path = url.pathname;
   const method = req.method ?? 'GET';
 
-  if (/^\/api\/(auth|teams|matching|profiles|invitations)(?:\/|$)/.test(path) &&
-      process.env.NODE_ENV === 'production' && (process.env.TEAM_AUTH_SECRET?.length ?? 0) < 16) {
+  if (/^\/api\/(auth|teams|matching|profiles|invitations)(?:\/|$)/.test(path) && !isTeamAuthConfigured()) {
     sendJson(res, 503, { error: 'Team authentication is unavailable.' }, origin);
     return true;
   }
