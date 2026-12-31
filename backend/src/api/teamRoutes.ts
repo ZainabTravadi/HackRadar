@@ -55,7 +55,8 @@ function getErrorStatus(error: unknown): number {
   if (error && typeof error === 'object' && 'statusCode' in error && typeof (error as { statusCode: unknown }).statusCode === 'number') {
     return (error as { statusCode: number }).statusCode;
   }
-  if (error instanceof SyntaxError) return 400;
+  if (error instanceof SyntaxError || (error instanceof Error && error.message === 'Invalid JSON payload')) return 400;
+  if (error instanceof Error && error.message === 'Request body too large') return 413;
   if (error instanceof Error && (error.cause as { code?: string })?.code === '23505') return 409;
   return 500;
 }
@@ -63,7 +64,12 @@ function getErrorStatus(error: unknown): number {
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error && 'statusCode' in error) return error.message;
   if (getErrorStatus(error) === 409) return 'This record already exists.';
-  if (error instanceof SyntaxError) return 'Invalid request body.';
+  if (error instanceof SyntaxError || (error instanceof Error && error.message === 'Invalid JSON payload')) {
+    return 'Invalid JSON payload.';
+  }
+  if (error instanceof Error && error.message === 'Request body too large') {
+    return 'Request body too large.';
+  }
   return 'Unexpected server error.';
 }
 
