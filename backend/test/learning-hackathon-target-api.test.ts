@@ -100,7 +100,12 @@ async function run(): Promise<void> {
 
   const lookupsBeforeGoals = lookups.length;
   assert.equal((await call(analyze, { targetType: 'goal', targetLabel: 'Learn Rust' })).status, 200);
-  assert.equal((await call(generate, { targetType: 'goal', targetLabel: 'Learn Rust' })).status, 201);
+  // #362: generation with no resolvable target skills must not persist a
+  // zero-milestone roadmap — it is rejected instead of returning 201.
+  const savedBeforeEmptyGenerate = savedTargets.length;
+  assert.equal((await call(generate, { targetType: 'goal', targetLabel: 'Learn Rust' })).status, 400, 'empty-requirements generation is rejected');
+  assert.equal(savedTargets.length, savedBeforeEmptyGenerate, 'empty generation persists nothing');
+  assert.equal((await call(generate, { targetType: 'goal', targetLabel: 'Learn Rust', requiredSkills: ['Rust'] })).status, 201);
   assert.equal(lookups.length, lookupsBeforeGoals, 'non-hackathon targets must not perform hackathon lookup');
   assert.equal(savedTargets.at(-1)?.targetType, 'goal');
   console.log('Learning hackathon target API tests passed');
