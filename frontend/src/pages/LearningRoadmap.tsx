@@ -38,6 +38,12 @@ export default function LearningRoadmap() {
   const [targetType, setTargetType] = useState<'hackathon' | 'role' | 'goal' | 'category'>('role');
   const [targetLabel, setTargetLabel] = useState('Full-Stack Developer');
   const [targetSkillsInput, setTargetSkillsInput] = useState('TypeScript, React, Node.js, PostgreSQL, Docker');
+
+  // #363: hackathon mode compares against the hackathon's stored themes, so the
+  // default skill list must not override the theme-based analysis.
+  useEffect(() => {
+    setTargetSkillsInput(targetType === 'hackathon' ? '' : 'TypeScript, React, Node.js, PostgreSQL, Docker');
+  }, [targetType]);
   const [hackathonRef, setHackathonRef] = useState('');
   const [gapResult, setGapResult] = useState<SkillGapResultDTO | null>(null);
 

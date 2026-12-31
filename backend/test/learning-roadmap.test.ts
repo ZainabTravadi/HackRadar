@@ -35,6 +35,19 @@ export function runLearningRoadmapTests() {
   assert.equal(incompleteHack.missingSkills.length, 0);
   assert.ok(incompleteHack.incompleteReason);
 
+  // Themes drive the analysis when no explicit target skills are given (#363)
+  const themedHack = analyzeSkillGaps([], {
+    targetType: 'hackathon',
+    targetId: 'h-1',
+    targetLabel: 'Themed Hackathon',
+    hackathonThemes: ['AI', 'Blockchain'],
+  });
+  assert.ok(themedHack.requirementsIncomplete);
+  assert.deepEqual(
+    themedHack.missingSkills.map((s) => s.skill).sort(),
+    ['ai', 'blockchain'],
+  );
+
   // 3. Deterministic roadmap generation with verified official docs
   const roadmap = generateLearningRoadmap(gap, 'Full-Stack Readiness');
   assert.equal(roadmap.generationMode, 'deterministic_fallback');
