@@ -147,6 +147,23 @@ export default function LearningRoadmap() {
     }
   };
 
+  const handleDeleteRoadmap = async () => {
+    if (!activeRoadmapId) return;
+    try {
+      await learningApi.deleteRoadmap(activeRoadmapId);
+      setRoadmaps((prev) => prev.filter((r) => r.id !== activeRoadmapId));
+      if (activeRoadmapId) {
+        const remaining = roadmaps.filter((r) => r.id !== activeRoadmapId);
+        setActiveRoadmapId(remaining[0]?.id ?? '');
+      }
+      setActiveMilestones([]);
+      setActiveProgress(null);
+      toast.success('Roadmap deleted.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not delete roadmap');
+    }
+  };
+
   const handleMilestoneStatus = async (
     milestoneId: string,
     status: 'not_started' | 'in_progress' | 'completed'
@@ -316,11 +333,16 @@ export default function LearningRoadmap() {
 
             <TabsContent value="roadmap" className="space-y-4">
               {roadmaps.length > 0 && (
-                <select className="h-10 rounded-md border bg-background px-3 text-sm" value={activeRoadmapId} onChange={(e) => setActiveRoadmapId(e.target.value)}>
-                  {roadmaps.map((r) => (
-                    <option key={r.id} value={r.id}>{r.title}</option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select className="h-10 rounded-md border bg-background px-3 text-sm" value={activeRoadmapId} onChange={(e) => setActiveRoadmapId(e.target.value)}>
+                    {roadmaps.map((r) => (
+                      <option key={r.id} value={r.id}>{r.title}</option>
+                    ))}
+                  </select>
+                  <Button type="button" variant="outline" size="sm" onClick={handleDeleteRoadmap} disabled={!activeRoadmapId}>
+                    Delete roadmap
+                  </Button>
+                </div>
               )}
               <div className="space-y-3">
                 {activeMilestones.map((m) => (

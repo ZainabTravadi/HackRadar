@@ -267,8 +267,12 @@ export async function handleLearningRoute(
         hackathonThemes,
       });
 
-      const savedAnalysis = await saveSkillGapAnalysis(auth.userId, analysis);
       const generated = generateLearningRoadmap(analysis, sanitizeString(body.targetGoal, 200) ?? undefined);
+      if (generated.milestones.length === 0) {
+        sendJson(res, 400, { error: analysis.incompleteReason ?? 'No target skills to build a roadmap from. Add target skills and try again.' }, origin);
+        return true;
+      }
+      const savedAnalysis = await saveSkillGapAnalysis(auth.userId, analysis);
       const persisted = await createRoadmapWithMilestones(auth.userId, savedAnalysis.id, generated);
 
       sendJson(res, 201, {
