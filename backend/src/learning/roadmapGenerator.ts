@@ -89,6 +89,20 @@ export function generateLearningRoadmap(gap: SkillGapResult, targetGoal?: string
   const foundationalMissing = gap.missingSkills.filter((s) => s.foundational);
   const coreMissing = gap.missingSkills.filter((s) => !s.foundational);
 
+  // Skills that won't fit under the milestone caps are reported as truncated.
+  const coveredMissing = new Set([
+    ...foundationalMissing.slice(0, 4),
+    ...coreMissing.slice(0, 5),
+  ].map((s) => s.skill));
+  const truncatedMissing = gap.missingSkills
+    .filter((s) => !coveredMissing.has(s.skill))
+    .map((s) => s.skill);
+  const coveredPartial = new Set(gap.partialSkills.slice(0, 4).map((s) => s.skill));
+  const truncatedPartial = gap.partialSkills
+    .filter((s) => !coveredPartial.has(s.skill))
+    .map((s) => s.skill);
+  const truncatedSkills = [...truncatedMissing, ...truncatedPartial];
+
   // Phase 1 – Foundations (only if foundational skills are missing or beginner)
   for (const item of foundationalMissing.slice(0, 4)) {
     milestones.push({
@@ -155,5 +169,6 @@ export function generateLearningRoadmap(gap: SkillGapResult, targetGoal?: string
     targetGoal: goal,
     generationMode: 'deterministic_fallback',
     milestones,
+    truncatedSkills,
   };
 }

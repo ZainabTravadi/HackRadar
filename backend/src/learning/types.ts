@@ -58,6 +58,8 @@ export interface GeneratedMilestone {
 
 export interface GeneratedRoadmap {
   title: string;
+  /** Missing/partial target skills not covered due to milestone caps, if any. */
+  truncatedSkills?: string[];
   description: string;
   targetGoal: string;
   generationMode: 'deterministic_fallback';
