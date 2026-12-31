@@ -123,11 +123,23 @@ export async function handleLearningRoute(
       try {
         const body = (await parseBody(req)) as Record<string, unknown>;
         const patch: { category?: SkillCategory; proficiencyLevel?: SkillProficiency } = {};
-        if (body.category && VALID_CATEGORIES.includes(body.category as SkillCategory)) {
+        if (body.category !== undefined) {
+          if (!VALID_CATEGORIES.includes(body.category as SkillCategory)) {
+            sendJson(res, 400, { error: 'Invalid skill category.' }, origin);
+            return true;
+          }
           patch.category = body.category as SkillCategory;
         }
-        if (body.proficiencyLevel && VALID_PROFICIENCIES.includes(body.proficiencyLevel as SkillProficiency)) {
+        if (body.proficiencyLevel !== undefined) {
+          if (!VALID_PROFICIENCIES.includes(body.proficiencyLevel as SkillProficiency)) {
+            sendJson(res, 400, { error: 'Invalid proficiency level.' }, origin);
+            return true;
+          }
           patch.proficiencyLevel = body.proficiencyLevel as SkillProficiency;
+        }
+        if (Object.keys(patch).length === 0) {
+          sendJson(res, 400, { error: 'Provide at least one field to update (category or proficiencyLevel).' }, origin);
+          return true;
         }
         const updated = await updateUserSkill(auth.userId, skillId, patch);
         if (!updated) {
