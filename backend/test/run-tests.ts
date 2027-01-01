@@ -81,6 +81,7 @@ import './personal-analytics.test';
 import './learning-roadmap-progress-api.test';
 import './learning-skill-uniqueness.test';
 import './learning-hackathon-target-api.test';
+import './learning-skill-readiness-decode-api.test';
 import './hackathon-platform-filter-api.test';
 import './deduplicator.test';
 import './tracker-conflicts.test';
