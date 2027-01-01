@@ -56,6 +56,8 @@ function getErrorStatus(error: unknown): number {
     return (error as { statusCode: number }).statusCode;
   }
   if (error instanceof SyntaxError) return 400;
+  if (error instanceof Error && error.message === 'Invalid JSON payload') return 400;
+  if (error instanceof Error && error.message === 'Request body too large') return 413;
   if (error instanceof Error && (error.cause as { code?: string })?.code === '23505') return 409;
   return 500;
 }
@@ -63,6 +65,8 @@ function getErrorStatus(error: unknown): number {
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error && 'statusCode' in error) return error.message;
   if (getErrorStatus(error) === 409) return 'This record already exists.';
+  if (error instanceof Error && error.message === 'Request body too large') return 'Request body too large.';
+  if (error instanceof Error && error.message === 'Invalid JSON payload') return 'Invalid JSON payload.';
   if (error instanceof SyntaxError) return 'Invalid request body.';
   return 'Unexpected server error.';
 }
@@ -219,6 +223,11 @@ export async function handleTeamRoute(
     } catch (error) {
       if (error instanceof GitHubIntegrationError) {
         sendJson(res, error.statusCode, { error: error.message }, origin);
+        return true;
+      }
+      const status = getErrorStatus(error);
+      if (status === 400 || status === 413) {
+        sendJson(res, status, { error: getErrorMessage(error) }, origin);
         return true;
       }
       sendJson(res, 502, { error: 'Failed to analyze GitHub profile.' }, origin);
