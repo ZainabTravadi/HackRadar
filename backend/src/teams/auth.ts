@@ -6,6 +6,11 @@ const deriveKey = promisify(scrypt);
 const localSecret = randomBytes(32).toString('hex');
 const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
+export function isTeamAuthConfigured(): boolean {
+  if (process.env.NODE_ENV !== 'production') return true;
+  return (process.env.TEAM_AUTH_SECRET?.length ?? 0) >= 16;
+}
+
 function getTokenSecret(): string {
   const configured = process.env.TEAM_AUTH_SECRET;
   if (configured && configured.length >= 16) return configured;
