@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { URL } from 'node:url';
-import { getAuthUser } from '../teams/auth';
+import { getAuthUser, isTeamAuthConfigured } from '../teams/auth';
 import { getHackathonByIdOrSlug } from '../teams/service';
 import { sanitizeString, sanitizeStringArray } from '../teams/validation';
 import { analyzeSkillGaps } from '../learning/analyzer';
@@ -56,6 +56,11 @@ export async function handleLearningRoute(
     !path.match(/^\/api\/v1\/hackathons\/[^/]+\/skill-readiness$/)
   ) {
     return false;
+  }
+
+  if (!isTeamAuthConfigured()) {
+    sendJson(res, 503, { error: 'Team authentication is unavailable.' }, origin);
+    return true;
   }
 
   const auth = getAuthUser(req);
