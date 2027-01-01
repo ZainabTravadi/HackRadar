@@ -74,6 +74,7 @@ import '../src/crawler/adapters/lablab/adapter.test';
 import '../src/crawler/adapters/luma.test';
 import './team-compatibility.test';
 import './team-eligibility-gates-api.test';
+import './team-body-errors-api.test';
 import './team-detail-invitations-api.test';
 import './invitation-accept-guards.test';
 import './confirm-eligibility-service.test';
