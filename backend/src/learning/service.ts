@@ -7,6 +7,7 @@ import {
   users,
   userSkills,
   type RoadmapMilestone,
+  type SkillGapAnalysisRecord,
 } from '../db/schema';
 import type {
   GeneratedRoadmap,
@@ -110,13 +111,39 @@ export async function saveSkillGapAnalysis(userId: string, result: SkillGapResul
   return record;
 }
 
+function parseHistoryJson(raw: string | null): unknown {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function parseHistorySkills(raw: string | null): unknown[] {
+  const skills = parseHistoryJson(raw);
+  return Array.isArray(skills) ? skills : [];
+}
+
+function formatSkillGapHistory(row: SkillGapAnalysisRecord) {
+  const metadata = parseHistoryJson(row.analysisMetadata);
+  return {
+    ...row,
+    matchedSkills: parseHistorySkills(row.matchedSkills),
+    missingSkills: parseHistorySkills(row.missingSkills),
+    partialSkills: parseHistorySkills(row.partialSkills),
+    analysisMetadata: metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata : {},
+  };
+}
+
 export async function listSkillGapHistory(userId: string) {
-  return db
+  const rows = await db
     .select()
     .from(skillGapAnalyses)
     .where(eq(skillGapAnalyses.userId, userId))
     .orderBy(desc(skillGapAnalyses.createdAt))
     .limit(20);
+  return rows.map(formatSkillGapHistory);
 }
 
 export async function createRoadmapWithMilestones(
