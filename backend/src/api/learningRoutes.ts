@@ -205,7 +205,13 @@ export async function handleLearningRoute(
   // --- Hackathon Skill Readiness ---
   const readinessMatch = path.match(/^\/api\/v1\/hackathons\/([^/]+)\/skill-readiness$/);
   if (readinessMatch && method === 'GET') {
-    const hackathonRef = readinessMatch[1];
+    let hackathonRef: string;
+    try {
+      hackathonRef = decodeURIComponent(readinessMatch[1]);
+    } catch {
+      sendJson(res, 400, { error: 'Malformed URL path encoding.' }, origin);
+      return true;
+    }
     const hackathon = await getHackathonByIdOrSlug(hackathonRef);
     if (!hackathon) {
       sendJson(res, 404, { error: 'Hackathon not found.' }, origin);
